@@ -27,13 +27,15 @@ constexpr uint8_t kPinButtonPlay = 7;
 constexpr uint8_t kPinButtonSleep = 8;
 constexpr uint8_t kPinBuzzer = 9;
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
-// ESP32-S3 SuperMini only breaks out GPIO 1-13.
-constexpr uint8_t kPinI2cSda = 4;
-constexpr uint8_t kPinI2cScl = 5;
+// ESP32-S3 SuperMini only breaks out GPIO 1-13. I2C is 5/6 here, verified by
+// scanning the real board; the pad silkscreen numbers run one lower than the
+// GPIO numbers, so do not trust the printed label alone.
+constexpr uint8_t kPinI2cSda = 5;
+constexpr uint8_t kPinI2cScl = 6;
 constexpr uint8_t kPinButtonFeed = 1;
 constexpr uint8_t kPinButtonPlay = 2;
 constexpr uint8_t kPinButtonSleep = 3;
-constexpr uint8_t kPinBuzzer = 6;
+constexpr uint8_t kPinBuzzer = 7;
 #else
 // Classic ESP32 devkit.
 constexpr uint8_t kPinI2cSda = 21;

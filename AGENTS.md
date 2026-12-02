@@ -32,6 +32,19 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 
 ## Board facts (verified)
 
+### Verified on the physical board (2026-12-02)
+
+- **I2C is GPIO5 (SDA) / GPIO6 (SCL)**, not 4/5. Confirmed by scanning: 4/5
+  returns address NACK, GPIO5/6 answers 0x3C. The pad silkscreen on this clone
+  runs one number lower than the GPIO number, so "pad 4" is GPIO5.
+- The OLED is a **two-colour** 128x64: rows 0-15 yellow, 16-63 blue. The
+  controller is 1 bit/px, so colour is a property of the row, never of the
+  data. Any layout that straddles row 16 renders one word in two colours.
+- Buzzer moved to **GPIO7** because GPIO6 is now SCL.
+- The module has external I2C pull-ups: with `pinMode(INPUT)` (no internal
+  pull-up) both lines still read 1. That is how `hello_screen` proves the
+  module is powered when nothing ACKs.
+
 ### ESP32-S3 SuperMini (the board in use)
 
 | | |
@@ -122,6 +135,7 @@ linker sees duplicate `setup()`/`loop()`:
 [env:s3_bridge]              build_src_filter = +<bridge/> +<protocol.cpp>
 [env:selftest]               build_src_filter = +<selftest/>
 [env:hello_screen]           extends esp32s3_supermini, build_src_filter = +<hello_screen/>
+                             (tries 5/6, 6/5, 4/5, 5/4, then sweeps all pins)
 ```
 
 Filter syntax: `+<file.cpp>` (no trailing slash), `+<dir/>` (with slash).

@@ -12,7 +12,7 @@ regressions we have already fixed once.
   - must define `-DARDUINO_USB_CDC_ON_BOOT=1` or `Serial` goes to UART0 and
     the USB port stays silent,
   - must use `board_upload.flash_size = 4MB` + `board_build.partitions = default.csv`,
-  - exposes roughly GPIO 1–13; I²C is 4/5, buttons 1/2/3, buzzer 6,
+  - exposes roughly GPIO 1–13; I²C is **5/6 (verified)**, buttons 1/2/3, buzzer 7,
   - has **no USB auto-reset**: after upload, press RESET; the port may become
     `ttyACM1`; in download mode use
     `esptool --before no-reset --after watchdog-reset flash-id`.

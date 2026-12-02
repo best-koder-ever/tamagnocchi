@@ -1,6 +1,11 @@
 // Bring-up card: the hello-world screen, expressed with only the handful of
 // Adafruit_GFX calls the sketch uses. Templated over the canvas type so a host
 // test can render it into a fake panel and prove the layout stays in bounds.
+//
+// Dual-colour 0.96" panels are half yellow, half blue: rows 0-15 are yellow and
+// 16-63 are blue. Nothing may straddle that line or the text changes colour
+// halfway through, so the title lives in the yellow band and everything else
+// below it.
 #pragma once
 
 #include <cstdint>
@@ -11,23 +16,23 @@ namespace tama {
 constexpr int kGlyphW1 = 6;
 constexpr int kGlyphW2 = 12;
 constexpr int kPanelW = 128;
-constexpr int kTallTextX = 44;
-constexpr int kShortTextX = 34;
+constexpr int kColorSplitY = 16;  // first blue row on a two-colour 128x64
+constexpr int kTallTextX = 46;
+constexpr int kShortTextX = 26;
 constexpr char kTitle[] = "HELLO";
 constexpr char kSubtitle[] = "tamagnochi";
 constexpr char kTallInfo[] = "128x64 OK";
-constexpr char kWidestInfo[] = "0x3C SDA4/5";  // widest runtime address line
+constexpr char kWidestInfo[] = "0x3C SDA13/12";  // widest runtime address line
 
-static_assert(kTallTextX + (sizeof(kTitle) - 1) * kGlyphW2 <= kPanelW - 2,
-              "title clips on a 128 px panel");
+static_assert((sizeof(kTitle) - 1) * kGlyphW2 <= kPanelW - 4, "title clips");
 static_assert(kTallTextX + (sizeof(kSubtitle) - 1) * kGlyphW1 <= kPanelW - 2,
               "subtitle clips");
 static_assert(kTallTextX + (sizeof(kTallInfo) - 1) * kGlyphW1 <= kPanelW - 2,
               "info line clips");
 static_assert(kTallTextX + (sizeof(kWidestInfo) - 1) * kGlyphW1 <= kPanelW - 2,
               "address line clips");
-static_assert(kShortTextX + (sizeof(kTitle) - 1) * kGlyphW2 <= kPanelW - 2,
-              "title clips on the 128x32 layout");
+static_assert(kShortTextX + (sizeof(kWidestInfo) - 1) * kGlyphW1 <= kPanelW - 2,
+              "short-layout address line clips");
 
 constexpr uint16_t kWhite = 1;
 
@@ -55,28 +60,24 @@ void drawFace(Gfx &g, int cx, int cy, int r, bool blink) {
 // Caller must refresh the panel afterwards; the card only writes the buffer.
 template <typename Gfx>
 void drawHelloCard(Gfx &g, const CardInfo &info, bool blink) {
+  const int titleX = (g.width() - (sizeof(kTitle) - 1) * kGlyphW2) / 2;
   g.clearDisplay();
-  g.drawRect(0, 0, g.width(), g.height(), kWhite);
   g.setTextColor(kWhite);
+  g.setTextSize(2);
+  g.setCursor(titleX, 0);  // exactly one 16 px row: all of it yellow
+  g.print(kTitle);
+  g.setTextSize(1);
 
   if (g.height() > 32) {
-    drawFace(g, 22, 34, 15, blink);
-    g.setTextSize(2);
-    g.setCursor(kTallTextX, 8);
-    g.print(kTitle);
-    g.setTextSize(1);
-    g.setCursor(kTallTextX, 26);
+    drawFace(g, 24, 40, 14, blink);
+    g.setCursor(kTallTextX, 22);
     g.print(kSubtitle);
-    g.setCursor(kTallTextX, 36);
+    g.setCursor(kTallTextX, 34);
     g.printf("0x%02X %s", info.address, info.pins);
     g.setCursor(kTallTextX, 46);
     g.print(kTallInfo);
   } else {
-    drawFace(g, 15, 16, 10, blink);
-    g.setTextSize(2);
-    g.setCursor(kShortTextX, 3);
-    g.print(kTitle);
-    g.setTextSize(1);
+    drawFace(g, 14, 24, 7, blink);
     g.setCursor(kShortTextX, 20);
     g.printf("0x%02X %s", info.address, info.pins);
   }
