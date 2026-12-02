@@ -1,0 +1,160 @@
+# AGENTS.md — notes for AI agents working on tamagnochi
+
+Everything here was **verified on real hardware on 2026-12-02**. Read this
+before changing build settings, pin maps or flashing procedure. Most of it is
+the result of failures that cost hours.
+
+## Project in one paragraph
+
+`tamagnochi` is an ESP32/RP2040 virtual-pet toy. Shared, host-testable C++ in
+`include/` + `src/` (pet rules, input, Snake, binary link protocol). Firmware
+entry points: `src/main.cpp` (toy), `src/bridge/main.cpp` (S3 helper),
+`src/selftest/main.cpp` (board bring-up). Docs in `docs/`: `architecture.md`
+(the plan), `dual-board.md`, `screens.md`, `hardware.md`.
+
+## Fast commands
+
+```bash
+# host tests (all three must pass)
+g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o /tmp/pet_test && /tmp/pet_test
+g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o /tmp/games_test && /tmp/games_test
+g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o /tmp/protocol_test && /tmp/protocol_test
+
+# firmware
+pio run                     # builds all 6 envs
+pio run -e selftest -t upload   # board bring-up test
+```
+
+Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
+`pico`, `selftest`.
+
+## Board facts (verified)
+
+### ESP32-S3 SuperMini (the board in use)
+
+| | |
+| --- | --- |
+| Chip | ESP32-S3 QFN56 **rev v0.2**, dual-core, 240 MHz |
+| Flash | **4 MB** embedded XMC (manufacturer 46), 3.3 V, quad |
+| PSRAM | 2 MB (AP_3v3) |
+| USB | **native USB-Serial/JTAG** → `/dev/ttyACM*` |
+| GPIO broken out | **only 1–13** |
+| Unavailable | 0/45/46 (strapping), 19/20 (USB), 26–37 (flash/PSRAM) |
+| MAC | `1c:db:d4:84:eb:f0` |
+| Auto-reset | **none** — DTR/RTS are not wired to EN/BOOT |
+
+### RP2040 Pico clone (the second board)
+
+40 castellated pins, BOOTSEL, DEBUG (SWD) pads, **USB-C**, ~26 usable GPIO,
+3 ADC channels. Regulator type is unconfirmed — test 3.7 V into VSYS and watch
+`3V3` (stays 3.30 V = buck-boost; sags ≈2.6 V = LDO that needs 5 V).
+
+## Non-negotiable build settings
+
+### ESP32-S3 SuperMini (`env:esp32s3_supermini`, `env:selftest`)
+
+```ini
+board_upload.flash_size = 4MB
+board_build.partitions = default.csv      ; board default is 8MB — wrong here
+board_build.flash_mode = dio              ; QIO panics with IllegalInstruction
+board_build.f_flash = 80000000L           ; there is no *_40m bootloader in core 3.x
+build_flags = -DARDUINO_USB_CDC_ON_BOOT=1 -DARDUINO_USB_MODE=1
+```
+
+Every one of those lines fixes a failure that actually happened:
+
+| Symptom | Cause |
+| --- | --- |
+| `Guru Meditation … IllegalInstruction` at boot, before any output | image built QIO@80 MHz; this board's ROM boots DIO |
+| Nothing on `/dev/ttyACM*`, no banner | `Serial` mapped to UART0; needs `ARDUINO_USB_CDC_ON_BOOT=1` |
+| Upload fails / boots wrong | 8 MB partition table on a 4 MB chip |
+| `bootloader_dio_40m.elf not found` | core 3.x only ships dio_80m, opi_80m, qio_80m, qio_120m |
+
+If a board still panics with these settings, fall back to
+`platform = espressif32@6.9.0` (Arduino 2.x / IDF 4.4) — early v0.2 silicon is
+better tested there.
+
+### RP2040 Pico
+
+```ini
+platform = https://github.com/maxgerhardt/platform-raspberrypi.git
+board_build.core = earlephilhower
+```
+
+The official PlatformIO `raspberrypi` platform only ships the Mbed core and
+fails with `fatal error: Arduino.h: No such file or directory`.
+
+## Flashing / USB gotchas (do not repeat)
+
+1. **The S3 has no USB auto-reset.** `Hard resetting via RTS pin` does nothing.
+   After `pio run -t upload`, **press RESET** or replug USB.
+2. **The port number changes** on reset (`ttyACM0` → `ttyACM1`). Always
+   re-glob `/dev/ttyACM*` instead of hardcoding a path.
+3. **Do not toggle DTR/RTS manually.** In pyserial, `setDTR(False)` +
+   `setRTS(True)` puts the chip into download mode, where it prints
+   `boot:0x20 (DOWNLOAD(USB/UART0))` and stays silent. Open the port and read
+   without touching the control lines.
+4. **Recovering a crash-looping board** (esptool reports
+   `Serial data stream stopped` / `Write timeout`): unplug, hold **BOOT**,
+   plug USB back in, release BOOT. Only a physical action clears it.
+5. **Starting the app from download mode** (no button needed):
+   ```bash
+   esptool --port /dev/ttyACM0 --baud 115200 \
+           --before no-reset --after watchdog-reset flash-id
+   ```
+6. **`pio device monitor` refuses piped stdin** in automated shells. Use
+   pyserial for scripted reads:
+   ```python
+   import serial, glob, time
+   s = serial.Serial(sorted(glob.glob('/dev/ttyACM*'))[-1], 115200, timeout=0.5)
+   print(s.readline().decode())
+   ```
+
+## PlatformIO source filtering (multi-firmware repo)
+
+Three entry points live under `src/`, so **every env must filter** or the
+linker sees duplicate `setup()`/`loop()`:
+
+```ini
+[env]                        build_src_filter = +<*> -<bridge/> -<selftest/>
+[env:s3_bridge]              build_src_filter = +<bridge/> +<protocol.cpp>
+[env:selftest]               build_src_filter = +<selftest/>
+```
+
+Filter syntax: `+<file.cpp>` (no trailing slash), `+<dir/>` (with slash).
+
+## RP2040 API differences
+
+- I²C: `Wire.setSDA(pin); Wire.setSCL(pin); Wire.begin();`
+  `Wire.begin(sda, scl)` **does not exist** on the Philhower core.
+- `board = pico` assumes 2 MB flash; 4/8/16 MB clones work unchanged.
+
+## Power facts
+
+- The Adafruit **micro-Lipo is a charger only** — no 5 V boost, no load
+  sharing. It cannot run the toy while charging.
+- The green **"DC/DC 0.8–20 V 3 A"** module is a **buck** (MP1584 class):
+  min input ≈4.5 V, cannot boost a 3.7 V cell. Use it *after* the 5 V rail to
+  make 3.3 V, and set the trimpot to 3.30 V with no load first.
+- A **boost** (MT3608 or PowerBoost) is mandatory between the LiPo and the
+  boards.
+- S3: feed `5V` **through a Schottky diode** (that pin is tied to USB VBUS).
+  Pico: `VSYS` is safe to feed externally.
+- **KY-023 joystick**: power from **3V3, never 5 V** — VRx/VRy would exceed
+  the 3.3 V ADC pins. Keep axes on ADC1 (GPIO1–10) on S3.
+
+## Protocol
+
+Binary frames in `include/protocol.h`:
+`A5 5A | ver:4 type:4 | seq | len | payload | crc8`. Types: HELLO, PET_STATE
+(30 Hz), IMU (100 Hz), ENV, TIME, EVENT, CMD, ACK. Little-endian. The decoder
+resynchronises on the next `A5 5A`; 46 host checks cover corruption,
+truncation and resync. UART at 921600 baud uses ~3 % of capacity.
+
+## Before claiming success
+
+1. All six envs build: `pio run`
+2. All three host suites pass (commands above)
+3. For hardware claims: capture real serial output, and quote it
+4. For flashing claims: `Hash of data verified` from esptool, plus a **running**
+   app observed on the port — a successful write alone is not proof

@@ -3,6 +3,8 @@
 A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128×64 I²C OLED, three buttons and a piezo buzzer.
 
 > **Status:** working firmware skeleton. The game rules are complete and unit-tested; the hardware layer is a first pass that you can extend with sprites, sound effects and persistence.
+>
+> **Working with an AI agent?** Point it at [AGENTS.md](AGENTS.md) first — it records the verified hardware facts and the flashing failures we already hit.
 
 ## Features
 
