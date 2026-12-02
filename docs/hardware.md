@@ -57,3 +57,51 @@ connection between the GPIO and GND — no external resistors.
 - A 3D-printed keychain shell with a 3-button front panel
 - Altoids tin with the OLED in the lid
 - Cardboard prototype first — get the wiring right before committing to a case
+
+## First-boot troubleshooting
+
+### `Guru Meditation Error ... IllegalInstruction` right at boot
+
+The image was built for **QIO at 80 MHz** but the board's embedded flash (XMC
+on the S3 SuperMini) only boots reliably in **DIO**. Rebuild with:
+
+```ini
+board_build.flash_mode = dio
+board_build.f_flash = 80000000L
+```
+
+`env:esp32s3_supermini` and `env:selftest` already do this.
+
+### `Serial data stream stopped` or `Write timeout` while uploading
+
+The running application is crash-looping and has wedged the USB CDC stack, so
+esptool cannot sync. A plain replug does **not** help — the app crashes again
+before the tool connects.
+
+Recovery (physical):
+
+1. Unplug USB.
+2. Hold **BOOT**.
+3. Plug USB back in.
+4. Release **BOOT**.
+
+The ROM download mode keeps USB alive, and the next `pio run -t upload`
+succeeds. If that still fails, hold BOOT and tap RESET instead.
+
+If the board still panics after rebuilding for DIO, fall back to the older
+Arduino core, which is better tested on early S3 silicon (this board reports
+revision v0.2):
+
+```ini
+platform = espressif32@6.9.0
+```
+
+### Verify a board before wiring anything
+
+```bash
+pio run -e selftest -t upload
+```
+
+Prints chip model, revision, cores, clock, flash and heap sizes over USB at
+115200 baud, then prints `hello tamagnochi #N` every 500 ms while toggling
+GPIO2 — a scope or LED on GPIO2 confirms the GPIO path.

@@ -67,6 +67,7 @@ cd tamagnochi
 pio run -e esp32dev -t upload    # classic ESP32 devkit
 pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
 pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
+pio run -e selftest -t upload    # board bring-up: chip info + GPIO2 blink
 pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
 pio run -e s3_bridge -t upload   # ESP32-S3 companion: Wi-Fi time + telemetry
 pio device monitor               # 115200 baud serial log
