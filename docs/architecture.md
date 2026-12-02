@@ -78,7 +78,8 @@ detail, the Nokia is flavour.
 | TFT SPI0 SCK / MOSI | 18 / 19 | hardware SPI + DMA |
 | TFT CS / DC | 17 / 16 | RST tied to RUN |
 | Nokia CE / DC | 20 / 21 | shares SCK/MOSI, RST tied to RUN |
-| Free | 14, 15, 22, 28 | encoder, extra button, LED |
+| Battery sense | 28 | 100k/100k divider on the cell |
+| Free | 14, 15, 22 | encoder, extra button, LED |
 
 Used: 22 of 26. **No expander needed.**
 
@@ -91,7 +92,8 @@ Used: 22 of 26. **No expander needed.**
 | TFT CS / DC | 10 / 9 | RST tied to EN |
 | SD_CS | 8 | optional |
 | I²C SDA / SCL | 4 / 5 | OLED + all environmental sensors |
-| Free | 1, 2, 3 | spare / status LED |
+| Battery sense (alt) | 1 | divider, if the Pico pin is taken |
+| Free | 2, 3 | spare / status LED |
 
 Used: 9–10 of ~12. Unavailable: 0/45/46 (strapping), 19/20 (USB), 26–37 (flash).
 
@@ -108,6 +110,8 @@ Used: 9–10 of ~12. Unavailable: 0/45/46 (strapping), 19/20 (USB), 26–37 (fla
 - Both 3.3 V logic: **no level shifters**, no dividers.
 - Common 5 V supply and **common ground**; 3.3 V buck ≥1 A feeds both.
 - Backlight total ≈ 160 mA with all four screens — well inside a 1 A buck.
+- The 5 V rail comes from a LiPo boost, with a **Schottky diode into the S3's
+  `5V` pin** to avoid fighting USB — see §12 for the full power tree.
 
 ## 6. Input plan ("most buttons")
 
@@ -191,20 +195,91 @@ PlatformIO environments: `pico`, `s3_dashboard` (replacing `s3_bridge`).
 | Pico reset mid-game | S3 notices `seq` restart via HELLO, keeps history |
 | S3 crash | Pico unaffected — it owns the toy loop |
 
-## 12. Power
+## 12. Power: one LiPo, both boards
 
-| Load | Current |
-| --- | --- |
-| Pico + IMU + buzzer | ≈ 40 mA |
-| S3 + Wi-Fi peaks | ≈ 150 mA (burst) |
-| 1.8" TFT backlight | ≈ 40 mA |
-| OLED | ≈ 20 mA |
-| ILI9341 (optional) | ≈ 80 mA |
-| Nokia (optional) | ≈ 20 mA |
-| **Total** | **≈ 350 mA peak** |
+### What the Adafruit micro-Lipo does and does not do
 
-5 V input, 3.3 V buck ≥ 1 A, common ground. No power from one board's
-regulator into the other.
+The micro-Lipo board is a **charger only**: USB in → charged cell out on
+`BAT` at 3.7–4.2 V. It has **no boost to 5 V** and **no load-sharing path**.
+
+That matters:
+
+- Neither board accepts 4.2 V on its 3.3 V pin, so a boost or buck is required.
+- Without load sharing, running the toy while charging means the charger never
+  sees a proper end-of-charge and the rail sags on Wi-Fi bursts.
+
+Two ways forward:
+
+| Option | Parts | Notes |
+| --- | --- | --- |
+| **A — recommended** | PowerBoost 500 **Charger** or 1000 **Charger** | Charger + 5 V boost + load sharing in one board; the micro-Lipo becomes a spare |
+| B | Keep micro-Lipo + PowerBoost 1000 Basic + load-share MOSFETs | Cheapest, but you own the load-share circuit |
+| C | Keep micro-Lipo, charge only when off | Simple, no parts, worst ergonomics |
+
+### Power tree
+
+```
+ LiPo 3.7 V ──► [charger] ──► BAT ──► [5 V boost] ──┬──► Schottky ──► S3 "5V" pin
+                (micro-USB)                          ├──► Pico VSYS
+                                                     └──► ST7735 / ILI9341 VCC
+                                                          (their own 3.3 V LDO)
+                                                              │
+                                                              └──► 3.3 V buck ──► OLED, Nokia, sensors
+```
+
+**The Schottky on the S3 is not optional.** Its `5V` pin is wired to USB VBUS,
+so without a diode the boost output and a plugged-in USB cable fight each
+other. A 1N5819 or SS34 costs 0.3 V and saves the board. The Pico is safe
+for external 5 V on `VSYS` — it already has an internal diode from VBUS.
+
+Screens: the 1.8" and ILI9341 modules include their own 3.3 V regulator, so
+`VCC` goes to the 5 V rail. The OLED, Nokia and I²C sensors are 3.3 V — feed
+them from a small buck, not from a dev board's regulator, because backlights
+alone can exceed what those regulators are comfortable with.
+
+### Battery sensing
+
+Voltage divider on the cell, 100 k / 100 k plus 100 nF to ground (4.2 V → 2.1 V):
+
+| Board | Pin | Note |
+| --- | --- | --- |
+| Pico | GP28 (ADC, free in the map) | 12-bit, plenty for a fuel gauge |
+| S3 | GPIO1 (ADC1) | alternative if the Pico pin is needed |
+
+Use one of them to show a battery gauge on the OLED HUD and to trigger
+low-battery behaviour: dim backlights, stop Wi-Fi, put the pet to sleep.
+
+### Runtime estimate (2000 mAh cell, ~85 % boost efficiency)
+
+| Configuration | 5 V load | Runtime |
+| --- | --- | --- |
+| Pico + 1.8" TFT + OLED + S3 (Wi-Fi idle) | ≈ 200 mA | **5–6 h** |
+| + ILI9341 dashboard | ≈ 280 mA | **4–5 h** |
+| + Wi-Fi active / dashboard streaming | ≈ 350 mA | **3.5–4 h** |
+| Sleep: screens off, Wi-Fi off, Pico dormant | ≈ 25 mA | days |
+
+Recommend a **2000–2500 mAh protected cell**. Prefer a **1 A boost**: Wi-Fi TX
+peaks plus four backlights will make a 500 mA boost sag.
+
+### Charging while running
+
+Load sharing is mandatory for normal use. Without it the charger never
+terminates, and Wi-Fi peaks brown out the rail. If you stay with the plain
+micro-Lipo, add the MOSFET load-share pair or only charge with the toy off.
+
+### Programming with the battery attached
+
+- **Pico:** safe. Feeding `VSYS` does not backfeed USB, so you can flash while
+  the boost is connected.
+- **S3:** do **not** plug USB in while the boost drives its `5V` pin unless the
+  Schottky is fitted.
+
+### Sleep is part of the power budget
+
+- Pico in dormant sleep ≈ 1.3 mA; S3 deep sleep ≈ 10 µA with Wi-Fi off.
+- Pet ageing must continue while asleep: the S3 keeps the epoch, and the Pico
+  asks for `TIME` on wake, so a sleeping toy still ages correctly.
+
 
 ## 13. Phases and acceptance criteria
 
@@ -227,3 +302,5 @@ regulator into the other.
    shopping list before it can be built.
 3. **Button target** — 8 direct (fast, no parts) or 16 with an expander.
 4. **Optional screens** — include the ILI9341 and Nokia now, or after P5.
+5. **Power path** — PowerBoost *Charger* (recommended: swap the micro-Lipo for
+   it) versus keeping the micro-Lipo and adding a boost plus load sharing.
