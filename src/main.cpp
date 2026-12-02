@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "input.h"
 #include "tamagotchi.h"
 
 namespace {
@@ -28,32 +29,11 @@ constexpr uint32_t kBeepMs = 60;
 Adafruit_SSD1306 display(kOledWidth, kOledHeight, &Wire, kOledResetPin);
 tama::Pet pet;
 
-struct Button {
-  uint8_t pin;
-  bool lastReading = HIGH;
-  bool stableState = HIGH;
-  uint32_t lastChangeMs = 0;
-};
-
-Button buttons[] = {{kPinButtonFeed}, {kPinButtonPlay}, {kPinButtonSleep}};
-
-// Returns true once on every debounced press (falling edge).
-bool pollPressed(Button& button) {
-  const bool reading = digitalRead(button.pin);
-  const uint32_t now = millis();
-
-  if (reading != button.lastReading) {
-    button.lastReading = reading;
-    button.lastChangeMs = now;
-  }
-
-  if (now - button.lastChangeMs >= kDebounceMs &&
-      reading != button.stableState) {
-    button.stableState = reading;
-    return button.stableState == LOW;
-  }
-  return false;
-}
+const uint8_t kButtonPins[3] = {kPinButtonFeed, kPinButtonPlay,
+                               kPinButtonSleep};
+tama::Button buttons[3] = {tama::Button(kDebounceMs),
+                           tama::Button(kDebounceMs),
+                           tama::Button(kDebounceMs)};
 
 void beep(uint16_t frequency, uint32_t durationMs) {
   tone(kPinBuzzer, frequency, durationMs);
@@ -193,7 +173,8 @@ void loop() {
   static uint32_t lastDrawMs = 0;
 
   for (uint8_t i = 0; i < 3; ++i) {
-    if (pollPressed(buttons[i])) {
+    const bool pressed = digitalRead(kButtonPins[i]) == LOW;
+    if (buttons[i].update(pressed, now)) {
       handlePress(i);
     }
   }

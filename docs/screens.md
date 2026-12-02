@@ -1,0 +1,119 @@
+# Displays: which one shows what
+
+The firmware talks to a 128×64 SSD1306 OLED today. This page is the map for
+adding the rest of the screens without turning the build into a wiring project.
+
+## The screens on hand
+
+| Screen | Controller | Size / pixels | Bus | Colour | Pins needed | Where it fits |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nokia 5110 LCD | PCD8544 | 84×48 | SPI, write-only | 1-bit | 5 (CLK, DIN, DC, CE, RST) + 3.3 V, backlight | Retro HUD / face, charm |
+| 0.96" OLED | SSD1306 | 128×64 | I²C | 1-bit | 2 (SDA, SCL) | **Status HUD** (current firmware) |
+| 1.8" TFT | ST7735S | 128×160 | SPI | 16-bit | 3 shared + CS/DC/RST | **Main pet + animation** |
+| 2.4"/2.8" TFT + SD | ILI9341 | 240×320 | SPI | 16-bit | same + SD_CS | **Dashboard, menus, saves** |
+| 3.5" / 2.8" Uno shield | ILI9486 / ILI9341 | 480×320 / 320×240 | 8-bit parallel | 16-bit | 13 + 5 V | **Uno node only** (5 V) |
+
+Rule of thumb: **1-bit screens show state, colour screens show character,
+big screens show detail.**
+
+## Easiest build order
+
+Each stage works on its own, so a problem is always isolated to the stage you
+just added.
+
+1. **Stage 1 — pet + one screen.** ESP32 (or S3) + 1.8" TFT + 3 buttons.
+   `pio run -e esp32s3 -t upload`. Game logic already complete.
+2. **Stage 2 — add the HUD.** 0.96" OLED on I²C (2 wires, shared with nothing).
+   Address `0x3C`; no code conflict with the SPI screens.
+3. **Stage 3 — add input.** Joystick on 2 ADC pins + buttons through one
+   I²C expander (see below). Enables mini-games.
+4. **Stage 4 — add the dashboard.** ILI9341 on the *same* SPI bus, own `CS`.
+5. **Stage 5 (optional) — add the Uno node.** 5 V shields live there, not on
+   the S3. See the UART link section.
+
+## One SPI bus for every SPI screen
+
+Share `SCK` and `MOSI` (and `MISO` only if you use SD); give every device its
+own chip select. This is what keeps the wiring small:
+
+| Signal | ESP32 / S3 pin | Shared by |
+| --- | --- | --- |
+| SCK | 12 | Nokia, 1.8" TFT, ILI9341 |
+| MOSI | 11 | Nokia, 1.8" TFT, ILI9341 |
+| MISO | 13 | SD card only |
+| CS — Nokia | 15 | `CE` |
+| CS — 1.8" TFT | 10 | |
+| CS — ILI9341 | 14 | |
+| DC — Nokia | 16 | |
+| DC — 1.8" TFT | 9 | |
+| DC — ILI9341 | 21 | |
+| RST (all) | 8 | one shared reset line is fine |
+| SD_CS | 48 | ILI9341 module only |
+| SDA / SCL (OLED) | 4 / 5 | I²C bus |
+| Buttons | 6, 7, 17 | or via expander |
+| Joystick X / Y | 1 / 2 | ADC1 |
+| Buzzer | 18 | |
+
+That is ten SPI/I²C pins for four screens. If your S3 Mini breaks out fewer
+pins, drop `MISO` (no SD) and share `RST`.
+
+## Many buttons without many wires
+
+A **PCF8574** (8 inputs) or **MCP23017** (16 inputs, interrupt output) on the
+same I²C bus as the OLED turns 8–16 buttons into 2 wires. Read it once per
+frame and feed the results to `tama::Button`; the debounce logic already
+handles slow/async reads. MCP23017 is the better choice if you want reliable
+pull-ups and interrupts; PCF8574 is the cheaper one.
+
+A thumbstick (KY-023) is 2 analog pins + 1 digital button — read the axes with
+`analogRead()` mapped to −100..+100 and hand them to `tama::Joystick`.
+
+## Sharing drawing code
+
+Every screen above has an **Adafruit GFX** driver (SSD1306, PCD8544, ST7735,
+ILI9341), so one renderer written against `Adafruit_GFX&` works on all of them:
+
+```cpp
+void drawHud(Adafruit_GFX& gfx, const tama::Pet& pet) {
+  gfx.setCursor(0, 0);
+  gfx.print(tama::moodName(pet.mood()));
+  // bars, numbers … all scaled from gfx.width()/height()
+}
+```
+
+Colour panels get black/white drawing too, which looks fine and keeps you from
+maintaining two code paths. If you later want speed on the TFTs, swap that one
+implementation for TFT_eSPI/LovyanGFX and leave the rest alone.
+
+## Power
+
+Backlights are the load, not the panels:
+
+| Screen | Backlight current |
+| --- | --- |
+| Nokia 5110 | ~10–20 mA (needs a ~100–330 Ω series resistor) |
+| 0.96" OLED | ~10–20 mA |
+| 1.8" TFT | ~20–40 mA |
+| ILI9341 | ~40–80 mA |
+| Uno shield | ~100–200 mA |
+
+Three panels plus an Uno can exceed 400 mA. Feed the build from 5 V USB and
+use a 3.3 V buck rated ≥1 A, not the dev board's regulator.
+
+## Uno as a display node (optional)
+
+The 5 V mcufriend shields belong on the Uno. The S3 sends semantic commands
+over UART and the Uno draws them:
+
+```
+S3 → Uno   D1;BAR;FOOD;42        Uno → S3   EV;BTN;A;PRESS
+           D1;TXT;0;0;HAPPY                  EV;TOUCH;120;64
+           D2;LOG;Fed the pet
+```
+
+- Uno TX (5 V) → S3 RX: **1 k/2 k divider** or a 74AHCT125.
+- S3 TX (3.3 V) → Uno RX: works in practice (V_IH ≈ 3.0 V); a shifter is safer.
+- Uno has 2 KB RAM: no framebuffers, primitives only — which is why the
+  protocol carries *meaning*, never pixels.
+- With a shield fitted, Uno `D0/D1` stay free for this link, and the shield's
+  SD card slot can own the save file.

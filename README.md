@@ -12,7 +12,10 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 - Sleep mode recovers energy while hunger only creeps up
 - GAME OVER screen; press any button to hatch a new pet
 - Pet rules live in a dependency-free C++ class, so they are unit-tested on your PC
-- Reproducible builds with PlatformIO
+- Reproducible builds with PlatformIO for **ESP32** and **ESP32-S3**
+- Debounced buttons plus an analog-stick input layer, ready for mini-games
+- Snake mini-game logic (pure grid simulation, host-tested)
+- Documented plan for running several screens side by side — see [docs/screens.md](docs/screens.md)
 
 ## Hardware
 
@@ -38,6 +41,19 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 
 See [docs/hardware.md](docs/hardware.md) for an ASCII wiring diagram and pin-change notes.
 
+## Displays
+
+The firmware drives a 128×64 SSD1306 OLED. Other screens are planned and mapped
+out in [docs/screens.md](docs/screens.md):
+
+| Screen | Role |
+| --- | --- |
+| 0.96" SSD1306 OLED (128×64, I²C) | status HUD — mood, bars, age |
+| 1.8" ST7735 TFT (128×160, SPI) | main pet and animation |
+| 2.4"/2.8" ILI9341 TFT (240×320, SPI + SD) | dashboard, menus, saves |
+| Nokia 5110 (84×48, PCD8544) | retro 1-bit HUD |
+| Uno TFT shields (5 V, parallel) | driven by an Uno node over UART |
+
 ## Getting started
 
 You need [PlatformIO](https://platformio.org/) (the VS Code extension, or `pip install platformio` for the CLI).
@@ -46,8 +62,9 @@ You need [PlatformIO](https://platformio.org/) (the VS Code extension, or `pip i
 git clone https://github.com/best-koder-ever/tamagnochi.git
 cd tamagnochi
 
-pio run -t upload      # compile + flash
-pio device monitor     # 115200 baud serial log
+pio run -e esp32dev -t upload    # classic ESP32 devkit
+pio run -e esp32s3 -t upload     # ESP32-S3 / S3 Mini
+pio device monitor               # 115200 baud serial log
 ```
 
 ## Controls
@@ -57,6 +74,20 @@ pio device monitor     # 115200 baud serial log
 | A | Feed | −30 hunger, +5 joy (refused while asleep or full) |
 | B | Play | +20 joy, −10 energy, +5 hunger (needs ≥10 energy) |
 | C | Sleep / wake | Swaps to sleep mode: +8 energy/min, hunger rises slowly |
+
+## Input & mini-games
+
+`tama::Button` (debounce with clean press/release edges) and `tama::Joystick`
+(dead zone + rescale) in [include/input.h](include/input.h) turn raw GPIO/ADC
+reads into a single `InputState`, which is all a game needs.
+
+Many buttons on few wires: one PCF8574 (8 inputs) or MCP23017 (16 inputs) on
+the I²C bus with the OLED. A thumbstick is 2 ADC pins plus its click button.
+
+`tama::Snake` in [include/snake.h](include/snake.h) is a complete, draw-free
+mini-game: grid movement, growth, scoring, wall and self collisions. Rendering
+is left to whichever display is attached, so the same game runs on an 84×48
+Nokia panel or a 320×240 TFT.
 
 ## Game rules
 
@@ -72,11 +103,15 @@ HP drains at 1.5 / min while hunger ≥ 90 or joy ≤ 15, and slowly regenerates
 
 ## Tests
 
-The pet logic has no Arduino dependencies, so it builds and runs natively:
+The pet rules, input layer and mini-game logic have no Arduino dependencies, so
+they build and run natively:
 
 ```bash
 g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o host_test
 ./host_test
+
+g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
+./games_test
 ```
 
 The same checks run in CI, alongside a full `pio run` firmware build.
@@ -84,18 +119,27 @@ The same checks run in CI, alongside a full `pio run` firmware build.
 ## Project layout
 
 ```
-include/tamagotchi.h   pure game rules (no Arduino includes)
-src/tamagotchi.cpp     rule implementation
+include/tamagotchi.h   pure pet rules (no Arduino includes)
+include/input.h        debounced buttons + analog stick
+include/snake.h        Snake mini-game rules
+src/tamagotchi.cpp     pet rule implementation
+src/input.cpp          input implementation
+src/snake.cpp          Snake implementation
 src/main.cpp           ESP32 hardware layer: OLED, buttons, buzzer
-test/host/main.cpp     host-side unit tests for the rules
+test/host/main.cpp     host tests for the pet
+test/host/games.cpp    host tests for input + Snake
 docs/hardware.md       wiring diagram and build notes
+docs/screens.md        multi-display plan and pin map
 ```
 
 ## Roadmap
 
 - [ ] Animated pet sprites and facial expressions instead of text moods
+- [ ] TFT renderer (ST7735 / ILI9341) behind a shared `Adafruit_GFX&` interface
+- [ ] Snake on screen + more mini-games (Pong, Simon, reaction)
 - [ ] Persist stats in NVS so the pet survives a power cycle
 - [ ] Age the pet from an RTC/NTP timestamp instead of uptime
+- [ ] Uno display node over UART for the 5 V shields
 - [ ] Growth stages and evolution
 - [ ] Battery, enclosure and a case design
 

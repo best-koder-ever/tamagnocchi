@@ -18,10 +18,12 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Build ESP32 firmware
-        run: pio run
+      - name: Build firmware
+        run: pio run -e esp32dev -e esp32s3
 
       - name: Run host unit tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o host_test
           ./host_test
+          g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
+          ./games_test
