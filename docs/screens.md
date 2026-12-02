@@ -31,6 +31,49 @@ just added.
 5. **Stage 5 (optional) — add the Uno node.** 5 V shields live there, not on
    the S3. See the UART link section.
 
+## Minimum-wire build (S3 Mini)
+
+Six GPIOs drive **both** the 0.96" OLED and the 1.8" TFT, and 13 GPIOs cover
+the whole machine including the joystick:
+
+| Function | GPIO | Notes |
+| --- | --- | --- |
+| OLED SDA | 4 | I²C |
+| OLED SCL | 5 | I²C |
+| TFT SCK | 12 | |
+| TFT MOSI | 11 | |
+| TFT CS | 10 | |
+| TFT DC (A0) | 9 | |
+| *TFT RESET* | — | **tie to EN** (both reset together) |
+| *TFT LED* | — | **tie to 3V3** (backlight always on) |
+| *TFT MISO* | — | not needed, display is write-only |
+| Joystick VRx | 1 | must be an ADC pin |
+| Joystick VRy | 2 | must be an ADC pin |
+| Buttons A/B/C | 6, 7, 15 | or move to an I²C expander |
+
+Power rails are shared, so the total wire count is 8, not 4+6:
+
+```
+3V3 ──┬── OLED VCC
+      ├── TFT VCC
+      ├── TFT LED
+      └── Joystick +5V   ← feed 3.3 V here, never 5 V
+GND ──┬── OLED GND
+      ├── TFT GND
+      └── Joystick GND
+```
+
+**Joystick safety:** the KY-023 is usually wired for 5 V. On 3.3 V its outputs
+stay inside the S3's ADC range; on 5 V, a full deflection pushes 5 V into a
+3.3 V pin. Wire `+5V` to `3V3` and ignore the label.
+
+**The floor is 6 GPIOs**: 2 for I²C, 4 for SPI (SCK, MOSI, CS, DC). Neither bus
+can go lower without removing a screen — and if you must, drop the OLED (it is
+the only optional one; the TFT can show the same HUD).
+
+If pins still tighten up, move *all* buttons to one MCP23017/PCF8574 on the
+I²C bus and the count drops to 9.
+
 ## One SPI bus for every SPI screen
 
 Share `SCK` and `MOSI` (and `MISO` only if you use SD); give every device its

@@ -62,6 +62,29 @@ void testJoystick() {
 
   stick.update(400, -400);
   check(stick.x() == 100 && stick.y() == -100, "out-of-range input clamps");
+
+  stick.update(0, 0);
+  check(stick.direction8() == -1, "no direction while centred");
+  stick.update(0, -100);
+  check(stick.direction8() == 0, "up is 0");
+  stick.update(100, -100);
+  check(stick.direction8() == 1, "up-right is 1");
+  stick.update(100, 0);
+  check(stick.direction8() == 2, "right is 2");
+  stick.update(100, 100);
+  check(stick.direction8() == 3, "down-right is 3");
+  stick.update(0, 100);
+  check(stick.direction8() == 4, "down is 4");
+  stick.update(-100, 100);
+  check(stick.direction8() == 5, "down-left is 5");
+  stick.update(-100, 0);
+  check(stick.direction8() == 6, "left is 6");
+  stick.update(-100, -100);
+  check(stick.direction8() == 7, "up-left is 7");
+  stick.update(100, -10);
+  check(stick.direction8() == 2, "near-axis nudge stays cardinal");
+  stick.update(10, 100);
+  check(stick.direction8() == 4, "near-axis nudge stays cardinal (down)");
 }
 
 void testSnakeBasics() {

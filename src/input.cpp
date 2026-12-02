@@ -40,14 +40,26 @@ void Joystick::update(int16_t rawX, int16_t rawY) {
   y_ = static_cast<int8_t>(mapAxis(rawY));
 }
 
-int16_t Joystick::mapAxis(int16_t raw) const {
-  const int16_t value = clampI16(raw, -100, 100);
+int16_t Joystick::mapAxis(int16_t raw) const {  const int16_t value = clampI16(raw, -100, 100);
   const int16_t magnitude = value < 0 ? static_cast<int16_t>(-value) : value;
   if (magnitude <= deadZone_) return 0;
 
   const int16_t scaled =
       static_cast<int16_t>((magnitude - deadZone_) * range_ / (100 - deadZone_));
   return value < 0 ? static_cast<int16_t>(-scaled) : scaled;
+}
+
+int8_t Joystick::direction8() const {
+  if (x_ == 0 && y_ == 0) return -1;
+
+  const int16_t ax = x_ < 0 ? static_cast<int16_t>(-x_) : x_;
+  const int16_t ay = y_ < 0 ? static_cast<int16_t>(-y_) : y_;
+
+  if (ax > ay * 2) return x_ > 0 ? 2 : 6;
+  if (ay > ax * 2) return y_ > 0 ? 4 : 0;
+
+  if (x_ > 0) return y_ > 0 ? 3 : 1;
+  return y_ > 0 ? 5 : 7;
 }
 
 }  // namespace tama

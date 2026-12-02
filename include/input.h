@@ -40,6 +40,11 @@ class Joystick {
   int8_t y() const { return y_; }
   bool centered() const { return x_ == 0 && y_ == 0; }
 
+  // Quantises the stick to one of 8 directions for grid games.
+  // 0 = up, 1 = up-right, 2 = right, 3 = down-right, 4 = down,
+  // 5 = down-left, 6 = left, 7 = up-left, -1 = centred.
+  int8_t direction8() const;
+
  private:
   int16_t mapAxis(int16_t raw) const;
 
