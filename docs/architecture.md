@@ -285,8 +285,13 @@ variant is rare.
 
 Other clone notes:
 
-- `BOOTSEL` + drag-and-drop UF2 is the reliable upload path regardless of the
-  USB connector type (micro-USB on most clones, USB-C on some).
+- `BOOTSEL` + drag-and-drop UF2 is the reliable upload path. **This build's
+  clone has a USB-C connector** (some clones use micro-USB), so a single
+  USB-C cable type covers both boards.
+- Many clone USB-C ports omit the **5.1 kΩ CC pull-downs**. Symptom: the board
+  works from an A-to-C cable but is dead on a C-to-C cable from a USB-C
+  charger or laptop port. If that happens, it is the cable/port, not the board
+  — use an A-to-C cable.
 - On clones without a wireless module the on-board LED is on **GP25**; some
   omit the LED entirely. This firmware does not depend on it.
 - The `DEBUG` 3-pin header exposes SWDIO/GND/SWDCLK — useful if a clone ever
