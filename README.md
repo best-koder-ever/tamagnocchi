@@ -63,7 +63,8 @@ git clone https://github.com/best-koder-ever/tamagnochi.git
 cd tamagnochi
 
 pio run -e esp32dev -t upload    # classic ESP32 devkit
-pio run -e esp32s3 -t upload     # ESP32-S3 / S3 Mini
+pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
+pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
 pio device monitor               # 115200 baud serial log
 ```
 

@@ -74,6 +74,41 @@ the only optional one; the TFT can show the same HUD).
 If pins still tighten up, move *all* buttons to one MCP23017/PCF8574 on the
 I²C bus and the count drops to 9.
 
+### ESP32-S3 SuperMini
+
+The SuperMini is the tightest case: it breaks out roughly 11–14 GPIOs, and
+several are already spoken for.
+
+| Pins | Why they are unavailable |
+| --- | --- |
+| GPIO19 / 20 | native USB (the USB-C connector) |
+| GPIO43 / 44 | UART0 / USB-serial |
+| GPIO0, 45, 46 | strapping pins / BOOT button |
+| GPIO26–37 | flash and PSRAM |
+
+That leaves **GPIO 1–13** (plus 21/47/48 on some revisions, one of which drives
+the on-board RGB LED).
+
+| Build | Pins | Fits the SuperMini? |
+| --- | --- | --- |
+| 6 display + 2 joystick + 1 buzzer | 9 | ✅ comfortable |
+| + 3 pet buttons | 12 | ⚠️ only if all 13 are broken out |
+| buttons/joystick SW on an MCP23017 | 9 | ✅ comfortable + room to spare |
+
+Suggested assignment (all inside 1–13, axes on ADC1):
+
+| Signal | GPIO |
+| --- | --- |
+| Joystick VRx / VRy | 1 / 2 |
+| Buzzer | 3 |
+| OLED SDA / SCL | 4 / 5 |
+| TFT DC / CS | 9 / 10 |
+| TFT MOSI / SCK | 11 / 12 |
+
+`pio run -e esp32s3_supermini -t upload` targets this board with the correct
+4 MB flash and partition layout — the generic `esp32s3` env assumes 8 MB.
+
+
 ## One SPI bus for every SPI screen
 
 Share `SCK` and `MOSI` (and `MISO` only if you use SD); give every device its
