@@ -105,3 +105,31 @@ pio run -e selftest -t upload
 Prints chip model, revision, cores, clock, flash and heap sizes over USB at
 115200 baud, then prints `hello tamagnochi #N` every 500 ms while toggling
 GPIO2 — a scope or LED on GPIO2 confirms the GPIO path.
+
+## This S3 SuperMini has no USB auto-reset
+
+Confirmed on the bench (ESP32-S3 QFN56 rev v0.2, 4 MB XMC flash):
+
+- esptool's `Hard resetting via RTS pin` does **not** start the app — the
+  clone's DTR/RTS lines are not wired to EN/BOOT.
+- After `pio run -t upload`, **press RESET** (or replug USB) to run the new
+  firmware. Flashing itself succeeds and verifies every time.
+- The board re-enumerates after a reset, so the port can move from
+  `/dev/ttyACM0` to `/dev/ttyACM1`. Check `ls /dev/ttyACM*` before opening it.
+- If the chip is stuck in ROM download mode (it prints
+  `boot:0x20 (DOWNLOAD(USB/UART0))` and `waiting for download`), you can boot
+  the flashed app remotely:
+
+  ```bash
+  esptool --port /dev/ttyACM0 --baud 115200 \
+          --before no-reset --after watchdog-reset flash-id
+  ```
+
+  The watchdogs resets the chip and the app starts.
+
+Verified working output:
+
+```
+hello tamagnochi #110  up=56210 ms
+hello tamagnochi #111  up=56710 ms
+```
