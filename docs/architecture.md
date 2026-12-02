@@ -255,6 +255,45 @@ A larger cell only extends how long it runs; the boost is still mandatory.
 Charging becomes the limit: the micro-Lipo tops out at 500 mA with the jumper
 bridged, so a 5000 mAh cell needs ~10 h to fill.
 
+### Clone Pico caveats (this build uses one)
+
+The board is RP2040-compatible: 40 castellated pins, `BOOTSEL`, `DEBUG` SWD
+pads, UF2 upload. Firmware needs no change. Two hardware details differ from
+the reference design:
+
+**1. The 3.3 V regulator decides how you can power it.**
+
+| Regulator | Behaviour | How to power |
+| --- | --- | --- |
+| RT6150 buck-boost (genuine Pico and good clones) | VSYS accepts 1.8–5.5 V | LiPo straight into VSYS works |
+| AMS1117 / SGM2212 / ME6211 class LDO | needs ≈4.5 V in | must come from the 5 V rail |
+
+Two-minute test, no markings needed:
+
+1. Power from USB, confirm `3V3` reads 3.30 V.
+2. Feed **3.7 V** into `VSYS` from a diode-protected source.
+3. Measure `3V3` again: still 3.30 V → buck-boost, LiPo-direct is fine.
+   Drops to ~2.5–2.7 V → it is an LDO, use the 5 V boost.
+
+Visual hint: a small square inductor next to the regulator means a switching
+converter; no inductor means an LDO.
+
+**2. Flash size.** `board = pico` in PlatformIO assumes 2 MB. Clones ship with
+2, 4, 8 or 16 MB; anything ≥2 MB works without changes — the image simply
+occupies part of the chip. A 2 MB image will not fit a 1 MB board, but that
+variant is rare.
+
+Other clone notes:
+
+- `BOOTSEL` + drag-and-drop UF2 is the reliable upload path regardless of the
+  USB connector type (micro-USB on most clones, USB-C on some).
+- On clones without a wireless module the on-board LED is on **GP25**; some
+  omit the LED entirely. This firmware does not depend on it.
+- The `DEBUG` 3-pin header exposes SWDIO/GND/SWDCLK — useful if a clone ever
+  bricks its bootloader.
+- Check for the Schottky diode between `VBUS` and `VSYS`. Most clones copy it;
+  if it is missing, do not feed `VSYS` while USB is plugged in.
+
 ### Power tree
 
 ```
