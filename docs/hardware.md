@@ -1,0 +1,59 @@
+# Hardware & wiring
+
+Target: a single ESP32 devkit, an SSD1306 128×64 I²C OLED, three tactile
+buttons and one piezo buzzer.
+
+## Bill of materials
+
+| Qty | Part | Notes |
+| --- | --- | --- |
+| 1 | ESP32 DevKitC / WROOM-32 | 3.3 V logic; 30- or 38-pin clones both fine |
+| 1 | SSD1306 OLED 128×64 I²C | 4-pin module (VCC, GND, SDA, SCL), address `0x3C` |
+| 3 | Momentary push buttons | 6×6 mm tactile switches are ideal |
+| 1 | Piezo buzzer | Passive is preferred; `tone()` works with both |
+| 1 | Breadboard + jumpers | |
+| 1 | 100 nF capacitor (optional) | Across buzzer terminals to soften the click |
+
+## Connection diagram
+
+```
+                    +-------------------------------+
+                    |           ESP32               |
+                    |                               |
+   OLED SDA --------| GPIO 21                       |
+   OLED SCL --------| GPIO 22                       |
+   OLED VCC --------| 3V3                           |
+   OLED GND --------| GND                           |
+                    |                               |
+   Button A --------| GPIO 32 ---- [ GND ]          |   feed
+   Button B --------| GPIO 33 ---- [ GND ]          |   play
+   Button C --------| GPIO 25 ---- [ GND ]          |   sleep / wake
+                    |                               |
+   Buzzer (+) ------| GPIO 26                       |
+   Buzzer (-) ------| GND                           |
+                    +-------------------------------+
+```
+
+Buttons use the ESP32's internal pull-ups (`INPUT_PULLUP`), so they only need a
+connection between the GPIO and GND — no external resistors.
+
+## Notes
+
+- **I²C address** — almost all SSD1306 modules ship at `0x3C`. If the display
+  stays blank and the serial log says `SSD1306 init failed`, either the wiring
+  is wrong or the module is at `0x3D` (change `kOledAddress` in `src/main.cpp`).
+- **Changing pins** — all pin assignments are `constexpr` at the top of
+  `src/main.cpp`.
+- **Power** — the OLED and ESP32 both run from 3.3 V. Do not feed a 5 V-only
+  OLED module's signal pins without checking its regulator/level shifting.
+- **Buzzer volume** — `tone()` drives the pin directly. For a louder passive
+  buzzer, drive it through a small NPN transistor.
+- **Battery** — for a portable build, power the devkit from a LiPo + boost
+  converter on the 5 V/VIN pin. Keep in mind the current firmware does not
+  deep-sleep, so battery life is measured in hours, not weeks.
+
+## Enclosure ideas
+
+- A 3D-printed keychain shell with a 3-button front panel
+- Altoids tin with the OLED in the lid
+- Cardboard prototype first — get the wiring right before committing to a case
