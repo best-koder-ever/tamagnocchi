@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#eef2f7"/>
+</linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#111a2e"/><stop offset="0.55" stop-color="#070b14"/>
+  <stop offset="1" stop-color="#0d1524"/>
+</linearGradient>
+<linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#16395c"/><stop offset="1" stop-color="#0f2b47"/>
+</linearGradient>
+<linearGradient id="mcu" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#263243"/><stop offset="1" stop-color="#161d28"/>
+</linearGradient>
+</defs>
+<rect width="1600" height="1120" fill="url(#bg)"/>
+<text x="70" y="74" font-family="DejaVu Sans" font-size="38" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">Wiring the OLED to the S3 SuperMini</text>
+<text x="70" y="110" font-family="DejaVu Sans" font-size="19" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">4 wires · 3.3 V only · tamagnochi screen bring-up</text>
+<rect x="900" y="52" width="152" height="30" rx="15" fill="#ffffff" stroke="#e2e8f0"/>
+<circle cx="917" cy="67" r="6" fill="#ef4444"/>
+<text x="930" y="72" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">VCC → 3V3</text>
+<rect x="1062" y="52" width="152" height="30" rx="15" fill="#ffffff" stroke="#e2e8f0"/>
+<circle cx="1079" cy="67" r="6" fill="#475569"/>
+<text x="1092" y="72" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">GND → GND</text>
+<rect x="1224" y="52" width="152" height="30" rx="15" fill="#ffffff" stroke="#e2e8f0"/>
+<circle cx="1241" cy="67" r="6" fill="#f59e0b"/>
+<text x="1254" y="72" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">SCL → GPIO5</text>
+<rect x="1386" y="52" width="144" height="30" rx="15" fill="#ffffff" stroke="#e2e8f0"/>
+<circle cx="1403" cy="67" r="6" fill="#2563eb"/>
+<text x="1416" y="72" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">SDA → GPIO4</text>
+<rect x="70" y="155" width="520" height="640" rx="22" fill="#0f172a" opacity="0.07"/>
+<rect x="70" y="150" width="520" height="640" rx="22" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="100" y="198" font-family="DejaVu Sans" font-size="26" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">OLED module</text>
+<text x="100" y="228" font-family="DejaVu Sans" font-size="17" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">SSD1306 · 128×64 · 4-pin I2C</text>
+<text x="100" y="256" font-family="DejaVu Sans" font-size="14" fill="#f59e0b" font-weight="bold" text-anchor="start" opacity="1">pin order varies — read your silkscreen</text>
+<rect x="150" y="286" width="360" height="318" rx="16" fill="url(#pcb)" stroke="#0a1e33" stroke-width="2"/>
+<rect x="205" y="312" width="250" height="222" rx="10" fill="url(#glass)" stroke="#020408" stroke-width="3"/>
+<path d="M215 320 L300 320 L215 430 Z" fill="#ffffff" opacity="0.05"/>
+<circle cx="174" cy="310" r="8" fill="#0a1e33"/><circle cx="174" cy="310" r="3.5" fill="#cbd5e1"/>
+<circle cx="486" cy="310" r="8" fill="#0a1e33"/><circle cx="486" cy="310" r="3.5" fill="#cbd5e1"/>
+<circle cx="174" cy="580" r="8" fill="#0a1e33"/><circle cx="174" cy="580" r="3.5" fill="#cbd5e1"/>
+<circle cx="486" cy="580" r="8" fill="#0a1e33"/><circle cx="486" cy="580" r="3.5" fill="#cbd5e1"/>
+<text x="330" y="420" font-family="DejaVu Sans Mono" font-size="13" fill="#334155" text-anchor="middle" opacity="0.85">128 x 64</text>
+<rect x="211" y="600" width="8" height="52" fill="#b8860b"/>
+<circle cx="215" cy="600" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<circle cx="215" cy="668" r="8" fill="#ef4444"/>
+<text x="215" y="700" font-family="DejaVu Sans" font-size="19" fill="#0f172a" font-weight="bold" text-anchor="middle" opacity="1">VCC</text>
+<rect x="301" y="600" width="8" height="52" fill="#b8860b"/>
+<circle cx="305" cy="600" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<circle cx="305" cy="668" r="8" fill="#475569"/>
+<text x="305" y="700" font-family="DejaVu Sans" font-size="19" fill="#0f172a" font-weight="bold" text-anchor="middle" opacity="1">GND</text>
+<rect x="391" y="600" width="8" height="52" fill="#b8860b"/>
+<circle cx="395" cy="600" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<circle cx="395" cy="668" r="8" fill="#f59e0b"/>
+<text x="395" y="700" font-family="DejaVu Sans" font-size="19" fill="#0f172a" font-weight="bold" text-anchor="middle" opacity="1">SCL</text>
+<rect x="481" y="600" width="8" height="52" fill="#b8860b"/>
+<circle cx="485" cy="600" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<circle cx="485" cy="668" r="8" fill="#2563eb"/>
+<text x="485" y="700" font-family="DejaVu Sans" font-size="19" fill="#0f172a" font-weight="bold" text-anchor="middle" opacity="1">SDA</text>
+<rect x="1010" y="155" width="520" height="640" rx="22" fill="#0f172a" opacity="0.07"/>
+<rect x="1010" y="150" width="520" height="640" rx="22" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="1040" y="198" font-family="DejaVu Sans" font-size="26" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">ESP32-S3 SuperMini</text>
+<text x="1040" y="228" font-family="DejaVu Sans" font-size="17" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">4 MB flash · 2 MB PSRAM · native USB</text>
+<text x="1040" y="256" font-family="DejaVu Sans" font-size="14" fill="#f59e0b" font-weight="bold" text-anchor="start" opacity="1">pad order varies — match the printed name</text>
+<rect x="1120" y="286" width="300" height="404" rx="18" fill="url(#mcu)" stroke="#0b111a" stroke-width="2"/>
+<rect x="1140" y="300" width="260" height="34" rx="6" fill="#0d131c"/>
+<line x1="1148" y1="302" x2="1148" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1166" y1="302" x2="1166" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1184" y1="302" x2="1184" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1202" y1="302" x2="1202" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1220" y1="302" x2="1220" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1238" y1="302" x2="1238" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1256" y1="302" x2="1256" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1274" y1="302" x2="1274" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1292" y1="302" x2="1292" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1310" y1="302" x2="1310" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1328" y1="302" x2="1328" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1346" y1="302" x2="1346" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1364" y1="302" x2="1364" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<line x1="1382" y1="302" x2="1382" y2="332" stroke="#3f4a5a" stroke-width="2"/>
+<text x="1270" y="356" font-family="DejaVu Sans" font-size="12" fill="#5b6878" font-weight="normal" text-anchor="middle" opacity="1">antenna</text>
+<circle cx="1175" cy="360" r="11" fill="#ef4444" opacity="0.85"/>
+<line x1="1168" y1="353" x2="1182" y2="367" stroke="#fff" stroke-width="2.5"/>
+<line x1="1182" y1="353" x2="1168" y2="367" stroke="#fff" stroke-width="2.5"/>
+<text x="1200" y="366" font-family="DejaVu Sans" font-size="15" fill="#f87171" font-weight="bold" text-anchor="start" opacity="1">5V — never</text>
+<circle cx="1175" cy="405" r="17" fill="none" stroke="#ef4444" stroke-width="3" opacity="0.55"/>
+<circle cx="1175" cy="405" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<text x="1200" y="412" font-family="DejaVu Sans" font-size="18" fill="#e2e8f0" font-weight="bold" text-anchor="start" opacity="1">3V3</text>
+<circle cx="1175" cy="450" r="17" fill="none" stroke="#475569" stroke-width="3" opacity="0.55"/>
+<circle cx="1175" cy="450" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<text x="1200" y="457" font-family="DejaVu Sans" font-size="18" fill="#e2e8f0" font-weight="bold" text-anchor="start" opacity="1">GND</text>
+<circle cx="1175" cy="495" r="17" fill="none" stroke="#f59e0b" stroke-width="3" opacity="0.55"/>
+<circle cx="1175" cy="495" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<text x="1200" y="502" font-family="DejaVu Sans" font-size="18" fill="#e2e8f0" font-weight="bold" text-anchor="start" opacity="1">GPIO5</text>
+<circle cx="1175" cy="540" r="17" fill="none" stroke="#2563eb" stroke-width="3" opacity="0.55"/>
+<circle cx="1175" cy="540" r="11" fill="#f2c14e" stroke="#9a7420" stroke-width="2"/>
+<text x="1200" y="547" font-family="DejaVu Sans" font-size="18" fill="#e2e8f0" font-weight="bold" text-anchor="start" opacity="1">GPIO4</text>
+<circle cx="1175" cy="585" r="9" fill="#39465a"/>
+<text x="1200" y="592" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="start" opacity="1">6</text>
+<circle cx="1175" cy="630" r="9" fill="#39465a"/>
+<text x="1200" y="637" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="start" opacity="1">7</text>
+<circle cx="1360" cy="360" r="9" fill="#39465a"/>
+<text x="1335" y="367" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">13</text>
+<circle cx="1360" cy="405" r="9" fill="#39465a"/>
+<text x="1335" y="412" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">12</text>
+<circle cx="1360" cy="450" r="9" fill="#39465a"/>
+<text x="1335" y="457" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">11</text>
+<circle cx="1360" cy="495" r="9" fill="#39465a"/>
+<text x="1335" y="502" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">10</text>
+<circle cx="1360" cy="540" r="9" fill="#39465a"/>
+<text x="1335" y="547" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">9</text>
+<circle cx="1360" cy="585" r="9" fill="#39465a"/>
+<text x="1335" y="592" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">8</text>
+<circle cx="1360" cy="630" r="9" fill="#39465a"/>
+<text x="1335" y="637" font-family="DejaVu Sans" font-size="17" fill="#7c8899" font-weight="normal" text-anchor="end" opacity="1">1</text>
+<rect x="1235" y="652" width="90" height="26" rx="8" fill="#94a3b8" stroke="#64748b" stroke-width="2"/>
+<text x="1280" y="706" font-family="DejaVu Sans" font-size="14" fill="#64748b" font-weight="normal" text-anchor="middle" opacity="1">USB-C</text>
+<path d="M215 652 C365 652 913 405 1163 405" fill="none" stroke="#ef4444" stroke-width="9" stroke-linecap="round" opacity="0.95"/>
+<path d="M215 652 C365 652 913 405 1163 405" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.25"/>
+<path d="M305 652 C455 652 913 450 1163 450" fill="none" stroke="#475569" stroke-width="9" stroke-linecap="round" opacity="0.95"/>
+<path d="M305 652 C455 652 913 450 1163 450" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.25"/>
+<path d="M395 652 C545 652 913 495 1163 495" fill="none" stroke="#f59e0b" stroke-width="9" stroke-linecap="round" opacity="0.95"/>
+<path d="M395 652 C545 652 913 495 1163 495" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.25"/>
+<path d="M485 652 C635 652 913 540 1163 540" fill="none" stroke="#2563eb" stroke-width="9" stroke-linecap="round" opacity="0.95"/>
+<path d="M485 652 C635 652 913 540 1163 540" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.25"/>
+<rect x="70" y="825" width="700" height="230" rx="22" fill="#0f172a" opacity="0.07"/>
+<rect x="70" y="820" width="700" height="230" rx="22" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="100" y="862" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">What the panel should show</text>
+<rect x="110" y="886" width="300" height="150" rx="10" fill="#05070d" stroke="#cbd5e1" stroke-width="3"/>
+<rect x="116" y="892" width="288" height="138" rx="7" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="152" cy="962" r="34" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+<circle cx="142" cy="953" r="4.5" fill="#ffffff"/><circle cx="162" cy="953" r="4.5" fill="#ffffff"/>
+<path d="M130 973 Q152 992 174 973" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<text x="200" y="928" font-family="DejaVu Sans Mono" font-size="26" font-weight="bold" fill="#ffffff">HELLO</text>
+<text x="201" y="952" font-family="DejaVu Sans Mono" font-size="13" fill="#cbd5e1">tamagnochi</text>
+<text x="201" y="972" font-family="DejaVu Sans Mono" font-size="13" fill="#cbd5e1">0x3C SDA4/5</text>
+<text x="201" y="992" font-family="DejaVu Sans Mono" font-size="13" fill="#cbd5e1">128x64 OK</text>
+<circle cx="436" cy="912" r="6" fill="#22c55e"/>
+<text x="452" y="918" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">face blinks every 3 s</text>
+<text x="436" y="950" font-family="DejaVu Sans" font-size="14" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">the blink proves the</text>
+<text x="436" y="972" font-family="DejaVu Sans" font-size="14" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">firmware is alive, not</text>
+<text x="436" y="994" font-family="DejaVu Sans" font-size="14" fill="#64748b" font-weight="normal" text-anchor="start" opacity="1">just the panel.</text>
+<rect x="800" y="825" width="730" height="230" rx="22" fill="#0f172a" opacity="0.07"/>
+<rect x="800" y="820" width="730" height="230" rx="22" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="830" y="862" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">Read this first</text>
+<circle cx="840" cy="895" r="5" fill="#ef4444"/>
+<text x="858" y="900" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">3.3 V only. The pad beside 3V3 is 5V — that one kills OLEDs.</text>
+<circle cx="840" cy="929" r="5" fill="#f59e0b"/>
+<text x="858" y="934" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">D4 / D5 and GPIO4 / GPIO5 are the same pads, renamed.</text>
+<circle cx="840" cy="963" r="5" fill="#2563eb"/>
+<text x="858" y="968" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">Crossed SDA/SCL still works: the firmware retries both orders.</text>
+<circle cx="840" cy="997" r="5" fill="#475569"/>
+<text x="858" y="1002" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">Log 0x3C = found. "nothing answered" = power or ground.</text>
+<text x="1400" y="1086" font-family="DejaVu Sans" font-size="13" fill="#64748b" font-weight="normal" text-anchor="end" opacity="1">tamagnochi · docs/hardware.md</text>
+</svg>

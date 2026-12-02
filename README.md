@@ -152,6 +152,8 @@ test/host/protocol.cpp host tests for the binary protocol
 test/host/hello_card.cpp  host tests for the bring-up card layout
 include/hello_card.h   hello-world card, shared by firmware and host test
 docs/hardware.md       wiring diagram and build notes
+docs/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
+docs/wiring-oled-s3.png  same diagram, 3200x2240 raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 docs/architecture.md   full dual-board plan: workload split, pins, power

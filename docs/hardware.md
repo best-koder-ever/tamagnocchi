@@ -42,6 +42,11 @@ connection between the GPIO and GND — no external resistors.
 Wire the OLED to the S3 SuperMini on its own first — no buttons, no buzzer —
 so a wiring fault cannot be blamed on anything else.
 
+![OLED to ESP32-S3 SuperMini wiring](wiring-oled-s3.svg)
+
+*(Vector source: [wiring-oled-s3.svg](wiring-oled-s3.svg) ·
+[raster 3200×2240](wiring-oled-s3.png))*
+
 | OLED pin | S3 SuperMini | Why |
 |---|---|---|
 | `VCC` | `3V3` | Never use `5V`; most 0.96" modules have no regulator or level shifter |
