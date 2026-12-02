@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "input.h"
+#include "link.h"
 #include "tamagotchi.h"
 
 namespace {
@@ -46,6 +47,11 @@ const uint8_t kButtonPins[3] = {kPinButtonFeed, kPinButtonPlay,
 tama::Button buttons[3] = {tama::Button(kDebounceMs),
                            tama::Button(kDebounceMs),
                            tama::Button(kDebounceMs)};
+
+#if defined(ARDUINO_ARCH_RP2040)
+constexpr uint32_t kTelemetryBaud = 460800;
+constexpr uint32_t kTelemetryMs = 5000;
+#endif
 
 void beep(uint16_t frequency, uint32_t durationMs) {
   tone(kPinBuzzer, frequency, durationMs);
@@ -129,8 +135,7 @@ void render() {
   display.display();
 }
 
-void handlePress(uint8_t index) {
-  if (!pet.isAlive()) {
+void handlePress(uint8_t index) {  if (!pet.isAlive()) {
     pet.reset();
     beep(880, kBeepMs);
     render();
@@ -154,10 +159,51 @@ void handlePress(uint8_t index) {
   render();
 }
 
+#if defined(ARDUINO_ARCH_RP2040)
+tama::link::Reader linkReader;
+
+void sendTelemetry() {
+  char payload[64];
+  const int written =
+      snprintf(payload, sizeof(payload), "PET;%d;%d;%d;%d;%d;%lu",
+               static_cast<int>(pet.mood()), static_cast<int>(pet.hunger()),
+               static_cast<int>(pet.happiness()),
+               static_cast<int>(pet.energy()), static_cast<int>(pet.health()),
+               static_cast<unsigned long>(pet.ageSeconds()));
+  if (written <= 0 || static_cast<size_t>(written) >= sizeof(payload)) return;
+
+  char frame[tama::link::kMaxFrame];
+  const size_t length = tama::link::buildFrame(payload, frame, sizeof(frame));
+  if (length > 0) Serial1.write(frame, length);
+}
+
+void handleLinkLine(const char* payload) {
+  long values[3];
+  if (tama::link::parseInts(payload, "TIME", values, 1) == 1) {
+    Serial.print("link: time sync ");
+    Serial.println(values[0]);
+    return;
+  }
+  if (tama::link::parseInts(payload, "PAD", values, 3) == 3) {
+    Serial.print("link: gamepad ");
+    Serial.println(payload);
+    return;
+  }
+  if (strcmp(payload, "PONG") == 0) {
+    Serial.println("link: pong");
+  }
+}
+#endif
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
+
+#if defined(ARDUINO_ARCH_RP2040)
+  // GP0 (TX) / GP1 (RX): optional telemetry link to an ESP32-S3 bridge.
+  Serial1.begin(kTelemetryBaud);
+#endif
 
   pinMode(kPinButtonFeed, INPUT_PULLUP);
   pinMode(kPinButtonPlay, INPUT_PULLUP);
@@ -185,6 +231,14 @@ void loop() {
   const uint32_t now = millis();
   static uint32_t lastTickMs = 0;
   static uint32_t lastDrawMs = 0;
+#if defined(ARDUINO_ARCH_RP2040)
+  static uint32_t lastTelemetryMs = 0;
+  while (Serial1.available() > 0) {
+    if (linkReader.push(static_cast<char>(Serial1.read()))) {
+      handleLinkLine(linkReader.payload());
+    }
+  }
+#endif
 
   for (uint8_t i = 0; i < 3; ++i) {
     const bool pressed = digitalRead(kButtonPins[i]) == LOW;
@@ -197,6 +251,13 @@ void loop() {
     pet.update((now - lastTickMs) / 1000.0f);
     lastTickMs = now;
   }
+
+#if defined(ARDUINO_ARCH_RP2040)
+  if (now - lastTelemetryMs >= kTelemetryMs) {
+    lastTelemetryMs = now;
+    sendTelemetry();
+  }
+#endif
 
   if (now - lastDrawMs >= kDrawMs) {
     render();

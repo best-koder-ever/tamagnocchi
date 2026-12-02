@@ -6,3 +6,6 @@
 *.elf
 *.map
 host_test
+src/bridge/secrets.h
+games_test
+link_test

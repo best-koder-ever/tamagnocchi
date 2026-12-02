@@ -15,6 +15,7 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 - Reproducible builds with PlatformIO for **ESP32**, **ESP32-S3** and **RP2040 (Pico)**
 - Debounced buttons plus an analog-stick input layer, ready for mini-games
 - Snake mini-game logic (pure grid simulation, host-tested)
+- Optional two-board setup: Pico runs the toy, ESP32-S3 adds Wi-Fi time sync and telemetry — see [docs/dual-board.md](docs/dual-board.md)
 - Documented plan for running several screens side by side — see [docs/screens.md](docs/screens.md)
 
 ## Hardware
@@ -66,6 +67,7 @@ pio run -e esp32dev -t upload    # classic ESP32 devkit
 pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
 pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
 pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
+pio run -e s3_bridge -t upload   # ESP32-S3 companion: Wi-Fi time + telemetry
 pio device monitor               # 115200 baud serial log
 ```
 
@@ -114,6 +116,9 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o 
 
 g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
 ./games_test
+
+g++ -std=c++17 -Wall -Wextra -Iinclude src/link.cpp test/host/link.cpp -o link_test
+./link_test
 ```
 
 The same checks run in CI, alongside a full `pio run` firmware build.
@@ -122,16 +127,21 @@ The same checks run in CI, alongside a full `pio run` firmware build.
 
 ```
 include/tamagotchi.h   pure pet rules (no Arduino includes)
-include/input.h        debounced buttons + analog stick
+include/input.h        debounced buttons + analog stick + resistor ladder
 include/snake.h        Snake mini-game rules
+include/link.h         Pico <-> S3 line protocol
 src/tamagotchi.cpp     pet rule implementation
 src/input.cpp          input implementation
 src/snake.cpp          Snake implementation
-src/main.cpp           ESP32 hardware layer: OLED, buttons, buzzer
+src/link.cpp           protocol implementation
+src/main.cpp           hardware layer: OLED, buttons, buzzer, telemetry
+src/bridge/main.cpp    S3 companion: Wi-Fi time sync + telemetry sink
 test/host/main.cpp     host tests for the pet
 test/host/games.cpp    host tests for input + Snake
+test/host/link.cpp     host tests for the line protocol
 docs/hardware.md       wiring diagram and build notes
 docs/screens.md        multi-display plan and pin map
+docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 ```
 
 ## Roadmap

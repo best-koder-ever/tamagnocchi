@@ -19,7 +19,7 @@ jobs:
         run: pip install platformio
 
       - name: Build firmware
-        run: pio run -e esp32dev -e esp32s3 -e esp32s3_supermini -e pico
+        run: pio run -e esp32dev -e esp32s3 -e esp32s3_supermini -e s3_bridge -e pico
 
       - name: Run host unit tests
         run: |
@@ -27,3 +27,5 @@ jobs:
           ./host_test
           g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
           ./games_test
+          g++ -std=c++17 -Wall -Wextra -Iinclude src/link.cpp test/host/link.cpp -o link_test
+          ./link_test
