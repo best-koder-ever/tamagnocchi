@@ -87,6 +87,32 @@ void testJoystick() {
   check(stick.direction8() == 4, "near-axis nudge stays cardinal (down)");
 }
 
+void testResistorLadder() {
+  tama::ResistorLadder ladder;
+
+  check(ladder.buttonCount() == 0, "empty ladder reports no buttons");
+  check(ladder.read(500) == -1, "empty ladder matches nothing");
+
+  ladder.setReleasedValue(4000);
+  ladder.setTolerance(120);
+  ladder.calibrate(0, 500);
+  ladder.calibrate(1, 1500);
+  ladder.calibrate(2, 2500);
+  ladder.calibrate(3, 3500);
+
+  check(ladder.buttonCount() == 4, "four buttons calibrated");
+  check(ladder.read(4000) == -1, "released reading maps to nothing");
+  check(ladder.read(490) == 0, "button 0 matches inside tolerance");
+  check(ladder.read(1560) == 1, "button 1 matches inside tolerance");
+  check(ladder.read(2380) == 2, "button 2 matches inside tolerance");
+  check(ladder.read(3550) == 3, "button 3 matches inside tolerance");
+  check(ladder.read(2000) == -1, "reading between bands is no press");
+  check(ladder.read(4500) == -1, "outlying reading is no press");
+
+  ladder.calibrate(9, 100);
+  check(ladder.buttonCount() == 4, "out-of-range calibration is ignored");
+}
+
 void testSnakeBasics() {
   tama::Snake snake(16, 12);
   check(snake.isAlive(), "snake starts alive");
@@ -172,6 +198,7 @@ void testSnakeReset() {
 int main() {
   testButtons();
   testJoystick();
+  testResistorLadder();
   testSnakeBasics();
   testSnakeEating();
   testSnakeWalls();

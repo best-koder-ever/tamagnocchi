@@ -155,6 +155,7 @@ A thumbstick (KY-023) is 2 analog pins + 1 digital button — read the axes with
 | Resistor ladder | **1** (ADC) | resistors | ~20 lines | none | ✅ fewest parts |
 | Arduino Uno | 2 (UART) | board $5–10 | second sketch + protocol | divider required | ⚠️ only for 5 V shields |
 | Arduino Leonardo | 2 (UART) | board $8–15 | second sketch + protocol | divider required | ❌ no advantage |
+| **RP2040 Zero** | **0** (I²C target) | board ~$4 | second firmware (I²C slave) | **none — 3.3 V** | ✅ best if you own one |
 | USB gamepad on the S3 | 0 (USB host) | gamepad | TinyUSB host | n/a | 🤔 fun, more code |
 
 Why a second MCU does **not** make buttons easier:
@@ -178,6 +179,86 @@ a keyboard/gamepad. In this design it is a slave to the S3, so it buys nothing
 over an Uno — while giving up the Arduino shield ecosystem. If you want a real
 gamepad, plug a USB pad into the S3 itself: the S3 has USB host (TinyUSB), so
 no second MCU is needed at all.
+
+
+## No expander? Two options
+
+### 1. Resistor ladder — one ADC pin, zero chips
+
+Each button connects a **different resistor** from the ADC node to GND; the
+node is pulled up to 3V3. Pressing a button produces a distinct reading:
+
+```
+3V3 ──[ 10k ]──┬──────────────► ADC pin
+               ├──[ 1k  ]──┐
+               ├──[ 2.2k]──┤
+               ├──[ 4.7k]──┤        (one switch per resistor)
+               └──[ 10k ]──┘
+                          ─┴─ GND
+```
+
+Well separated with a 10 k pull-up: 1 k, 2.2 k, 4.7 k, 10 k give four clearly
+distinct bands. Calibrate once and `tama::ResistorLadder` does the rest:
+
+```cpp
+tama::ResistorLadder ladder;
+ladder.setReleasedValue(analogRead(PIN));   // nothing pressed
+ladder.calibrate(0, 410);                   // A
+ladder.calibrate(1, 1024);                  // B
+ladder.calibrate(2, 2048);                  // C
+...
+const int8_t pressed = ladder.read(analogRead(PIN));  // -1 = none
+```
+
+Limits: **one button at a time** (no chords or diagonals), and it shares the
+ADC with the joystick — fine for A/B/C/Start, not for a 16-button pad.
+
+### 2. RP2040 Zero — the expander that eats everything
+
+Better than the Uno for this job because it is **3.3 V**: it talks I²C to the
+S3 with **no level shifters**, on the same two wires as the OLED, so it costs
+**zero extra S3 pins**.
+
+| | RP2040 Zero |
+| --- | --- |
+| Core | dual Cortex-M0+ @ 133 MHz, 264 KB RAM, 2 MB flash |
+| GPIO | ~20 exposed, plus 3× 12-bit ADC and PIO |
+| Link | I²C target @ 400 kHz (~40 KB/s) or UART |
+| Power | 3.3 V — feed it from the S3's 3V3 pin (~30–50 mA) |
+
+Two useful roles:
+
+- **Input node** — read 20 buttons, both stick axes, rotary encoders; debounce
+  locally; expose a 6-byte register map. The S3 polls at 60 Hz:
+
+  ```
+  reg 0  sequence
+  reg 1  stick X     reg 2  stick Y
+  reg 3  buttons LSB reg 4  buttons MSB
+  reg 5  flags (pressed-edges)
+  ```
+
+- **Display node** — let it own the 1.8" TFT (or the Nokia), render sprites
+  locally at 30 fps, and accept state changes at 5–10 Hz. That frees the
+  4–6 S3 pins the TFT was using.
+
+Rules of thumb:
+
+- I²C moves **commands, not frames** (~40 KB/s). A 128×160 frame is 41 KB.
+- The RP2040 is *slower* than the S3 (133 MHz M0+ vs 240 MHz dual Xtensa):
+  give it peripherals, not game logic.
+- PlatformIO target (not enabled by default here):
+
+  ```ini
+  [env:rp2040_zero]
+  platform = raspberrypi
+  board = pico                ; 2 MB flash, same as the Zero
+  framework = arduino
+  board_build.core = earlephilhower
+  ```
+
+  Use `board = waveshare_rp2040_zero` if your platform version knows it.
+
 
 
 ## Sharing drawing code

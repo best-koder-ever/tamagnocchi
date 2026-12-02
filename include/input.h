@@ -54,6 +54,29 @@ class Joystick {
   int8_t y_ = 0;
 };
 
+// Several buttons on a single ADC pin through a resistor ladder. Calibrate
+// every button once in setup(), then map raw readings to button indices.
+class ResistorLadder {
+ public:
+  static constexpr uint8_t kMaxButtons = 8;
+
+  void calibrate(uint8_t index, uint16_t rawValue);
+  void setReleasedValue(uint16_t rawValue);
+  void setTolerance(uint16_t tolerance);
+
+  uint8_t buttonCount() const { return count_; }
+
+  // Returns the pressed button index, or -1 when nothing matches.
+  int8_t read(uint16_t rawValue) const;
+
+ private:
+  uint16_t values_[kMaxButtons] = {0};
+  uint8_t count_ = 0;
+  uint16_t tolerance_ = 120;
+  uint16_t released_ = 0;
+  bool hasReleased_ = false;
+};
+
 // Everything the game layer needs from the player in one struct.
 struct InputState {
   int8_t x = 0;
