@@ -146,6 +146,40 @@ pull-ups and interrupts; PCF8574 is the cheaper one.
 A thumbstick (KY-023) is 2 analog pins + 1 digital button — read the axes with
 `analogRead()` mapped to −100..+100 and hand them to `tama::Joystick`.
 
+## Should a second MCU handle input?
+
+| Option | Pins on the S3 | Extra parts | Extra firmware | Level shifting | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| MCP23017 (16 in) | **0** (I²C) | 1 chip, ~$1 | ~30 lines | none | ✅ best |
+| PCF8574 (8 in) | **0** (I²C) | 1 chip, ~$0.7 | ~20 lines | none | ✅ cheap |
+| Resistor ladder | **1** (ADC) | resistors | ~20 lines | none | ✅ fewest parts |
+| Arduino Uno | 2 (UART) | board $5–10 | second sketch + protocol | divider required | ⚠️ only for 5 V shields |
+| Arduino Leonardo | 2 (UART) | board $8–15 | second sketch + protocol | divider required | ❌ no advantage |
+| USB gamepad on the S3 | 0 (USB host) | gamepad | TinyUSB host | n/a | 🤔 fun, more code |
+
+Why a second MCU does **not** make buttons easier:
+
+- Every button still needs a wire to *something*; you have only moved the
+  wiring, not removed it. The expander moves 16 buttons onto 2 wires.
+- Two boards double the failure modes: two firmwares, two power rails, one
+  protocol, and any bug needs debugging across the link.
+- `tama::Button` takes a `bool` and `nowMs`; it does not care where the value
+  came from. GPIO, expander, matrix or UART all plug into the same code with
+  no changes.
+- The Uno adds 6 ADC channels and 14 digital pins; the MCP23017 adds 16 inputs
+  and an interrupt line for a fraction of the board, power and code.
+
+The **Uno earns its place for the 5 V mcufriend shields**, where the problem is
+a 13-line 5 V parallel bus, not the number of buttons. That is a real reason;
+"more buttons" is not.
+
+The **Leonardo** has native USB HID, which only helps when it talks to a PC as
+a keyboard/gamepad. In this design it is a slave to the S3, so it buys nothing
+over an Uno — while giving up the Arduino shield ecosystem. If you want a real
+gamepad, plug a USB pad into the S3 itself: the S3 has USB host (TinyUSB), so
+no second MCU is needed at all.
+
+
 ## Sharing drawing code
 
 Every screen above has an **Adafruit GFX** driver (SSD1306, PCD8544, ST7735,
