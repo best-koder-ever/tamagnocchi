@@ -216,6 +216,45 @@ Two ways forward:
 | B | Keep micro-Lipo + PowerBoost 1000 Basic + load-share MOSFETs | Cheapest, but you own the load-share circuit |
 | C | Keep micro-Lipo, charge only when off | Simple, no parts, worst ergonomics |
 
+### What the green DC-DC module is — and is not
+
+The "DC/DC 0.8–20 V 3 A" board is a **step-down (buck)** converter, almost
+certainly MP1584EN. Two consequences:
+
+- It **cannot boost**. A LiPo at 3.0–4.2 V can never produce 5 V through it.
+- Its **minimum input is about 4.5 V**, so it should not be fed from the LiPo
+  at all — even a fully charged cell is below that floor.
+
+So it is not a replacement for the boost; it is the *second* stage:
+
+| Stage | Part | Output | Feeds |
+| --- | --- | --- | --- |
+| 1 | LiPo boost (MT3608, PowerBoost) | 5.0 V | Pico VSYS, S3 `5V` via Schottky, TFT `VCC` |
+| 2 | This buck, set to 3.3 V | 3.3 V | OLED, Nokia, I²C sensors |
+
+### Bring-up checklist (before any board is connected)
+
+1. Power the buck from 5 V with **no load**, turn the trimpot until the output
+   reads **3.30 V** — these modules ship at random settings.
+2. Lock the trimpot with a dab of nail polish; it drifts if knocked.
+3. Set the boost to **5.00 V** with no load.
+4. Fit 100 µF electrolytic + 100 nF at each rail output.
+5. Measure both rails **under load** before plugging in a board.
+6. Only then connect Pico `VSYS`, the S3 through its Schottky, and the screens.
+
+### A bigger battery buys runtime, not voltage
+
+A larger cell only extends how long it runs; the boost is still mandatory.
+
+| Cell | Two screens | + ILI9341 + Wi-Fi active |
+| --- | --- | --- |
+| 2000 mAh | 5–6 h | 3.5–4 h |
+| 3000 mAh | 8–9 h | 5–6 h |
+| 5000 mAh | 13–15 h | 9–10 h |
+
+Charging becomes the limit: the micro-Lipo tops out at 500 mA with the jumper
+bridged, so a 5000 mAh cell needs ~10 h to fill.
+
 ### Power tree
 
 ```
