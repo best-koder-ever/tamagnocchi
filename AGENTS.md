@@ -38,7 +38,7 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 | Flash | **4 MB** embedded XMC (manufacturer 46), 3.3 V, quad |
 | PSRAM | 2 MB (AP_3v3) |
 | USB | **native USB-Serial/JTAG** → `/dev/ttyACM*` |
-| GPIO broken out | **only 1–13** |
+| GPIO broken out | **≈1–13** (SuperMini layout — confirm pad labels) |
 | Unavailable | 0/45/46 (strapping), 19/20 (USB), 26–37 (flash/PSRAM) |
 | MAC | `1c:db:d4:84:eb:f0` |
 | Auto-reset | **none** — DTR/RTS are not wired to EN/BOOT |
