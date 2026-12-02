@@ -27,5 +27,5 @@ jobs:
           ./host_test
           g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
           ./games_test
-          g++ -std=c++17 -Wall -Wextra -Iinclude src/link.cpp test/host/link.cpp -o link_test
-          ./link_test
+          g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o protocol_test
+          ./protocol_test

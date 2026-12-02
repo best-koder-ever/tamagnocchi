@@ -16,6 +16,7 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 - Debounced buttons plus an analog-stick input layer, ready for mini-games
 - Snake mini-game logic (pure grid simulation, host-tested)
 - Optional two-board setup: Pico runs the toy, ESP32-S3 adds Wi-Fi time sync and telemetry — see [docs/dual-board.md](docs/dual-board.md)
+- Checksummed binary link between the boards (`PET_STATE` 30 Hz, `IMU` 100 Hz) — see [docs/architecture.md](docs/architecture.md)
 - Documented plan for running several screens side by side — see [docs/screens.md](docs/screens.md)
 
 ## Hardware
@@ -117,8 +118,8 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o 
 g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
 ./games_test
 
-g++ -std=c++17 -Wall -Wextra -Iinclude src/link.cpp test/host/link.cpp -o link_test
-./link_test
+g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o protocol_test
+./protocol_test
 ```
 
 The same checks run in CI, alongside a full `pio run` firmware build.
@@ -129,19 +130,20 @@ The same checks run in CI, alongside a full `pio run` firmware build.
 include/tamagotchi.h   pure pet rules (no Arduino includes)
 include/input.h        debounced buttons + analog stick + resistor ladder
 include/snake.h        Snake mini-game rules
-include/link.h         Pico <-> S3 line protocol
+include/protocol.h     binary link protocol (frames, CRC, typed payloads)
 src/tamagotchi.cpp     pet rule implementation
 src/input.cpp          input implementation
 src/snake.cpp          Snake implementation
-src/link.cpp           protocol implementation
+src/protocol.cpp       protocol implementation
 src/main.cpp           hardware layer: OLED, buttons, buzzer, telemetry
 src/bridge/main.cpp    S3 companion: Wi-Fi time sync + telemetry sink
 test/host/main.cpp     host tests for the pet
 test/host/games.cpp    host tests for input + Snake
-test/host/link.cpp     host tests for the line protocol
+test/host/protocol.cpp host tests for the binary protocol
 docs/hardware.md       wiring diagram and build notes
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
+docs/architecture.md   full dual-board plan: workload split, pins, power
 ```
 
 ## Roadmap

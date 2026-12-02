@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "input.h"
-#include "link.h"
+#include "protocol.h"
 #include "tamagotchi.h"
 
 namespace {
@@ -49,8 +49,8 @@ tama::Button buttons[3] = {tama::Button(kDebounceMs),
                            tama::Button(kDebounceMs)};
 
 #if defined(ARDUINO_ARCH_RP2040)
-constexpr uint32_t kTelemetryBaud = 460800;
-constexpr uint32_t kTelemetryMs = 5000;
+constexpr uint32_t kTelemetryBaud = 921600;
+constexpr uint32_t kTelemetryMs = 33;  // PET_STATE at ~30 Hz
 #endif
 
 void beep(uint16_t frequency, uint32_t durationMs) {
@@ -160,37 +160,69 @@ void handlePress(uint8_t index) {  if (!pet.isAlive()) {
 }
 
 #if defined(ARDUINO_ARCH_RP2040)
-tama::link::Reader linkReader;
+tama::proto::Decoder linkDecoder;
+uint8_t linkSeq = 0;
 
-void sendTelemetry() {
-  char payload[64];
-  const int written =
-      snprintf(payload, sizeof(payload), "PET;%d;%d;%d;%d;%d;%lu",
-               static_cast<int>(pet.mood()), static_cast<int>(pet.hunger()),
-               static_cast<int>(pet.happiness()),
-               static_cast<int>(pet.energy()), static_cast<int>(pet.health()),
-               static_cast<unsigned long>(pet.ageSeconds()));
-  if (written <= 0 || static_cast<size_t>(written) >= sizeof(payload)) return;
+void sendPetState() {
+  tama::proto::PetState state;
+  state.mood = static_cast<uint8_t>(pet.mood());
+  state.hunger = static_cast<uint8_t>(pet.hunger());
+  state.joy = static_cast<uint8_t>(pet.happiness());
+  state.power = static_cast<uint8_t>(pet.energy());
+  state.hp = static_cast<uint8_t>(pet.health());
+  state.flags = pet.isAlive() ? 0 : 0x01;
+  state.ageSeconds = static_cast<uint32_t>(pet.ageSeconds());
 
-  char frame[tama::link::kMaxFrame];
-  const size_t length = tama::link::buildFrame(payload, frame, sizeof(frame));
-  if (length > 0) Serial1.write(frame, length);
+  uint8_t frame[tama::proto::kMaxFrame];
+  const size_t length =
+      tama::proto::encodePetState(state, linkSeq++, frame, sizeof(frame));
+  if (length > 0) {
+    Serial1.write(frame, length);
+  }
 }
 
-void handleLinkLine(const char* payload) {
-  long values[3];
-  if (tama::link::parseInts(payload, "TIME", values, 1) == 1) {
-    Serial.print("link: time sync ");
-    Serial.println(values[0]);
-    return;
-  }
-  if (tama::link::parseInts(payload, "PAD", values, 3) == 3) {
-    Serial.print("link: gamepad ");
-    Serial.println(payload);
-    return;
-  }
-  if (strcmp(payload, "PONG") == 0) {
-    Serial.println("link: pong");
+void handleLinkFrame(const tama::proto::Decoder& frame) {
+  switch (frame.type()) {
+    case tama::proto::MsgType::Time: {
+      uint32_t epoch = 0;
+      if (tama::proto::decodeTime(frame, epoch)) {
+        Serial.print("link: time ");
+        Serial.println(static_cast<unsigned long>(epoch));
+      }
+      break;
+    }
+    case tama::proto::MsgType::Cmd: {
+      tama::proto::Cmd cmd;
+      if (tama::proto::decodeCmd(frame, cmd)) {
+        Serial.print("link: cmd ");
+        Serial.print(cmd.id);
+        Serial.print(" param ");
+        Serial.println(cmd.param);
+      }
+      break;
+    }
+    case tama::proto::MsgType::Event: {
+      tama::proto::Event event;
+      if (tama::proto::decodeEvent(frame, event)) {
+        Serial.print("link: event ");
+        Serial.print(event.id);
+        Serial.print(" value ");
+        Serial.println(event.value);
+      }
+      break;
+    }
+    case tama::proto::MsgType::Hello: {
+      Serial.println("link: hello");
+      uint8_t reply[tama::proto::kMaxFrame];
+      tama::proto::Hello hello;
+      hello.capabilities = 0x0003;  // pet sim + tft
+      const size_t length =
+          tama::proto::encodeHello(hello, linkSeq++, reply, sizeof(reply));
+      if (length > 0) Serial1.write(reply, length);
+      break;
+    }
+    default:
+      break;
   }
 }
 #endif
@@ -234,8 +266,8 @@ void loop() {
 #if defined(ARDUINO_ARCH_RP2040)
   static uint32_t lastTelemetryMs = 0;
   while (Serial1.available() > 0) {
-    if (linkReader.push(static_cast<char>(Serial1.read()))) {
-      handleLinkLine(linkReader.payload());
+    if (linkDecoder.push(static_cast<uint8_t>(Serial1.read()))) {
+      handleLinkFrame(linkDecoder);
     }
   }
 #endif
@@ -255,7 +287,7 @@ void loop() {
 #if defined(ARDUINO_ARCH_RP2040)
   if (now - lastTelemetryMs >= kTelemetryMs) {
     lastTelemetryMs = now;
-    sendTelemetry();
+    sendPetState();
   }
 #endif
 

@@ -33,29 +33,40 @@ GP4/GP5 stay free for the OLED I²C; GP0/GP1 are `Serial1` (UART0) on the Pico.
 
 ## Protocol
 
-Line oriented, ASCII, checksummed so a noisy wire cannot feed garbage into the
-parser:
+Binary, framed and CRC-checked, implemented in `include/protocol.h`:
 
 ```
-<payload>*HH\n
+A5 5A | ver:4 type:4 | seq | len | payload[len] | crc8
 ```
 
-- `HH` — two hex digits, 8-bit sum of the payload bytes.
-- Example: `PING*2E` (`'P'`+`'I'`+`'N'`+`'G'` = 302 = 0x2E).
+- `crc8` is CCITT (poly 0x07, init 0x00) over the three header bytes and the
+  payload, so a corrupted frame is dropped instead of being acted on.
+- The receiver is a byte-at-a-time state machine: it resynchronises on the next
+  `A5 5A` and cannot be wedged by garbage or a truncated frame.
 
-| Direction | Payload | Meaning |
-| --- | --- | --- |
-| Pico → S3 | `PET;<mood>;<hunger>;<joy>;<pwr>;<hp>;<ageSec>` | every 5 s |
-| S3 → Pico | `TIME;<unixSeconds>` | every 60 s once NTP is set |
-| S3 → Pico | `PAD;<x>;<y>;<buttons>` | gamepad, −100..100, bitmask |
-| Either | `PING` / `PONG` | link check |
+| Type | Message | Direction | Rate | Payload |
+| --- | --- | --- | --- | --- |
+| 1 | `HELLO` | both | boot | version, capabilities |
+| 2 | `PET_STATE` | Pico → S3 | 30 Hz | mood, hunger, joy, power, hp, flags, age (10 B) |
+| 3 | `IMU` | Pico → S3 | 100 Hz | 6 × int16 (12 B) |
+| 4 | `ENV` | S3 → Pico | 1 Hz | temp, humidity, pressure, lux (10 B) |
+| 5 | `TIME` | S3 → Pico | 60 s | unix seconds (4 B) |
+| 6 | `EVENT` | both | as needed | id + int16 |
+| 7 | `CMD` | S3 → Pico | as needed | id + int16, acknowledged |
+| 8 | `ACK` | both | per command | acked type + seq |
 
-`PET;0;42;88;71;100;1234` means: happy, hunger 42, joy 88, power 71, HP 100,
-age 1234 s.
+All multi-byte fields are little-endian. Bandwidth at the planned rates:
+PET_STATE 480 B/s + IMU 1.8 KB/s ≈ **2.3 KB/s**, about 2.5 % of a 921600 baud
+link, leaving room for bursts.
 
-The parser (`tama::link`) enforces a 96-byte line limit and drops an oversized
-line at its newline, so a garbled burst cannot wedge the receiver.
+Example PET_STATE frame (16 bytes total):
 
+```
+A5 5A 12 09 0A | 00 2A 58 47 63 00 | 78 56 34 12 | CRC
+   sync  ver1/PetState  seq  len   mood .. flags   age LE
+```
+
+## Behaviour when one board is missing
 ## Behaviour when one board is missing
 
 | Setup | Result |

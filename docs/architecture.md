@@ -138,8 +138,12 @@ it is slow and pairs naturally with the dashboard.
 
 ## 8. Link v2 — binary, bidirectional
 
-The v1 ASCII line protocol is fine for telemetry but wasteful for 100 Hz
-motion and 60 Hz state. Replace it with:
+**Implemented**: `include/protocol.h` + `src/protocol.cpp`, with 46 host
+checks covering framing, CRC rejection, resync, truncation and every payload
+type. Both firmwares now use it; the earlier ASCII protocol has been removed.
+
+The v1 ASCII line protocol was fine for telemetry but wasteful for 100 Hz
+motion and 60 Hz state. It is replaced by:
 
 ```
 A5 5A | ver:4 type:4 | seq:8 | len:8 | payload[len] | crc8
@@ -368,7 +372,7 @@ micro-Lipo, add the MOSFET load-share pair or only charge with the toy off.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| P0 | Link v2 + HELLO/PING, link health on OLED | 10 min at 921600, zero CRC errors, both boards log hello |
+| P0 | Link v2 + HELLO, link health on OLED | **code complete (46 checks)** — bench gate: 10 min at 921600, zero CRC errors |
 | P1 | Pico renders pet to the 1.8" TFT; S3 renders HUD from PET_STATE | 30 fps sustained, < 2 frames of lag, both cores < 50 % |
 | P2 | S3 Wi-Fi: NTP age + web dashboard | phone shows live stats with < 1 s latency; age survives reboot |
 | P3 | Sensors: IMU on Pico, environment on S3 | tilt steers a game; darkness puts the pet to sleep |
