@@ -16,10 +16,22 @@ constexpr uint8_t kOledHeight = 64;
 constexpr int8_t kOledResetPin = -1;
 constexpr uint8_t kOledAddress = 0x3C;
 
+// Pin map differs per board family.
+#if defined(ARDUINO_ARCH_RP2040)
+// Raspberry Pi Pico / RP2040 Zero: Wire defaults to GP4/GP5.
+constexpr uint8_t kPinButtonFeed = 6;
+constexpr uint8_t kPinButtonPlay = 7;
+constexpr uint8_t kPinButtonSleep = 8;
+constexpr uint8_t kPinBuzzer = 9;
+constexpr const char* kI2cHint = "SDA=GP4 / SCL=GP5";
+#else
+// ESP32 / ESP32-S3: Wire defaults to GPIO 21/22.
 constexpr uint8_t kPinButtonFeed = 32;
 constexpr uint8_t kPinButtonPlay = 33;
 constexpr uint8_t kPinButtonSleep = 25;
 constexpr uint8_t kPinBuzzer = 26;
+constexpr const char* kI2cHint = "SDA=GPIO21 / SCL=GPIO22";
+#endif
 
 constexpr uint32_t kDebounceMs = 30;
 constexpr uint32_t kTickMs = 250;
@@ -154,7 +166,9 @@ void setup() {
 
   Wire.begin();
   if (!display.begin(SSD1306_SWITCHCAPVCC, kOledAddress)) {
-    Serial.println("SSD1306 init failed - check SDA=21 / SCL=22 wiring");
+    Serial.print("SSD1306 init failed - check wiring (");
+    Serial.print(kI2cHint);
+    Serial.println(")");
     for (;;) {
       delay(1000);
     }

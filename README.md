@@ -12,7 +12,7 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 - Sleep mode recovers energy while hunger only creeps up
 - GAME OVER screen; press any button to hatch a new pet
 - Pet rules live in a dependency-free C++ class, so they are unit-tested on your PC
-- Reproducible builds with PlatformIO for **ESP32** and **ESP32-S3**
+- Reproducible builds with PlatformIO for **ESP32**, **ESP32-S3** and **RP2040 (Pico)**
 - Debounced buttons plus an analog-stick input layer, ready for mini-games
 - Snake mini-game logic (pure grid simulation, host-tested)
 - Documented plan for running several screens side by side — see [docs/screens.md](docs/screens.md)
@@ -65,6 +65,7 @@ cd tamagnochi
 pio run -e esp32dev -t upload    # classic ESP32 devkit
 pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
 pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
+pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
 pio device monitor               # 115200 baud serial log
 ```
 

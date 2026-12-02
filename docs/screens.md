@@ -3,6 +3,41 @@
 The firmware talks to a 128×64 SSD1306 OLED today. This page is the map for
 adding the rest of the screens without turning the build into a wiring project.
 
+## Which board runs it?
+
+| | ESP32-S3 SuperMini | **RP2040 Pico** | RP2040 Zero |
+| --- | --- | --- | --- |
+| Usable GPIO | ~11–14 | **26** | ~20 |
+| ADC | 2–3 (ADC2 unusable with Wi-Fi) | **3 × 12-bit** | 3 |
+| RAM | 512 KB + 2 MB PSRAM | 264 KB | 264 KB |
+| Clock | 240 MHz dual Xtensa | 133 MHz dual M0+ | 133 MHz dual M0+ |
+| Radio | Wi-Fi + BLE | none | none |
+| Hardware buses | 2 SPI, 2 I²C | **2 SPI, 2 I²C, 2 UART** | same chip |
+| Size | 22×18 mm | 51×21 mm | 18×23.5 mm |
+| USB | USB-C native | micro-USB | USB-C |
+| Best role here | main board when size or Wi-Fi matters | **easiest main board** | I²C satellite node |
+
+The full rig needs **19 pins** (2 OLED + 4 TFT + 2 TFT2 + 2 stick + 1 stick
+button + 6 buttons + 1 buzzer + 1 spare). The Pico has 26 and two SPI buses,
+so every screen gets its own bus and nothing needs an expander. The SuperMini
+has ~12 and needs the ladder/expander tricks above.
+
+Choose the **Pico** for the simplest wiring, the **SuperMini** if you need
+Wi-Fi/NTP or the tiny footprint, and the **Zero** as a second board over I²C
+(see below).
+
+Firmware targets:
+
+| Board | Command |
+| --- | --- |
+| ESP32 devkit | `pio run -e esp32dev -t upload` |
+| ESP32-S3 devkit | `pio run -e esp32s3 -t upload` |
+| ESP32-S3 SuperMini | `pio run -e esp32s3_supermini -t upload` |
+| RP2040 Pico | `pio run -e pico`, then copy `.pio/build/pico/firmware.uf2` to the `RPI-RP2` drive |
+
+On RP2040 the default pins in `src/main.cpp` are `Wire` = GP4/GP5, buttons
+GP6/GP7/GP8 and buzzer GP9.
+
 ## The screens on hand
 
 | Screen | Controller | Size / pixels | Bus | Colour | Pins needed | Where it fits |
