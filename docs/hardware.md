@@ -37,6 +37,69 @@ buttons and one piezo buzzer.
 Buttons use the ESP32's internal pull-ups (`INPUT_PULLUP`), so they only need a
 connection between the GPIO and GND — no external resistors.
 
+## Screen-only bring-up (4 wires)
+
+Wire the OLED to the S3 SuperMini on its own first — no buttons, no buzzer —
+so a wiring fault cannot be blamed on anything else.
+
+| OLED pin | S3 SuperMini | Why |
+|---|---|---|
+| `VCC` | `3V3` | Never use `5V`; most 0.96" modules have no regulator or level shifter |
+| `GND` | `GND` | Common ground |
+| `SDA` | `GPIO4` | Data |
+| `SCL` | `GPIO5` | Clock |
+
+That is the whole cable: **4 wires**. Some modules label the data lines `SDA`/`SCL`,
+others `SDI`/`SCK` or `D0`/`D1` — `SDA`→`SDA`, `SCL`→`SCL` either way.
+
+```
+   OLED module                ESP32-S3 SuperMini
+   +---------+                +--------------+
+   | VCC o---|----------------|o 3V3         |
+   | GND o---|----------------|o GND         |
+   | SDA o---|----------------|o GPIO4   (D4)|
+   | SCL o---|----------------|o GPIO5   (D5)|
+   +---------+                +--------------+
+```
+
+Then flash the bring-up firmware and watch the serial log:
+
+```bash
+pio run -e hello_screen -t upload      # press RESET on the board afterwards
+pio device monitor                     # or: pio run -e hello_screen -t monitor
+```
+
+Expected when the screen works:
+
+```
+tamagnochi screen test - 4 wires: VCC->3V3 GND->GND SDA->4 SCL->5
+scan SDA=4 SCL=5          : 0x3C
+SSD1306 128x64 ready at 0x3C on SDA=4 SCL=5
+alive frames=3 up=5002ms 128x64 0x3C SDA4/5
+```
+
+The panel shows a bordered card: a round face on the left, `HELLO` in large
+text, `tamagnochi` underneath, then the detected address and pin order. The
+face blinks every 3 seconds, so a frozen picture means a frozen firmware, not a
+dead panel.
+
+Expected when it is **not** wired yet:
+
+```
+scan SDA=4 SCL=5          : nothing answered
+scan SDA=5 SCL=4 swapped  : nothing answered
+no OLED found. check 3V3+GND, SDA/SCL not swapped, module is 3.3 V
+```
+
+The firmware retries both pin orders every 5 seconds, so you can wire it up
+while it runs and watch the card appear without reflashing.
+
+**If the scan finds `0x3C` but the sign-on line reports `SSD1306 init failed`**,
+the panel is probably an SH1106 (very common visually identical clone). It needs
+the `Adafruit SH110X` library instead of `Adafruit SSD1306`.
+
+**128×32 panels** are detected automatically and get a compact two-line card.
+
 ## Notes
 
 - **I²C address** — almost all SSD1306 modules ship at `0x3C`. If the display

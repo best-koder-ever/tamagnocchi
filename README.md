@@ -70,6 +70,7 @@ pio run -e esp32dev -t upload    # classic ESP32 devkit
 pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
 pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
 pio run -e selftest -t upload    # board bring-up: chip info + GPIO2 blink
+pio run -e hello_screen -t upload # screen bring-up: I2C scan + hello-world card
 pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
 pio run -e s3_bridge -t upload   # ESP32-S3 companion: Wi-Fi time + telemetry
 pio device monitor               # 115200 baud serial log
@@ -123,6 +124,9 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/gam
 
 g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o protocol_test
 ./protocol_test
+
+g++ -std=c++17 -Wall -Wextra -Iinclude test/host/hello_card.cpp -o hello_card_test
+./hello_card_test
 ```
 
 The same checks run in CI, alongside a full `pio run` firmware build.
@@ -139,10 +143,14 @@ src/input.cpp          input implementation
 src/snake.cpp          Snake implementation
 src/protocol.cpp       protocol implementation
 src/main.cpp           hardware layer: OLED, buttons, buzzer, telemetry
+src/selftest/main.cpp  board bring-up: chip info + GPIO2 blink
+src/hello_screen/main.cpp  screen bring-up: I2C scan + hello-world card
 src/bridge/main.cpp    S3 companion: Wi-Fi time sync + telemetry sink
 test/host/main.cpp     host tests for the pet
 test/host/games.cpp    host tests for input + Snake
 test/host/protocol.cpp host tests for the binary protocol
+test/host/hello_card.cpp  host tests for the bring-up card layout
+include/hello_card.h   hello-world card, shared by firmware and host test
 docs/hardware.md       wiring diagram and build notes
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol

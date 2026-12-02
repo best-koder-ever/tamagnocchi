@@ -9,7 +9,8 @@ the result of failures that cost hours.
 `tamagnochi` is an ESP32/RP2040 virtual-pet toy. Shared, host-testable C++ in
 `include/` + `src/` (pet rules, input, Snake, binary link protocol). Firmware
 entry points: `src/main.cpp` (toy), `src/bridge/main.cpp` (S3 helper),
-`src/selftest/main.cpp` (board bring-up). Docs in `docs/`: `architecture.md`
+`src/selftest/main.cpp` (board bring-up), `src/hello_screen/main.cpp` (screen
+bring-up). Docs in `docs/`: `architecture.md`
 (the plan), `dual-board.md`, `screens.md`, `hardware.md`.
 
 ## Fast commands
@@ -21,12 +22,13 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/gam
 g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o /tmp/protocol_test && /tmp/protocol_test
 
 # firmware
-pio run                     # builds all 6 envs
+pio run                     # builds all 7 envs
 pio run -e selftest -t upload   # board bring-up test
+pio run -e hello_screen -t upload  # I2C scan + hello-world card on the OLED
 ```
 
 Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
-`pico`, `selftest`.
+`pico`, `selftest`, `hello_screen`.
 
 ## Board facts (verified)
 
@@ -116,9 +118,10 @@ Three entry points live under `src/`, so **every env must filter** or the
 linker sees duplicate `setup()`/`loop()`:
 
 ```ini
-[env]                        build_src_filter = +<*> -<bridge/> -<selftest/>
+[env]                        build_src_filter = +<*> -<bridge/> -<selftest/> -<hello_screen/>
 [env:s3_bridge]              build_src_filter = +<bridge/> +<protocol.cpp>
 [env:selftest]               build_src_filter = +<selftest/>
+[env:hello_screen]           extends esp32s3_supermini, build_src_filter = +<hello_screen/>
 ```
 
 Filter syntax: `+<file.cpp>` (no trailing slash), `+<dir/>` (with slash).
@@ -153,7 +156,7 @@ truncation and resync. UART at 921600 baud uses ~3 % of capacity.
 
 ## Before claiming success
 
-1. All six envs build: `pio run`
+1. All seven envs build: `pio run`
 2. All three host suites pass (commands above)
 3. For hardware claims: capture real serial output, and quote it
 4. For flashing claims: `Hash of data verified` from esptool, plus a **running**
