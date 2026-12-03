@@ -190,6 +190,28 @@ the one to choose if music matters and you do not mind two boards, a 5 V rail
 and an analog wire next to a class-D amp. For a handheld toy, that extra wiring
 buys nothing audible.
 
+### Physical assembly: can it be just wires?
+
+Most of these modules ship as a bare board with **plated through-holes and no
+header soldered on**. Poking Dupont wires into bare pads works for about thirty
+seconds: a class-D amp with a flaky ground whistles, motorboats or cuts out, and
+you will spend an evening blaming the firmware. So:
+
+| Approach | Soldering | Reliability |
+|---|---|---|
+| Crocodile clips onto the pads | none | fine for a five-minute test, not for a build |
+| Male header pins soldered in, Dupont jumpers | one header | good, and easy to rewire |
+| Wires soldered straight to the pads | yes, small | best for a permanent build |
+| A module with **screw terminals** | none | best if you have no iron at all |
+
+Everything in this project is wired to the **pads**, not to a header, so a quick
+header is the friendliest step: 3 pins for the input side, 2 for power, 2 per
+speaker channel.
+
+Before blaming the wiring, check the **chip itself**: on most PAM8403 boards the
+IC sits on the *underside*, and the top side only shows pads. If neither side
+carries a chip marked `PAM8403`, the board is blank and needs surface-mount work.
+
 ### Testing an I2S amp when it arrives
 
 No code change needed — the same test firmware selects the backend at build
