@@ -190,6 +190,36 @@ the one to choose if music matters and you do not mind two boards, a 5 V rail
 and an analog wire next to a class-D amp. For a handheld toy, that extra wiring
 buys nothing audible.
 
+### One channel dead? Use the other one
+
+The PAM8403 is **two independent BTL channels**, not a stereo chip with a mono
+mode. Each channel already bridges its own outputs, so a single working channel
+drives one speaker at the full per-channel rating (~1.4 W into 8 ohm, ~3 W into
+4 ohm at 5 V). Nothing is lost by using only one side - the loss is only that
+you cannot drive a second speaker.
+
+**Do not tie `L+`/`R+` or `L-`/`R-` together to "make it mono".** The two
+channels are never perfectly identical, so paralleling them makes one channel
+fight the other: distortion, overheating, and often the second channel dies
+too. That is the usual way a PAM8403 ends up with one dead side in the first
+place - most often by connecting a speaker to GND instead of across the two
+outputs of one channel.
+
+#### Finding out which side survived
+
+1. Power the module with 5 V and nothing on the outputs.
+2. With a meter, measure each output to GND. A healthy channel idles both of
+   its outputs at about **2.5 V** (half the supply).
+3. A channel reading ~0 V or ~5 V on one of its outputs is the damaged one -
+   and do not connect a speaker to it, since a stuck output puts DC through the
+   coil.
+4. Feed a signal into `INL` and listen across `L+/L-`; repeat on `INR` and
+   `R+/R-`. Keep the working pair.
+
+For this project the signal is mono anyway, so the wiring simplifies: PWM ->
+low-pass -> attenuator -> **the one working input**, speaker across
+**that channel's** two outputs.
+
 ### Physical assembly: can it be just wires?
 
 Most of these modules ship as a bare board with **plated through-holes and no
