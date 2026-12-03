@@ -536,11 +536,47 @@ Two things worth knowing:
 - **`R` stays empty**, along with the `R` speaker terminal. On a board with only
   `L GND R` and no `LIN`/`RIN` labels, `L` is the input the drawing calls `LIN`.
 
-Before fitting anything, confirm which side of the module survived: power it
-with 5 V only and measure each output against GND. A healthy channel idles both
-outputs near **2.5 V**; ~0 V or ~5 V on one output is the dead side. Never
-connect a speaker terminal to GND and never tie `L`/`R` together - that is what
-kills a channel, because the outputs are bridged.
+### It got hot: stop and measure
+
+A PAM8403 with nothing on its outputs and no signal draws about **15 mA** and
+stays barely warm. Heat means current is going somewhere it should not, and the
+cause is usually outside the chip:
+
+1. **The speaker must sit across `L+` and `L-` and touch nothing else.** One
+   speaker terminal on GND shorts half of a bridged output - the amp fights
+   itself and heats within seconds. This is the usual way these boards die.
+2. **Power on the power pads.** `VCC`/`GND` are on the opposite edge from
+   `L+`/`L-`. 5 V into an output pad does the same thing.
+3. **Look for a solder bridge** between neighbouring pads - especially on a
+   board you just soldered. A bridge from `VCC` to `GND`, or from an output to
+   ground, explains all of it.
+
+Then measure with the power **off**:
+
+| Between | Healthy | Fault |
+| --- | --- | --- |
+| `VCC` and `GND` | rises as the caps charge, then tens of kOhm or open | a few ohm, or 0 |
+| each output and `GND` | high, no continuity | near 0 |
+| `L+` and `L-` | high | near 0 |
+| the speaker on its own | 4-8 ohm | 0: shorted wire |
+
+Then put the meter in series with the supply, nothing playing: **about 15 mA**.
+Over 100 mA is a short, internal or external.
+
+A chip that has survived an output short often loses a stage - a blown output
+MOSFET reads as a near-short from `VCC` to `GND`, and then it heats with nothing
+connected at all. That is not fixable from outside: replace the module, it is a
+cheap part.
+
+**A bench supply hides this.** Cool on a separate supply and hot on VBUS does
+not prove the board is fine - the bench supply may have been current-limiting,
+or the fault is in the wiring added since.
+
+Before fitting a load, confirm which side is alive: power the module with 5 V
+only and measure each output against GND. A healthy channel idles both outputs
+near **2.5 V**; ~0 V or ~5 V on one output is the dead side. Never connect a
+speaker terminal to GND and never tie `L`/`R` together - that is what kills a
+channel, because the outputs are bridged.
 
 ## Notes
 
