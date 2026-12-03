@@ -65,8 +65,19 @@ constexpr uint32_t kTelemetryBaud = 921600;
 constexpr uint32_t kTelemetryMs = 33;  // PET_STATE at ~30 Hz
 #endif
 
+// The piezo on GPIO7 is painfully loud at 50 % duty, and a bare pin has no other
+// volume control, so the beeps run at a fraction of full duty.
+constexpr uint8_t kBuzzerDuty = 20;
+
 void beep(uint16_t frequency, uint32_t durationMs) {
+#if defined(ESP32)
+  ledcAttach(kPinBuzzer, frequency, 10);
+  ledcWrite(kPinBuzzer, static_cast<uint32_t>(1024) * kBuzzerDuty / 100);
+  delay(durationMs);
+  ledcWrite(kPinBuzzer, 0);
+#else
   tone(kPinBuzzer, frequency, durationMs);
+#endif
 }
 
 void drawBar(int16_t x, int16_t y, int16_t w, int16_t h, float percent) {

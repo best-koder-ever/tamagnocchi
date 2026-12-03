@@ -77,10 +77,15 @@ It needs a **square wave at the note frequency**, so it is driven differently
 from a speaker — `ledcWriteTone()` instead of PCM. A piezo disc is loudest near
 its resonance, so the test firmware starts with a sweep.
 
-**Two wires are enough on this module.** Measured on the board: it sounds with
-`-` on GND and `S` on GPIO7, and sounds *identically* with the middle pin on
-5 V, on 3.3 V, or connected to nothing. The piezo is wired straight across `S`
-and GND, so the third pin is decorative here — do not chase it.
+**Two wires are enough on this module.** Measured on two separate units of the
+same model: it sounds with `-` on GND and `S` on GPIO7, and sounds *identically*
+with the middle pin on 5 V, on 3.3 V, or connected to nothing. The piezo is wired
+straight across `S` and GND, so the third pin is decorative here — do not chase
+it, and no transistor is needed.
+
+Unit-to-unit quality varies a lot on these modules: one of the two units sounded
+buzzy and thin across the range while the other is clean. If yours sounds bad,
+suspect the disc before the wiring.
 
 | Module mark | S3 SuperMini | Why |
 |---|---|---|

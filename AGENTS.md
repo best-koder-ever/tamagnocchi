@@ -52,6 +52,8 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
+- Confirmed on **two units** of the buzzer: middle pin does nothing, and unit
+  quality varies wildly (one buzzy, one clean) - blame the disc, not the wiring.
 - The buzzer module's **middle pin does nothing**: measured identical sound with
   it on 5V, on 3V3, and disconnected. The piezo sits straight across S and GND,
   so there is no transistor stage to power.
