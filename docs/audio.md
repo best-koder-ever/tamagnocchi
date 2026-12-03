@@ -96,11 +96,12 @@ It runs a nine-section audition, about 29 seconds, then repeats:
 |---|---|
 | `range` | A2 → C7 chromatically: where the disc resonates, where it thins out |
 | `bass` | A2 → C4: the floor of the usable range; small piezos go quiet or click here |
+| `drive` | 1 kHz at 50 / 33 / 25 / 12 % duty: if the quieter ones are cleaner, the pin is current-limited |
 | `legato` | C4 → C6 and back, connected: should sound like a scale, not a stutter |
 | `staccato` | the same scale in 55 ms notes with 70 ms gaps: tests envelope response |
 | `arpeggios` | C – F – G – C: fast arpeggios that read as harmony from one voice |
 | `speed` | C5 → C6 in 55 ms steps: the fastest clearly articulated note |
-| `theme` | an original C-pentatonic tune spanning G3 → A5 |
+| `theme` | the tune twice — as written (G3–A5) then an octave up (G4–A6) — to find where the buzzer lives |
 | `tremolo` | two notes alternating at 25 ms: the cheapest way to fake a chord |
 
 The suite prints its total duration, which is a self-check: the sections add up

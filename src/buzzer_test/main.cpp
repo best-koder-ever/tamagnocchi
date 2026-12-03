@@ -37,17 +37,27 @@ struct Section {
   const char* what;
 };
 
+// 50 % duty is loudest but draws the most current. On a pin-driven buzzer that
+// current limit is what distorts the low notes, so duty is a real control.
+uint8_t gDutyPercent = 50;
+
 void tone(uint16_t hz, uint16_t ms) {
-  ledcWriteTone(kPinBuzzer, hz);
+  if (hz == 0) {
+    ledcWrite(kPinBuzzer, 0);
+    delay(ms);
+    return;
+  }
+  ledcChangeFrequency(kPinBuzzer, hz, kLedcResolutionBits);
+  ledcWrite(kPinBuzzer, static_cast<uint32_t>(1024) * gDutyPercent / 100);
   delay(ms);
-  ledcWriteTone(kPinBuzzer, 0);
+  ledcWrite(kPinBuzzer, 0);
 }
 
 void rest(uint16_t ms) { delay(ms); }
 
 void begin(const Section& s) {
   Serial.printf("\n[%s] %s\n", s.name, s.what);
-  ledcWriteTone(kPinBuzzer, 0);
+  ledcWrite(kPinBuzzer, 0);
   delay(250);
 }
 
@@ -61,6 +71,19 @@ void sectionRange() {
     Serial.printf("  %4u Hz\n", hz);
     tone(hz, 110);
   }
+}
+
+void sectionDrive() {
+  begin({"drive", "1 kHz at 50, 33, 25 and 12 % duty. Lower duty draws less "
+                  "current; if the low-duty versions are cleaner, the pin is "
+                  "current-limited and the buzzer wants a transistor."});
+  for (uint8_t duty : {50, 33, 25, 12}) {
+    gDutyPercent = duty;
+    Serial.printf("  duty %u%%\n", duty);
+    tone(1000, 380);
+    rest(180);
+  }
+  gDutyPercent = 50;
 }
 
 void sectionLegato() {
@@ -124,17 +147,27 @@ constexpr Note kTheme[] = {
     {392, 200}, {523, 200}, {659, 200}, {523, 600},
 };
 
-void sectionTheme() {
-  begin({"theme", "an original tune in C pentatonic, G3 to A5. Judge this one by "
-                  "whether it sounds like music rather than beeps."});
+void themeAt(int8_t transpose, const char* label) {
+  Serial.printf("  theme %s\n", label);
+  const double ratio = pow(2.0, transpose / 12.0);
   for (const Note& n : kTheme) {
     if (n.hz == 0) {
       rest(n.ms);
-    } else {
-      tone(n.hz, static_cast<uint16_t>(n.ms * 0.86));  // slight gap: articulates
-      rest(static_cast<uint16_t>(n.ms * 0.14));
+      continue;
     }
+    const uint16_t hz = static_cast<uint16_t>(lround(n.hz * ratio));
+    tone(hz, static_cast<uint16_t>(n.ms * 0.86));  // the gap articulates the note
+    rest(static_cast<uint16_t>(n.ms * 0.14));
   }
+}
+
+void sectionTheme() {
+  begin({"theme", "an original C-pentatonic tune, first as written then an "
+                  "octave up. Whichever sounds better tells you where this "
+                  "buzzer actually lives."});
+  themeAt(0, "as written (G3-A5)");
+  rest(400);
+  themeAt(12, "one octave up (G4-A6)");
 }
 
 void sectionTremolo() {
@@ -168,6 +201,7 @@ void loop() {
   const uint32_t start = millis();
   sectionRange();
   sectionBass();
+  sectionDrive();
   sectionLegato();
   sectionStaccato();
   sectionChords();

@@ -52,6 +52,9 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
+- The buzzer module sounds with only GND + signal because its transistor is
+  unpowered and audio leaks through the base-emitter junction - distorted, and
+  only clean in parts of the range. The middle pin must go to 5V.
 - A passive buzzer is **not** driven with PCM: it needs `ledcWriteTone()` at the
   note frequency. `env:buzzer_test` is a nine-section audition (range, bass,
   legato, staccato, arpeggios, speed, theme, tremolo) that reports its total
