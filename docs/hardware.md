@@ -249,6 +249,33 @@ sheet alone — `VCC` + `LED+` on 36, `GND` + `LED-` on 38 — and the stick add
 fourth. A breadboard rail fed from those two pads is much tidier than stacking
 dupont leads.
 
+### If the screen stays black and the stick reads near zero
+
+Both at once almost always means **the 3V3 rail is not live**. The Pico has
+three pads that look alike at the end of the right-hand row:
+
+| Pad, counting from the USB end | Name | Behaviour |
+| --- | --- | --- |
+| 3rd | `GND` (38) | 0 V |
+| 4th | `3V3_EN` (37) | input with a 100 k pull-up — **powers nothing** |
+| 5th | `3V3` (36) | the 3.3 V output, this is the one |
+
+A panel wired to `3V3_EN` stays dark, and a 10 k pot wired to it puts its
+wipers at roughly 0.3 V, so both axes read 100-450 instead of ~2048.
+
+The firmware tells you which case you are in — the pull-up/pull-down probe
+around each axis distinguishes a missing pot from a dead supply:
+
+```
+[wiring] VRx low 251 high 444 swing 193  -> a pot is attached, its supply is dead
+[wiring] VRx low   3 high 4092 swing 4089 -> FLOATING, no pot on that pad at all
+[wiring] VRx low 2031 high 2062 swing 31  -> connected and centred
+```
+
+More than ~3000 counts of swing means the pin follows the internal pull and
+nothing is attached. Under ~900 with a low reading means the pot is there but
+its supply end has no 3.3 V.
+
 ### Screen test
 
 ```

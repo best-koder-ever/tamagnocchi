@@ -7,6 +7,7 @@
 <rect width="2200" height="1756" fill="url(#bg)"/>
 <text x="60" y="68" font-family="DejaVu Sans" font-size="34" fill="#0f172a" font-weight="bold" text-anchor="start">Screen: 1.8in TFT to the Pico</text>
 <text x="60" y="102" font-family="DejaVu Sans" font-size="17" fill="#5b6b7f" font-weight="normal" text-anchor="start">8 wires, all 3.3 V. Do this sheet with the joystick unplugged.</text>
+<text x="60" y="132" font-family="DejaVu Sans" font-size="14" fill="#b45309" font-weight="bold" text-anchor="start">Use the Pico's pin NUMBERS (1-40), not the GPIO numbers: pin 26 is GP20/RESET, pin 31 is GP26.</text>
 <rect x="150" y="200" width="300" height="870" rx="18" fill="url(#pcb)" stroke="#0b3b24" stroke-width="2"/>
 <rect x="255" y="168" width="70" height="36" rx="6" fill="#cbd5e1" stroke="#94a3b8"/>
 <text x="290" y="193" font-family="DejaVu Sans" font-size="12" fill="#334155" font-weight="bold" text-anchor="middle">USB</text>

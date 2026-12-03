@@ -111,6 +111,15 @@ stick on GP26/GP27/GP22. With **nothing** connected the two ADC pins read
 ~100-250 with a few counts of jitter — that floating signature is the quickest
 way to tell "not wired yet" from "wired but broken".
 
+`env:pico_screen` also carries a **wiring probe**: each axis is read with the
+internal pull-down and then the pull-up. A floating pin swings the full range
+(>3000 counts); a connected 10 k pot barely moves. Verified on hardware
+2026-12-03 with the stick attached to a dead rail: `VRx low 251 high 444 swing
+193`, `VRy low 142 high 277 swing 135` — a pot is present and its supply is
+dead, which is what pin 37 (`3V3_EN`, a 100 k-pulled input) does. Real 3V3 is
+pin 36, the 5th pad from the USB end of the right row; a black TFT plus axes
+near zero is almost always that one-pad error.
+
 40 castellated pins, BOOTSEL, DEBUG (SWD) pads, **USB-C**, ~26 usable GPIO,
 3 ADC channels. Regulator type is unconfirmed — test 3.7 V into VSYS and watch
 `3V3` (stays 3.30 V = buck-boost; sags ≈2.6 V = LDO that needs 5 V).

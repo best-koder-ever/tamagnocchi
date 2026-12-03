@@ -24,10 +24,12 @@ constexpr uint16_t kHeight = 160;
 constexpr uint16_t kAdcMax = 4095;
 constexpr uint16_t kDeadZone = 250;  // +- around centre, pots are noisy
 constexpr uint32_t kReportMs = 100;
+constexpr uint32_t kWiringMs = 5000;
 constexpr uint32_t kDrawMs = 33;     // ~30 fps
 
 Adafruit_ST7735 tft(kPinTftCs, kPinTftDc, kPinTftRst);
 uint32_t lastReport = 0;
+uint32_t lastWiring = 0;
 uint32_t lastDraw = 0;
 
 struct Stick {
@@ -37,6 +39,52 @@ struct Stick {
   int16_t x = 0;  // -100..100 after dead zone
   int16_t y = 0;
 };
+
+// A floating ADC pin follows the internal pull-up or pull-down; a real
+// potentiometer (10 k, so a few k of source impedance) barely moves. That
+// difference is what tells "not wired" apart from "wired but off-centre".
+uint16_t readAvg(uint8_t pin) {
+  uint32_t sum = 0;
+  for (int i = 0; i < 24; ++i) {
+    sum += analogRead(pin);
+    delay(2);
+  }
+  return static_cast<uint16_t>(sum / 24);
+}
+
+struct AxisVerdict {
+  uint16_t down, up, swing;
+  const char* state;
+};
+
+AxisVerdict checkAxis(uint8_t pin) {
+  pinMode(pin, INPUT_PULLDOWN);
+  delay(5);
+  const uint16_t down = readAvg(pin);
+  pinMode(pin, INPUT_PULLUP);
+  delay(5);
+  const uint16_t up = readAvg(pin);
+  pinMode(pin, INPUT);
+  const uint16_t swing = up > down ? up - down : down - up;
+  const char* state = "connected";
+  if (swing > 3000) state = "FLOATING";
+  else if (up < 900) state = "dead 3V3";
+  else if (up > 3900 && down > 3900) state = "stuck at 3V3";
+  else if (up < 200 && down < 200) state = "stuck at GND";
+  return {down, up, swing, state};
+}
+
+void reportAxis(const char* name, uint8_t pin) {
+  const AxisVerdict v = checkAxis(pin);
+  Serial.printf("[wiring] %s = GP%u: pulled low %4u, pulled high %4u, swing %4u -> %s",
+                name, pin, v.down, v.up, v.swing, v.state);
+  if (v.swing > 3000) Serial.print(" (no pot on this pad: check the wiper wire and the stick's GND and 3V3)");
+  else if (v.swing < 900) Serial.print(" (a pot IS attached, but it sits at the bottom: its supply end is dead. "
+                                       "Pin 37 is 3V3_EN, which has only a 100k pull-up and cannot power anything - "
+                                       "3V3 is pin 36, the 5th pad from the USB end of the right-hand row)");
+  else if (v.state[0] == 'c') Serial.printf(" (about %u of 4095, centre is near 2048)", v.up);
+  Serial.println();
+}
 
 Stick readStick() {
   Stick s;
@@ -106,6 +154,14 @@ void setup() {
   Serial.println("TFT on SPI0: SCL=GP18 SDA=GP19 CS=GP17 DC=GP16 RES=GP20 BLK=GP21");
   Serial.println("stick: VRx=GP26 VRy=GP27 SW=GP22 (active low)");
 
+  Serial.println("[wiring] checking the two axes...");
+  reportAxis("VRx", kPinJoyX);
+  reportAxis("VRy", kPinJoyY);
+  pinMode(kPinJoySw, INPUT_PULLUP);
+  Serial.printf("[wiring] SW = GP%u: %s\n", kPinJoySw,
+                digitalRead(kPinJoySw) == LOW ? "LOW at rest - pressed, or stuck to GND"
+                                             : "high at rest - fine");
+
   tft.initR(INITR_BLACKTAB);  // 1.8" 128x160 red module
   tft.setRotation(0);
   Serial.printf("tft: %dx%d\n", tft.width(), tft.height());
@@ -120,6 +176,16 @@ void loop() {
     lastReport = millis();
     Serial.printf("VRx=%4u VRy=%4u SW=%d  x=%4d y=%4d\n", s.rawX, s.rawY,
                   s.pressed ? 1 : 0, s.x, s.y);
+  }
+  if (millis() - lastWiring >= kWiringMs) {
+    lastWiring = millis();
+    const AxisVerdict vx = checkAxis(kPinJoyX);
+    const AxisVerdict vy = checkAxis(kPinJoyY);
+    Serial.printf("[wiring] VRx low %4u high %4u swing %4u %-13s | "
+                  "VRy low %4u high %4u swing %4u %-13s | SW %s\n",
+                  vx.down, vx.up, vx.swing, vx.state,
+                  vy.down, vy.up, vy.swing, vy.state,
+                  digitalRead(kPinJoySw) == LOW ? "LOW" : "high");
   }
   if (millis() - lastDraw >= kDrawMs) {
     lastDraw = millis();
