@@ -170,6 +170,66 @@ own chip select. This is what keeps the wiring small:
 That is ten SPI/I²C pins for four screens. If your S3 Mini breaks out fewer
 pins, drop `MISO` (no SD) and share `RST`.
 
+## Two of the same 1.8" TFT on one Pico
+
+Two identical KMR-1.8 panels cost **one extra GPIO**, not a second set of
+wires. SPI is a bus: everything except chip select is shared.
+
+| Signal | Shared by both | Note |
+| --- | --- | --- |
+| `SCK` | yes | one wire to both headers |
+| `SDA` (MOSI) | yes | |
+| `A0` (DC) | yes | it is a level, not a select |
+| `LED+` / `LED-` | yes | 3V3 / GND, backlights always on |
+| `VCC` / `GND` | yes | |
+| `RESET` | **careful** | see below |
+| `CS` | **no** | one per panel — this is the extra pin |
+
+Proposed map on the Pico (screen work lives there, see
+[hardware.md](hardware.md#pico-tft--joystick-two-separate-sheets)):
+
+| Signal | Panel A | Panel B |
+| --- | --- | --- |
+| `SCK` | `GP18` | `GP18` |
+| `SDA` | `GP19` | `GP19` |
+| `A0` | `GP16` | `GP16` |
+| `RESET` | `GP20` | `GP14` (preferred) or `GP20` |
+| `CS` | `GP17` | `GP21` — free because the backlight moved to 3V3 |
+| `LED+` / `LED-` | 3V3 / GND | 3V3 / GND |
+
+### The shared-reset trap
+
+The driver toggles the reset line while initialising a panel. With both panels
+on one reset, initialising the second one resets the first, and the first comes
+up as garbage because its registers were wiped.
+
+- **Separate `RESET` pins** is the safe choice: `GP20` and `GP14`. Pins are not
+  the scarce resource here, and re-initialising one panel never disturbs the
+  other.
+- **Shared `RESET`** saves one wire: pulse the line once at boot, then give both
+  drivers no reset pin (`-1`) so they use a software reset. Any later re-init
+  must then be done for both panels together.
+
+### Consequences worth knowing
+
+- **Per-panel rotation is independent** — each driver object keeps its own. A
+  stacked pair can have the top panel upside down, or a folding "book" layout.
+- **Two full repaints** is 2 x 40 KB. At the 24 MHz SPI default that is about
+  13 ms per panel, so ~26 ms for both, roughly 20 fps if everything is redrawn.
+  Erasing only what changed, as `pico_screen` already does for its dot, makes
+  this irrelevant.
+- **RAM** is a non-issue: the panel objects carry no framebuffer. Two 16-bit
+  canvases would be 80 KB of the Pico's 264 KB if we ever want one.
+- **Both panels are the same model**, so they share one init sequence
+  (`INITR_BLACKTAB`). If one turns out to be a `GREENTAB` variant, they will
+  disagree about colour and each needs its own init call.
+
+### Layout decision, still open
+
+- **Stacked** (one above the other, DS style): 128x320 portrait, pet on top and
+  stats/menu below, narrow case. Favoured for a handheld.
+- **Side by side**: 256x160 landscape, needs a wide case.
+
 ## Many buttons without many wires
 
 A **PCF8574** (8 inputs) or **MCP23017** (16 inputs, interrupt output) on the
