@@ -34,6 +34,12 @@ python3 tools/make_audio_clips.py  # regenerate include/audio_clips.h
 Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 `pico`, `selftest`, `hello_screen`, `beep_test`, `buzzer_test`.
 
+## Pin map
+
+**[docs/pins.md](docs/pins.md) is the source of truth for what every pin is
+doing on both boards.** Read it before assigning a pin, and update it in the
+same commit as the wiring change. Never allocate a pin from memory.
+
 ## Board facts (verified)
 
 ### Verified on the physical board (2026-12-02)

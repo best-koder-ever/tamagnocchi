@@ -55,6 +55,7 @@ them in.
 | --- | --- |
 | [Screen: 1.8" KMR-1.8 TFT to the Pico](docs/wiring/wiring-pico-tft.svg) ([png](docs/wiring/wiring-pico-tft.png)) | 9 |
 | [Second screen: TFT B on the same bus](docs/wiring/wiring-pico-tft-b.svg) ([png](docs/wiring/wiring-pico-tft-b.png)) | 9 |
+| [Speaker: 8 ohm straight onto the Pico](docs/wiring/wiring-pico-speaker.svg) ([png](docs/wiring/wiring-pico-speaker.png)) | 2 |
 | [Joystick: KY-023 to the Pico](docs/wiring/wiring-pico-stick.svg) ([png](docs/wiring/wiring-pico-stick.png)) | 5 |
 | [OLED to the ESP32-S3 SuperMini](docs/wiring/wiring-oled-s3.svg) ([png](docs/wiring/wiring-oled-s3.png)) | 4 |
 
