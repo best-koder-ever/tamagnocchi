@@ -483,6 +483,29 @@ Value tolerance is wide - any pair with R x C near 1.6e-5 s works. `1k`/`10n`,
 series resistor at `1k` or more, or the module's own input capacitor turns into
 a high-pass that thins the bass.
 
+### Decoding the marking
+
+Ceramic discs print picofarads: two significant digits, then the number of
+zeros. `103` is 10 followed by three zeros - 10 000 pF, or 10 nF. A trailing `K`
+is the tolerance (+-10 %), `J` is +-5 %.
+
+One digit is a factor of ten, which is easy to misread: `221` is 220 pF while
+`222` is 2.2 nF.
+
+| Marking | Value | For this filter |
+| --- | --- | --- |
+| `47` | 47 pF | too small - would need ~300 kOhm |
+| `221` | 220 pF | too small |
+| `471` | 470 pF | too small |
+| `222` | 2.2 nF | **use this one**, with a `4k7` resistor |
+| `105K` | 1 uF +-10 % | the series DC-blocking cap, not the filter |
+
+With a smaller capacitor the resistor goes **up**, not down: `4k7` with `222`
+gives the same ~15 kHz corner as `1k` with `10n`, and a better bass corner into
+the module's input capacitor. `3k3` (22 kHz) is the weak end of usable, `10k`
+(7 kHz) the dull end. If you only have `222` but several of them, four in
+parallel make `8n8`, which pairs with `1k8`.
+
 ### The input header: `L` / `GND` / `R`
 
 Two layouts exist and they are wired the same way:

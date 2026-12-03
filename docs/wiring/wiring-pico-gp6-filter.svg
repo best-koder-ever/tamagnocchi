@@ -79,7 +79,7 @@
 <text x="1490" y="726" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">2k2 + 4n7 (472)</text>
 <text x="1140" y="760" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">4k7 + 2n2 (222)</text>
 <text x="1490" y="760" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">10k + 1n5 (152)</text>
-<text x="1140" y="806" font-family="DejaVu Sans" font-size="13" fill="#b45309" font-weight="bold" text-anchor="start">Only 100 nF in the box? Use 180 R instead of 1k.</text>
+<text x="1140" y="806" font-family="DejaVu Sans" font-size="13" fill="#b45309" font-weight="bold" text-anchor="start">Have 100 nF? Use 180 R. Have 2.2 nF (222)? Use 4k7.</text>
 <text x="1140" y="834" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Keep R at 1k or more, or the module's own input</text>
 <text x="1140" y="854" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">capacitor turns into a high-pass and thins the bass.</text>
 </svg>
