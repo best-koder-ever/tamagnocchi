@@ -187,18 +187,40 @@ fails with `fatal error: Arduino.h: No such file or directory`.
 
 ## PlatformIO source filtering (multi-firmware repo)
 
-Three entry points live under `src/`, so **every env must filter** or the
-linker sees duplicate `setup()`/`loop()`:
+`src/` holds the product firmware (`main.cpp`, `bridge/`). `src/tests/` holds
+one bring-up firmware per peripheral, each with its own `setup()`/`loop()`:
 
-```ini
-[env]                        build_src_filter = +<*> -<bridge/> -<selftest/> -<hello_screen/>
-[env:s3_bridge]              build_src_filter = +<bridge/> +<protocol.cpp>
-[env:selftest]               build_src_filter = +<selftest/>
-[env:hello_screen]           extends esp32s3_supermini, build_src_filter = +<hello_screen/>
-                             (tries 5/6, 6/5, 4/5, 5/4, then sweeps all pins)
+```
+src/tests/hello_screen     SSD1306 hello card on the S3
+src/tests/beep_test        audio playback (PWM, or I2S with -DTAMA_AUDIO_I2S=1)
+src/tests/buzzer_test      passive piezo sweep and tunes
+src/tests/pico_test        Pico board bring-up
+src/tests/pico_screen      one TFT + joystick
+src/tests/pico_dual_screen two TFTs on one SPI bus
+src/tests/selftest         S3 board self-test
 ```
 
-Filter syntax: `+<file.cpp>` (no trailing slash), `+<dir/>` (with slash).
+The base env excludes the whole tree once, so adding a test never touches the
+shared filter:
+
+```ini
+build_src_filter = +<*> -<bridge/> -<tests/>
+```
+
+A test env includes exactly one folder, plus any shared sources it needs:
+
+```ini
+[env:dual_screen]
+extends = env:pico
+build_src_filter = +<tests/pico_dual_screen/>
+```
+
+`src_dir` is a `[platformio]` option, **not** a per-env one - setting it in an
+env is silently ignored and the link then fails with `undefined reference to
+setup`. Keep tests under `src/tests/` and filter, never move them outside `src/`.
+
+Wiring diagrams live in `docs/wiring/` (`wiring-oled-s3`, `wiring-pico-tft`,
+`wiring-pico-tft-b`, `wiring-pico-stick`), each as `.svg` plus a `.png`.
 
 ## RP2040 API differences
 

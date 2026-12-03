@@ -198,8 +198,8 @@ Proposed map on the Pico (screen work lives there, see
 | `LED+` / `LED-` | 3V3 / GND | 3V3 / GND |
 
 Each panel gets its own sheet, same layout as the first one:
-[wiring-pico-tft.svg](wiring-pico-tft.svg) for A and
-[wiring-pico-tft-b.svg](wiring-pico-tft-b.svg) for B.
+[wiring/wiring-pico-tft.svg](wiring/wiring-pico-tft.svg) for A and
+[wiring/wiring-pico-tft-b.svg](wiring/wiring-pico-tft-b.svg) for B.
 
 ### The shared-reset trap
 

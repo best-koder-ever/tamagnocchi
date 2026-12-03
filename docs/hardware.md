@@ -42,10 +42,10 @@ connection between the GPIO and GND — no external resistors.
 Wire the OLED to the S3 SuperMini on its own first — no buttons, no buzzer —
 so a wiring fault cannot be blamed on anything else.
 
-![OLED to ESP32-S3 SuperMini wiring](wiring-oled-s3.svg)
+![OLED to ESP32-S3 SuperMini wiring](wiring/wiring-oled-s3.svg)
 
-*(Vector source: [wiring-oled-s3.svg](wiring-oled-s3.svg) ·
-[raster 3200×2240](wiring-oled-s3.png))*
+*(Vector source: [wiring/wiring-oled-s3.svg](wiring/wiring-oled-s3.svg) ·
+[raster 3200×2240](wiring/wiring-oled-s3.png))*
 
 | OLED pin | S3 SuperMini | Why |
 |---|---|---|
@@ -148,9 +148,9 @@ Two sheets, one per module, so a wiring mistake can only ever involve one
 device. Numbered badges appear at both ends of every wire, and the numbers are
 also the order to fit them in — 1, 2, 3 … down the list.
 
-![TFT to Pico wiring](wiring-pico-tft.svg)
+![TFT to Pico wiring](wiring/wiring-pico-tft.svg)
 
-![Joystick to Pico wiring](wiring-pico-stick.svg)
+![Joystick to Pico wiring](wiring/wiring-pico-stick.svg)
 
 On each sheet the module's pins are drawn **level with the Pico pad they go
 to**, so every wire is one straight line with no crossings. That means the

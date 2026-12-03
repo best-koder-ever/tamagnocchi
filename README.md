@@ -53,10 +53,10 @@ them in.
 
 | Sheet | Wires |
 | --- | --- |
-| [Screen: 1.8" KMR-1.8 TFT to the Pico](docs/wiring-pico-tft.svg) ([png](docs/wiring-pico-tft.png)) | 9 |
-| [Second screen: TFT B on the same bus](docs/wiring-pico-tft-b.svg) ([png](docs/wiring-pico-tft-b.png)) | 9 |
-| [Joystick: KY-023 to the Pico](docs/wiring-pico-stick.svg) ([png](docs/wiring-pico-stick.png)) | 5 |
-| [OLED to the ESP32-S3 SuperMini](docs/wiring-oled-s3.svg) ([png](docs/wiring-oled-s3.png)) | 4 |
+| [Screen: 1.8" KMR-1.8 TFT to the Pico](docs/wiring/wiring-pico-tft.svg) ([png](docs/wiring/wiring-pico-tft.png)) | 9 |
+| [Second screen: TFT B on the same bus](docs/wiring/wiring-pico-tft-b.svg) ([png](docs/wiring/wiring-pico-tft-b.png)) | 9 |
+| [Joystick: KY-023 to the Pico](docs/wiring/wiring-pico-stick.svg) ([png](docs/wiring/wiring-pico-stick.png)) | 5 |
+| [OLED to the ESP32-S3 SuperMini](docs/wiring/wiring-oled-s3.svg) ([png](docs/wiring/wiring-oled-s3.png)) | 4 |
 
 GitHub renders the `.svg` files directly. In VS Code, open one and press
 `Shift+Ctrl+V`, or open the `.png` if the SVG preview is not installed. The full
@@ -180,12 +180,12 @@ include/audio.h        sound effects: clip table, volume, I2S or PWM playback
 include/audio_clips.h  generated 8 kHz PCM effects
 docs/hardware.md       wiring diagram and build notes
 docs/audio.md          sound: amplifier, formats, flash vs SD card
-docs/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
-docs/wiring-oled-s3.png  same diagram, 3200x2240 raster
-docs/wiring-pico-tft.svg    TFT to Pico, 8 wires (vector)
-docs/wiring-pico-tft.png    same diagram, raster
-docs/wiring-pico-stick.svg  joystick to Pico, 5 wires (vector)
-docs/wiring-pico-stick.png  same diagram, raster
+docs/wiring/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
+docs/wiring/wiring-oled-s3.png  same diagram, 3200x2240 raster
+docs/wiring/wiring-pico-tft.svg    TFT to Pico, 8 wires (vector)
+docs/wiring/wiring-pico-tft.png    same diagram, raster
+docs/wiring/wiring-pico-stick.svg  joystick to Pico, 5 wires (vector)
+docs/wiring/wiring-pico-stick.png  same diagram, raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 docs/architecture.md   full dual-board plan: workload split, pins, power
