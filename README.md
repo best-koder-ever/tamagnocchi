@@ -182,6 +182,7 @@ include/hello_card.h   hello-world card, shared by firmware and host test
 include/audio.h        sound effects: clip table, volume, I2S or PWM playback
 include/audio_clips.h  generated 8 kHz PCM effects
 docs/hardware.md       wiring diagram and build notes
+docs/status.md         where the build stands right now
 docs/audio.md          sound: amplifier, formats, flash vs SD card
 docs/wiring/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
 docs/wiring/wiring-oled-s3.png  same diagram, 3200x2240 raster

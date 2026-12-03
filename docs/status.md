@@ -1,0 +1,93 @@
+# Status
+
+One page: where the build stands, newest first. Facts that must not be
+rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
+[audio.md](audio.md); this file is the index of them plus what is blocked.
+
+## 2026-12-03
+
+### Where it stands
+
+| Part | State |
+| --- | --- |
+| ESP32-S3 SuperMini | working, OLED + buzzer on it |
+| Pico | working: two TFTs, joystick, bare-pin speaker verified by ear |
+| 1.8" TFT A + B | both wired, `pico_dual_screen` verified live |
+| Joystick | centred at 2062/2066, `kInvertY` set |
+| Speaker on GP6/GP7 | plays, quiet - about 4 mW, that is the pin's ceiling |
+| **PAM8403 module** | **dead - output stage shorted, must be replaced** |
+| Sound through an amp | blocked on hardware |
+
+### What was learned (the expensive bits)
+
+**The PAM8403 is dead, and how it died is informative.** Continuity from `R+` to
+`R-`, and from `VCC` to `GND`. A bridged output reads open when healthy, so that
+continuity means the output transistors are blown *on* - a rail short through
+the chip. It heats with nothing connected, which is why "just do not use that
+channel" was wrong advice: **a dead channel is only harmless when it reads
+open**, not when it reads short. See the table in [audio.md](audio.md).
+
+**A bench supply hides a fault.** It was cool on a separate supply and hot on the
+Pico's `VBUS`. The bench supply was almost certainly current-limiting, so the
+same short had no power to heat anything.
+
+**Idle current at 5 V is 10-25 mA.** Over 100 mA with nothing playing is a
+fault, not a load. The shape matters more than the number: healthy settles,
+faulted climbs. Put a 200 mA limit on the supply for a first power-up.
+
+**Pin 8 is `GND` and it is next to GP6 (pin 9).** The filter capacitor's return
+belongs there, a few millimetres away, not at pin 38 at the far end.
+
+**The Pico's PWM carrier cannot be removed in software.** Volume scales the duty
+modulation, not the 3.3 V 32 kHz square, so the carrier arrives at the amp at
+full amplitude whatever the volume setting. The filter is the only fix, and it
+is the capacitor half of the pair that matters.
+
+**Parts on the bench:** the ceramics are `222` (2.2 nF - the only usable filter
+cap), `105K` (1 uF - the series DC block), and `221`/`471`/`47` (all far too
+small). `221` vs `222` is one digit and a factor of ten. The candidate series
+resistor is a `4k7` (yellow violet red) - **not yet confirmed with a meter**.
+
+**A 2.8" mcufriend shield in the box is not a bigger version of the 1.8".** It
+is 8-bit parallel with an unknown controller; not usable on the Pico without
+moving the speaker and giving up every spare pin. See [screens.md](screens.md).
+
+### Sheets drawn today
+
+| Sheet | What it settles |
+| --- | --- |
+| [wiring-pico-pam.svg](wiring/wiring-pico-pam.svg) | Pico to PAM to one speaker, the working channel only |
+| [wiring-pico-gp6-filter.svg](wiring/wiring-pico-gp6-filter.svg) | GP6 detail with the parts on hand, resistor picker, disc markings |
+
+### Blocked / open
+
+- **Replace the PAM8403.** Until then the best sound is the anti-phase GP6/GP7
+  pair, ~4 mW. A single NPN stage (BC547 / 2N2222 / BC337) is the no-purchase
+  stopgap at about +12 dB, not drawn yet because no transistor has been
+  confirmed in the box.
+- **Software volume is still at full scale.** For the amp build it needs to come
+  down to ~10 % (`scaled >> 4` becomes `scaled / 40` in
+  [src/tests/pico_audio/main.cpp](../src/tests/pico_audio/main.cpp)). Left alone
+  on purpose: it would drop the verified bare-pin level by 20 dB.
+- **Which side of the replacement module is alive** - measure before wiring.
+- **Speaker impedance never measured.** 3-4 ohm is a 4 ohm unit, 6-7 ohm is an
+  8 ohm unit; it changes the power available.
+
+### Next steps, in order
+
+1. Meter the `4k7` (expect 4.4-5.0k).
+2. On the replacement PAM, with no power: `VCC`/`GND` open or climbing, `L+`/`L-`
+   open, `R+`/`R-` open.
+3. Power it alone at a 200 mA limit, confirm 10-25 mA and stone cold for a minute.
+4. Speaker across `L+` and `L-` only - never to `GND` - still cold.
+5. Only then: `GP6 -> 4k7 -> node -> 105K -> L`, with `222` from the node to
+   pin 8.
+6. Then trim software volume to about 10 %.
+
+### Repo state
+
+- Five host suites compile and pass (`g++` per the README): tamagotchi, games,
+  protocol, hello_card, audio - re-run on this date.
+- `pio run -e pico_audio` builds clean.
+- No firmware source changed today - every commit since the PAM work touches
+  `docs/`, `README.md` and the sheets only.
