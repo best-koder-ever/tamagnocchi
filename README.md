@@ -45,6 +45,23 @@ A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128
 
 See [docs/hardware.md](docs/hardware.md) for an ASCII wiring diagram and pin-change notes.
 
+## Wiring diagrams
+
+Two sheets, one per module, so a mistake can only ever involve one device. Each
+wire carries the same number at both ends, and the numbers are the order to fit
+them in.
+
+| Sheet | Wires |
+| --- | --- |
+| [Screen: 1.8" KMR-1.8 TFT to the Pico](docs/wiring-pico-tft.svg) ([png](docs/wiring-pico-tft.png)) | 9 |
+| [Joystick: KY-023 to the Pico](docs/wiring-pico-stick.svg) ([png](docs/wiring-pico-stick.png)) | 5 |
+| [OLED to the ESP32-S3 SuperMini](docs/wiring-oled-s3.svg) ([png](docs/wiring-oled-s3.png)) | 4 |
+
+GitHub renders the `.svg` files directly. In VS Code, open one and press
+`Shift+Ctrl+V`, or open the `.png` if the SVG preview is not installed. The full
+pin tables, the module's own silkscreen names and the traps are in
+[docs/hardware.md](docs/hardware.md#pico-tft--joystick-two-separate-sheets).
+
 ## Displays
 
 The firmware drives a 128×64 SSD1306 OLED. Other screens are planned and mapped
