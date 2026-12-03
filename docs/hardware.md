@@ -457,8 +457,9 @@ Only one pin of the anti-phase pair is used now - GP7 becomes free.
 ### The fewest parts that work
 
 Sheet, magnified: [wiring-pico-gp6-filter.svg](wiring/wiring-pico-gp6-filter.svg)
-([png](wiring/wiring-pico-gp6-filter.png)) - the two parts, the cap value and
-its voltage rating, and the pin next door that gives the short ground return.
+([png](wiring/wiring-pico-gp6-filter.png)) - the two parts drawn with the values
+from the parts box (`4k7` and the `222`), a resistor table, the cap markings,
+and the pin next door that gives the short ground return.
 
 Two parts is the floor, and it has to be one of each - a resistor alone does not
 filter, a capacitor alone does not either.
@@ -466,7 +467,7 @@ filter, a capacitor alone does not either.
 | Build | Parts | Result |
 | --- | --- | --- |
 | GP6 straight to `L`, software at ~10 % | 0 | makes sound, but the 32 kHz carrier enters a 24 dB amp at full amplitude: more current, a warm chip, a little hiss |
-| `1k` + `10n`, software at ~10 % | 2 | carrier removed, no clipping - only the digital headroom is lost |
+| `4k7` + `222`, software at ~10 % | 2 | carrier removed, no clipping - only the digital headroom is lost |
 | `1k` + `10n` + `10k` + `2.2k` | 4 | carrier removed and the whole software range usable |
 
 **Software cannot replace the capacitor.** Volume scales the *audio* - the duty
@@ -505,6 +506,12 @@ gives the same ~15 kHz corner as `1k` with `10n`, and a better bass corner into
 the module's input capacitor. `3k3` (22 kHz) is the weak end of usable, `10k`
 (7 kHz) the dull end. If you only have `222` but several of them, four in
 parallel make `8n8`, which pairs with `1k8`.
+
+The `105K` is the other useful disc, but **not** as the filter - `1 uF` would
+need a 16 ohm resistor to reach 15 kHz. Put it in series between the filter node
+and `L`: with the amp's ~20 k input the high-pass lands near 10 Hz, and the
+PWM's DC offset never reaches the input pin, which is what causes the click when
+the amp powers up.
 
 ### The input header: `L` / `GND` / `R`
 
