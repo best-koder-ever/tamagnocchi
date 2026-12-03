@@ -35,11 +35,11 @@ constexpr size_t kFramesPerWrite = 256;
 #endif
 
 #if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
-void writeDuty(uint8_t duty) {
+void writeLevel(uint32_t level) {
 #if defined(ESP32)
-  ledcWrite(gPwmPin, duty);
+  ledcWrite(gPwmPin, level);
 #else
-  analogWrite(gPwmPin, duty);
+  analogWrite(gPwmPin, level);
 #endif
 }
 #endif
@@ -63,10 +63,30 @@ int16_t scaleSample(uint8_t sample, uint8_t volume) {
                               kMaxVolume);
 }
 
-uint8_t pwmDuty(uint8_t sample, uint8_t volume) {
+uint32_t pwmLevel(uint8_t sample, uint8_t volume, uint8_t bits) {
   const int32_t level = volume > kMaxVolume ? kMaxVolume : volume;
-  return static_cast<uint8_t>((static_cast<int32_t>(sample) - 128) * level / kMaxVolume +
-                              128);
+  const int32_t full = (1 << bits) - 1;   // 255 or 4095
+  const int32_t centre = (full + 1) / 2;  // 128 or 2048: silence once filtered
+  const int32_t delta = static_cast<int32_t>(sample) - 128;
+  // Scale by the headroom actually available on that side, so both rails are
+  // reachable at full volume whatever the bit depth.
+  const int32_t span = delta >= 0 ? (full - centre) : centre;
+  const int32_t denom = delta >= 0 ? 127 : 128;
+  const int64_t scale = static_cast<int64_t>(delta) * level * span;
+  const int32_t offset = static_cast<int32_t>(scale / (kMaxVolume * denom));
+  return static_cast<uint32_t>(centre + offset);
+}
+
+uint8_t pwmDuty(uint8_t sample, uint8_t volume) {
+  return static_cast<uint8_t>(pwmLevel(sample, volume, kEsp32PwmBits));
+}
+
+uint8_t pwmBits() {
+#if defined(ARDUINO_ARCH_RP2040)
+  return kRp2040PwmBits;
+#else
+  return kEsp32PwmBits;
+#endif
 }
 
 // ---- PWM backend: one pin, an RC low-pass, any analog amplifier -----------
@@ -78,15 +98,16 @@ namespace {
 bool playPwm(const AudioClip& clip) {
   constexpr uint32_t kPeriodUs = 1000000UL / kClipSampleRate;
   uint32_t due = micros();
+  const uint8_t bits = pwmBits();
   for (uint32_t i = 0; i < clip.length; ++i) {
-    writeDuty(pwmDuty(clip.data[i], gVolume));
+    writeLevel(pwmLevel(clip.data[i], gVolume, bits));
     const int32_t wait = static_cast<int32_t>(due - micros());
     if (wait > 0) {
       delayMicroseconds(static_cast<uint32_t>(wait));
     }
     due += kPeriodUs;
   }
-  writeDuty(128);  // half duty is silence once filtered
+  writeLevel(pwmLevel(128, 100, pwmBits()));  // half scale is silence once filtered
   return true;
 }
 
@@ -94,16 +115,17 @@ bool playPwm(const AudioClip& clip) {
 
 bool beginPwm(uint8_t pin) {
 #if defined(ESP32)
-  if (!ledcAttach(pin, kPwmCarrierHz, 8)) {
+  if (!ledcAttach(pin, kPwmCarrierHz, kEsp32PwmBits)) {
     return false;
   }
 #else
-  analogWriteFreq(kPwmCarrierHz);
-  analogWriteRange(255);
+  // 12-bit needs a slower carrier: 125 MHz / 2^12 is about 30 kHz.
+  analogWriteFreq(30000);
+  analogWriteRange((1 << kRp2040PwmBits) - 1);
   pinMode(pin, OUTPUT);
 #endif
   gPwmPin = pin;
-  writeDuty(128);
+  writeLevel(pwmLevel(128, 100, pwmBits()));
   gOutput = Output::Pwm;
   return true;
 }

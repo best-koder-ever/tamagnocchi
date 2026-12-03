@@ -36,7 +36,13 @@ struct AudioClip {
 enum class Output : uint8_t { None = 0, I2s = 1, Pwm = 2 };
 
 constexpr uint8_t kMaxVolume = 100;
+
+// PWM bit depth differs by platform and is the main quality knob on that path:
+//   ESP32 LEDC  : 8 bit at 62.5 kHz  (~50 dB SNR)
+//   RP2040 PWM  : 12 bit at 30 kHz   (~74 dB SNR, needs a two-pole filter)
 constexpr uint32_t kPwmCarrierHz = 62500;
+constexpr uint8_t kEsp32PwmBits = 8;
+constexpr uint8_t kRp2040PwmBits = 12;
 constexpr uint32_t kClipSampleRate = 8000;
 
 const AudioClip* findClip(uint8_t id);
@@ -46,9 +52,11 @@ uint8_t clipCount();
 // Exposed so the mapping can be unit-tested without any hardware.
 int16_t scaleSample(uint8_t sample, uint8_t volume);
 
-// 8-bit unsigned PCM to a PWM duty cycle, for the analog-amplifier path.
-// 128 (silence) always maps to half duty, whatever the volume.
-uint8_t pwmDuty(uint8_t sample, uint8_t volume);
+// 8-bit unsigned PCM to a PWM level of `bits` resolution. 128 (silence) always
+// maps to half scale, whatever the volume.
+uint32_t pwmLevel(uint8_t sample, uint8_t volume, uint8_t bits);
+uint8_t pwmDuty(uint8_t sample, uint8_t volume);  // 8-bit convenience wrapper
+uint8_t pwmBits();                                // what this platform uses
 
 // Hardware side. Returns false when the amp is absent or the platform has no
 // I2S (the RP2040 build uses the stub until PWM audio is wired up).

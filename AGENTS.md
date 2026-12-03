@@ -68,6 +68,9 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - The user owns a **PAM8403** (stereo, 2.5-5.5 V, ~24 dB fixed gain, BTL output:
   never ground the speaker negative). Its input needs a 10 uF DC block, because
   filtered PWM silence sits at 1.65 V.
+- PWM depth differs by platform and it matters: RP2040 does **12 bit at 30 kHz**
+  (~74 dB), ESP32 LEDC does **8 bit at 62.5 kHz** (~50 dB) in this code base.
+  The Pico is therefore the better PWM source; I²S beats both.
 - Audio has two backends: I2S (MAX98357A) and PWM (any analog amp via an
   RC low-pass, works on RP2040 too). The user's amp board has **trim pots**, so
   it is the analog/PWM kind unless the chip says otherwise.

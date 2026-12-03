@@ -93,6 +93,16 @@ int main() {
     check(tama::audio::pwmDuty(0, 100) == 0, "negative full scale drives zero duty");
     check(tama::audio::pwmDuty(255, 50) == 191, "half volume halves the swing");
     check(tama::audio::pwmDuty(255, 200) == 255, "pwm volume clamps too");
+
+    // 12-bit is what the RP2040 path uses, and it is the whole reason the Pico
+    // can sound better than the ESP32's 8-bit LEDC path.
+    check(tama::audio::pwmLevel(128, 100, 12) == 2048, "12-bit silence is half scale");
+    check(tama::audio::pwmLevel(255, 100, 12) == 4095, "12-bit full scale");
+    check(tama::audio::pwmLevel(0, 100, 12) == 0, "12-bit zero");
+    check(tama::audio::pwmLevel(255, 50, 12) == 3071,
+          "12-bit half volume halves the swing");
+    check(tama::audio::pwmLevel(128, 0, 12) == 2048, "12-bit mute stays at half scale");
+    check(tama::audio::pwmBits() == 8, "host build reports the 8-bit default");
   }
 
   {

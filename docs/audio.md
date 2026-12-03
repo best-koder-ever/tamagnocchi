@@ -225,6 +225,40 @@ pio run -e beep_test -t upload    # PWM on GPIO8 into an analog amp
 `i2s_test` is the same three-phase test (silence, volume 60, volume 12), so the
 two paths can be judged against each other in the same session.
 
+### Which board makes the better sound?
+
+Neither chip has a DAC (the classic ESP32 does, the S3 and RP2040 do not), so it
+comes down to the output peripheral:
+
+| Path | Bits | SNR (theory) | Effort |
+|---|---|---|---|
+| **S3 → PWM** (`beginPwm`) | 8 | ≈50 dB | LEDC at 62.5 kHz, simple RC |
+| **Pico → PWM** (`beginPwm`) | **12** | ≈74 dB | PWM at 30 kHz, needs a two-pole RC |
+| **S3 → I²S** (`begin`) | 16 | ≈98 dB | native I²S, one MAX98357A |
+| **Pico → I²S via PIO** | 16 | ≈98 dB | PIO program + DMA, most code |
+
+So on the same amplifier and speaker the **Pico is clearly the better PWM
+source** — 12 bits against 8, which is 24 dB less quantisation noise. That is
+free: `analogWriteRange(4095)` instead of `255`, at the cost of a slower carrier
+(30 kHz instead of 62.5 kHz), so the filter has to work harder.
+
+Above that, I²S wins on both boards and the S3 needs no clever code for it,
+which is why the recommended build is S3 + MAX98357A.
+
+**Two-pole filter for the 12-bit path**, because 30 kHz is much closer to the
+audio band than 62.5 kHz:
+
+```
+   GPIO --[1k]--+--[1k]--+-- amp IN
+                |        |
+             [10nF]   [10nF]
+                |        |
+               GND      GND
+```
+
+That is ≈−12 dB/octave above ~16 kHz, which puts the carrier roughly 20 dB
+further down than a single stage.
+
 ### It amplifies, it does not convert
 
 The S3 has **no DAC**. The two realistic sources are:
