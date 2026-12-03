@@ -560,8 +560,29 @@ Then measure with the power **off**:
 | `L+` and `L-` | high | near 0 |
 | the speaker on its own | 4-8 ohm | 0: shorted wire |
 
-Then put the meter in series with the supply, nothing playing: **about 15 mA**.
-Over 100 mA is a short, internal or external.
+Then put the meter in series with the supply, nothing playing. The expected
+numbers are small enough that the range matters: use the **mA range**, not the
+10 A one, which resolves only 10 mA steps.
+
+### Expected current at 5 V
+
+| State | Current |
+| --- | --- |
+| `VCC` and `GND` only, no signal, no speaker | **10-25 mA** |
+| speaker connected, still silent | the same, maybe 30 mA |
+| quiet playback | 30-60 mA |
+| loud playback into 8 ohm | 200-400 mA peaks, 100-200 mA average |
+| **over 100 mA while silent** | a fault, not a load |
+
+A power LED on the module adds 2-5 mA of that, so anything in the low twenties
+is normal. What matters is the shape: a healthy board settles and stays put. A
+fault climbs, or sits at 50 mA and up and gets warm.
+
+**Give the supply a current limit of about 200 mA for the first power-up.** Then
+a faulty board cannot cook itself - the supply folds back instead, and you see
+it as the voltage sagging below 5 V.
+
+Over 100 mA while silent is a short, internal or external.
 
 A chip that has survived an output short often loses a stage - a blown output
 MOSFET reads as a near-short from `VCC` to `GND`, and then it heats with nothing
