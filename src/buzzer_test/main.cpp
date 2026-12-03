@@ -37,9 +37,11 @@ struct Section {
   const char* what;
 };
 
-// 50 % duty is loudest but draws the most current. On a pin-driven buzzer that
-// current limit is what distorts the low notes, so duty is a real control.
-uint8_t gDutyPercent = 50;
+// Duty is the only volume control a bare pin gives you: 50 % is loudest, lower
+// duty is quieter (and brighter). The default is deliberately low - a piezo at
+// resonance driven from a 3.3 V square is genuinely painful at 50 %.
+constexpr uint8_t kDefaultDuty = 18;
+uint8_t gDutyPercent = kDefaultDuty;
 
 void tone(uint16_t hz, uint16_t ms) {
   if (hz == 0) {
@@ -73,17 +75,18 @@ void sectionRange() {
   }
 }
 
-void sectionDrive() {
-  begin({"drive", "1 kHz at 50, 33, 25 and 12 % duty. Lower duty draws less "
-                  "current; if the low-duty versions are cleaner, the pin is "
-                  "current-limited and the buzzer wants a transistor."});
-  for (uint8_t duty : {50, 33, 25, 12}) {
+void sectionVolume() {
+  begin({"volume", "2 kHz at falling duty: this is the only volume knob a bare "
+                   "pin has. Pick the level you would tolerate on a desk, then "
+                   "set kDefaultDuty to it."});
+  for (uint8_t duty : {50, 30, 20, 12, 8, 4}) {
     gDutyPercent = duty;
-    Serial.printf("  duty %u%%\n", duty);
-    tone(1000, 380);
-    rest(180);
+    Serial.printf("  duty %2u%%  (approx %d dB re 50%%)\n", duty,
+                  static_cast<int>(lround(10.0 * log10(duty / 50.0))));
+    tone(2000, 300);
+    rest(200);
   }
-  gDutyPercent = 50;
+  gDutyPercent = kDefaultDuty;
 }
 
 void sectionLegato() {
@@ -186,7 +189,11 @@ void setup() {
   delay(300);
   Serial.println();
   Serial.println("tamagnochi passive buzzer showcase - GPIO7");
-  Serial.println("wire: '-' = GND, middle = 3V3, 'S' = GPIO7");
+  const uint16_t hz = 440;
+  (void)hz;
+  Serial.println("wire: '-' = GND, 'S' = GPIO7  (middle pin does nothing here)");
+  Serial.printf("default volume: %u%% duty (see the [volume] section)\n",
+                kDefaultDuty);
 
   if (!ledcAttach(kPinBuzzer, 1000, kLedcResolutionBits)) {
     Serial.println("ledcAttach failed - nothing to test");
@@ -201,7 +208,7 @@ void loop() {
   const uint32_t start = millis();
   sectionRange();
   sectionBass();
-  sectionDrive();
+  sectionVolume();
   sectionLegato();
   sectionStaccato();
   sectionChords();
