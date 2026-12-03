@@ -26,11 +26,15 @@ constexpr uint16_t kDeadZone = 250;  // +- around centre, pots are noisy
 constexpr uint32_t kReportMs = 100;
 constexpr uint32_t kWiringMs = 5000;
 constexpr uint8_t kPinAssist = 15;  // GP15 = physical pin 20: a 3.3 V source for the stick
+constexpr uint8_t kPinLed = 25;     // onboard LED: proof the chip is running
+constexpr uint32_t kLedMs = 500;
 constexpr uint32_t kDrawMs = 33;     // ~30 fps
 
 Adafruit_ST7735 tft(kPinTftCs, kPinTftDc, kPinTftRst);
 uint32_t lastReport = 0;
 uint32_t lastWiring = 0;
+uint32_t lastLed = 0;
+bool ledOn = false;
 
 uint32_t lastDraw = 0;
 
@@ -150,6 +154,7 @@ void setup() {
   pinMode(kPinTftBlk, OUTPUT);
   digitalWrite(kPinTftBlk, HIGH);  // backlight on
   pinMode(kPinJoySw, INPUT_PULLUP);
+  pinMode(kPinLed, OUTPUT);
   pinMode(kPinAssist, OUTPUT);
   digitalWrite(kPinAssist, HIGH);
 
@@ -163,6 +168,8 @@ void setup() {
   const uint32_t vsysMv = static_cast<uint32_t>(vsysRaw) * 3300UL * 3UL / 4095UL;
   Serial.printf("[power] VSYS reads %u counts = %lu mV, so the board is powered\n",
                 vsysRaw, static_cast<unsigned long>(vsysMv));
+  Serial.println("[led] the onboard LED on GP25 blinks twice a second: if it blinks, "
+                 "the chip is running even if a pin measures nothing");
   Serial.println("[assist] GP15 (physical pin 20) is now a steady 3.3 V. If the stick's "
                  "+5V wire will not read 3.3 V on pin 36, move that one wire here instead: "
                  "the axes must then swing 0..4095 and the pots are proven good.");
@@ -189,6 +196,11 @@ void loop() {
     lastReport = millis();
     Serial.printf("VRx=%4u VRy=%4u SW=%d  x=%4d y=%4d\n", s.rawX, s.rawY,
                   s.pressed ? 1 : 0, s.x, s.y);
+  }
+  if (millis() - lastLed >= kLedMs) {
+    lastLed = millis();
+    ledOn = !ledOn;
+    digitalWrite(kPinLed, ledOn ? HIGH : LOW);
   }
   if (millis() - lastWiring >= kWiringMs) {
     lastWiring = millis();
