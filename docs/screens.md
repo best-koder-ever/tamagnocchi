@@ -193,9 +193,13 @@ Proposed map on the Pico (screen work lives there, see
 | `SCK` | `GP18` | `GP18` |
 | `SDA` | `GP19` | `GP19` |
 | `A0` | `GP16` | `GP16` |
-| `RESET` | `GP20` | `GP14` (preferred) or `GP20` |
+| `RESET` | `GP20` | `GP28` (pin 34) — separate, see the trap below |
 | `CS` | `GP17` | `GP21` — free because the backlight moved to 3V3 |
 | `LED+` / `LED-` | 3V3 / GND | 3V3 / GND |
+
+Each panel gets its own sheet, same layout as the first one:
+[wiring-pico-tft.svg](wiring-pico-tft.svg) for A and
+[wiring-pico-tft-b.svg](wiring-pico-tft-b.svg) for B.
 
 ### The shared-reset trap
 
@@ -203,9 +207,10 @@ The driver toggles the reset line while initialising a panel. With both panels
 on one reset, initialising the second one resets the first, and the first comes
 up as garbage because its registers were wiped.
 
-- **Separate `RESET` pins** is the safe choice: `GP20` and `GP14`. Pins are not
-  the scarce resource here, and re-initialising one panel never disturbs the
-  other.
+- **Separate `RESET` pins** is the safe choice: `GP20` for panel A and `GP28`
+  for panel B. Both are on the same edge as the other screen pads, so no wire
+  has to loop around the board. Pins are not the scarce resource here, and
+  re-initialising one panel never disturbs the other.
 - **Shared `RESET`** saves one wire: pulse the line once at boot, then give both
   drivers no reset pin (`-1`) so they use a software reset. Any later re-init
   must then be done for both panels together.
