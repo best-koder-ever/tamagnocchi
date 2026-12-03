@@ -160,12 +160,34 @@ sheets, so it reads the same whichever way your board is silkscreened.
 
 | Module | Typical printed order |
 | --- | --- |
-| 1.8" TFT | VCC GND SCL SDA RES DC CS BLK — or GND VCC CS RESET A0 SDA SCK LED |
+| 1.8" TFT (KMR-1.8) | VCC GND CS RESET A0 SDA SCK LED |
 | KY-023 | GND +5V VRx VRy SW — or GND VCC X Y SEL |
 
 If your TFT has **no** `BLK`/`LED` pin, the backlight is hard-wired on: fit
 seven wires and leave `GP21` free. `SCK` and `A0` are the two you must not
 skip — `SCK` is the clock, `A0` is `DC`.
+
+### The panel in use: KMR-1.8
+
+The 1.8" module is marked **`KMR 1.8 SPI`** on its PCB. That is the very common
+128x160 ST7735 board, and it renames four signals and drops one:
+
+| KMR-1.8 silk | Means | Pico pad |
+| --- | --- | --- |
+| `SCK` | SPI clock (the sheet's `SCL`) | `GP18` |
+| `SDA` | SPI data in (MOSI) | `GP19` |
+| `A0` | data / command (the sheet's `DC`) | `GP16` |
+| `RESET` | reset (the sheet's `RES`) | `GP20` |
+| `CS` | chip select | `GP17` |
+| `LED` | backlight (the sheet's `BLK`) | `GP21`, or tie to 3V3 |
+| `VCC` | 3.3 V only | `3V3` |
+| `GND` | ground | `GND` |
+
+There is **no** `BLK` pin — it is called `LED` — and no MISO, because a display
+only receives. `SCK` and `A0` are the two that must never be left floating:
+`SCK` is the clock, and `A0` tells the panel whether the next byte is a command
+or pixel data. The board has **no regulator and no level shifter**, so 5 V on
+`VCC` or on any signal pin damages it — everything runs at 3.3 V.
 
 ### Complete pin table
 
