@@ -51,6 +51,38 @@ GP6/GP7/GP8 and buzzer GP9.
 Rule of thumb: **1-bit screens show state, colour screens show character,
 big screens show detail.**
 
+### Not this one: the 2.8" mcufriend Uno shield
+
+A common find in a parts box: a blue board marked `2.8" TFT LCD Shield` and
+`mcufriend.com`, with `LCD_RST LCD_CS LCD_RS LCD_WR LCD_RD`, `DB0-DB7`, an SD
+slot and two small SOIC chips. It looks like a bigger version of the 1.8" and is
+not:
+
+| | 1.8" KMR (ours) | 2.8" Uno shield |
+| --- | --- | --- |
+| Bus | SPI, 4 wires + CS/DC/RST | **8-bit parallel**, DB0-DB7 + WR + RS + CS + RST |
+| Controller | ST7735S, known | **varies per board**: ILI9341, ILI9325, ILI9327, SPFD5408, ST7789... |
+| Logic level | 3.3 V, direct | 5 V Uno shield, via a level shifter |
+| SD slot | - | wired into the same bus on most of these, so not usable as SPI |
+| Shape | 35x50 mm module | 70x55 mm Uno shield |
+
+Why it does not go on the Pico:
+
+- **Twelve signals, and the data pins must be contiguous.** TFT_eSPI writes an
+  8-bit bus as a masked GPIO write, so `DB0-DB7` have to sit on eight
+  consecutive GPIOs. The free set (`GP0-GP5, GP8-GP11, GP14, GP23, GP24`) is not
+  a run of eight with GP6/GP7 taken by the speaker - it would mean moving the
+  speaker and giving up everything else, including the planned SD pins.
+- **The controller is unknown until you ask it.** mcufriend boards are famous
+  for shipping whatever chip was cheap; the wrong driver setting is a white
+  screen with no error. Identification needs a read-register pass
+  (`MCUFRIEND_kbv` on an Uno, or `Read_User_Setup` on the Pico).
+- **It is four times the footprint** of the panel it would replace, on a
+  handheld.
+
+It is not a bad screen - it is an Uno part. Keep it for an Arduino, or for the
+"Uno as a display node" option below, where 13 pins and 5 V are free.
+
 ## Easiest build order
 
 Each stage works on its own, so a problem is always isolated to the stage you
