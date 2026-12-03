@@ -172,16 +172,19 @@ skip — `SCK` is the clock, `A0` is `DC`.
 The 1.8" module is marked **`KMR 1.8 SPI`** on its PCB. That is the very common
 128x160 ST7735 board, and it renames four signals and drops one:
 
-| KMR-1.8 silk | Means | Pico pad |
-| --- | --- | --- |
-| `SCK` | SPI clock (the sheet's `SCL`) | `GP18` |
-| `SDA` | SPI data in (MOSI) | `GP19` |
-| `A0` | data / command (the sheet's `DC`) | `GP16` |
-| `RESET` | reset (the sheet's `RES`) | `GP20` |
-| `CS` | chip select | `GP17` |
-| `LED` | backlight (the sheet's `BLK`) | `GP21`, or tie to 3V3 |
-| `VCC` | 3.3 V only | `3V3` |
-| `GND` | ground | `GND` |
+The sheet is drawn with your board's own labels, with the other naming beside
+them, so either silkscreen matches:
+
+| KMR-1.8 silk | Also printed as | Pico pad | Pin number |
+| --- | --- | --- | --- |
+| `GND` | | `GND` | 38 |
+| `VCC` | `3V3` | `3V3` | 36 |
+| `LED` | `BLK` | `GP21` | 27 |
+| `RESET` | `RES`, `RST` | `GP20` | 26 |
+| `SDA` | `MOSI`, `DIN` | `GP19` | 25 |
+| `SCK` | `SCL`, `CLK` | `GP18` | 24 |
+| `CS` | `SS` | `GP17` | 22 |
+| `A0` | `DC`, `RS` | `GP16` | 21 |
 
 There is **no** `BLK` pin — it is called `LED` — and no MISO, because a display
 only receives. `SCK` and `A0` are the two that must never be left floating:
