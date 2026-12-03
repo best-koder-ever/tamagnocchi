@@ -90,23 +90,28 @@ pio run -e buzzer_test -t upload     # then press RESET
 pio device monitor
 ```
 
-It sweeps 100 Hz → 5 kHz so you can hear where yours peaks, then plays the pet
-tunes. Measured on the board:
+It runs a nine-section audition, about 29 seconds, then repeats:
 
-```
-tune Hello   290ms
-tune Blip    30ms
-tune Happy   420ms
-...
-```
+| Section | What it proves |
+|---|---|
+| `range` | A2 → C7 chromatically: where the disc resonates, where it thins out |
+| `bass` | A2 → C4: the floor of the usable range; small piezos go quiet or click here |
+| `legato` | C4 → C6 and back, connected: should sound like a scale, not a stutter |
+| `staccato` | the same scale in 55 ms notes with 70 ms gaps: tests envelope response |
+| `arpeggios` | C – F – G – C: fast arpeggios that read as harmony from one voice |
+| `speed` | C5 → C6 in 55 ms steps: the fastest clearly articulated note |
+| `theme` | an original C-pentatonic tune spanning G3 → A5 |
+| `tremolo` | two notes alternating at 25 ms: the cheapest way to fake a chord |
 
-Each duration equals the sum of that tune's note lengths, so matching numbers
-mean the timing is right even before you trust your ears.
+The suite prints its total duration, which is a self-check: the sections add up
+to 29 215 ms and the board reports 29 199 ms, so nothing is starving. If a
+section takes noticeably longer than the sum of its notes, something is
+blocking the loop.
 
-**Silent sweep?** The module is an *active* buzzer (it has its own oscillator and
-wants DC, not a frequency), the `S` wire is on the wrong pad, or the middle pin
-is not powered. Passive and active look identical — the giveaway is whether it
-beeps when you connect it straight to 3V3 and GND.
+**Reading the result.** If `bass` is weak but `range` is loud around 3–4 kHz,
+transpose the melodies up an octave. If `staccato` smears into a drone, raise
+the gap between notes. If `speed` turns into a buzz, that is the ceiling —
+keep melodies at 80 ms per note or slower.
 
 ## Hearing it for the first time
 

@@ -53,7 +53,9 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
 - A passive buzzer is **not** driven with PCM: it needs `ledcWriteTone()` at the
-  note frequency. `env:buzzer_test` sweeps to find its resonance.
+  note frequency. `env:buzzer_test` is a nine-section audition (range, bass,
+  legato, staccato, arpeggios, speed, theme, tremolo) that reports its total
+  duration as a self-check.
 - Audio has two backends: I2S (MAX98357A) and PWM (any analog amp via an
   RC low-pass, works on RP2040 too). The user's amp board has **trim pots**, so
   it is the analog/PWM kind unless the chip says otherwise.

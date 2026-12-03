@@ -1,67 +1,149 @@
-// Passive buzzer bring-up.
+// Passive buzzer showcase.
 //
-// A passive buzzer has no oscillator: it clicks once on DC and stays silent.
-// It needs a square wave, so this test drives the pin with LEDC at the note
-// frequency. A piezo disc is loudest near its resonance, which is why the
-// sequence starts with a sweep - listen for where it peaks on yours.
+// A passive buzzer has no oscillator: it clicks once on DC and stays silent, so
+// it is driven with a square wave at the note frequency. A piezo disc is loudest
+// at its resonance, which is why this runs a range test before any music.
+//
+// The suite tests what actually limits a buzzer - usable bandwidth, whether fast
+// notes smear together, and how short a note can get before it stops sounding.
 //
 // Wiring (match the printed marks, not the position):
 //   "-"      -> GND
 //   middle   -> 3V3  (5V is louder if the module is rated for it)
 //   "S"      -> GPIO7
 #include <Arduino.h>
+#include <math.h>
 
 namespace {
 
 constexpr uint8_t kPinBuzzer = 7;
 constexpr uint8_t kLedcResolutionBits = 10;
 
-// Note frequencies, equal temperament from A4 = 440 Hz.
-constexpr uint16_t kC4 = 262, kD4 = 294, kE4 = 330, kF4 = 349, kG4 = 392;
-constexpr uint16_t kA4 = 440, kAs4 = 466, kB4 = 494;
-constexpr uint16_t kC5 = 523, kD5 = 587, kE5 = 659, kG5 = 784, kC6 = 1047;
-
 struct Note {
   uint16_t hz;  // 0 = rest
   uint16_t ms;
 };
 
-constexpr Note kHello[] = {{kG4, 120}, {kC5, 170}};
-constexpr Note kBlip[] = {{1200, 30}};
-constexpr Note kHappy[] = {{kC5, 90}, {kE5, 90}, {kG5, 90}, {kC6, 150}};
-constexpr Note kHungry[] = {{kA4, 160}, {kE4, 220}};
-constexpr Note kSleep[] = {{kA4, 200}, {kE4, 200}, {kC4, 320}};
-constexpr Note kDeath[] = {{kG4, 240}, {kAs4, 240}, {kC4, 320}};
-constexpr Note kAlarm[] = {{kC6, 90}, {0, 70}, {kC6, 90}, {0, 70}, {kC6, 90}};
+// Semitones from A4 = 440 Hz, so the tables read as musical intervals.
+uint16_t semi(int8_t steps) {
+  return static_cast<uint16_t>(lround(440.0 * pow(2.0, steps / 12.0)));
+}
 
-struct Tune {
+//                C4  D4  E4  F4  G4  A4  B4  C5  D5  E5  F5  G5  A5  B5  C6
+constexpr int8_t kScale[] = {3, 5, 7, 8, 10, 12, 14, 15, 17, 19, 20, 22, 24, 26, 27};
+
+struct Section {
   const char* name;
-  const Note* notes;
-  size_t count;
+  const char* what;
 };
 
-#define TUNE(n) {#n, k##n, sizeof(k##n) / sizeof(k##n[0])}
-
-constexpr Tune kTunes[] = {
-    TUNE(Hello), TUNE(Blip), TUNE(Happy), TUNE(Hungry), TUNE(Sleep), TUNE(Death), TUNE(Alarm)};
-
-void note(uint16_t hz, uint16_t ms) {
-  if (hz == 0) {
-    ledcWriteTone(kPinBuzzer, 0);
-  } else {
-    ledcWriteTone(kPinBuzzer, hz);
-  }
+void tone(uint16_t hz, uint16_t ms) {
+  ledcWriteTone(kPinBuzzer, hz);
   delay(ms);
   ledcWriteTone(kPinBuzzer, 0);
 }
 
-void playTune(const Tune& tune) {
-  Serial.printf("tune %-7s", tune.name);
-  const uint32_t start = millis();
-  for (size_t i = 0; i < tune.count; ++i) {
-    note(tune.notes[i].hz, tune.notes[i].ms);
+void rest(uint16_t ms) { delay(ms); }
+
+void begin(const Section& s) {
+  Serial.printf("\n[%s] %s\n", s.name, s.what);
+  ledcWriteTone(kPinBuzzer, 0);
+  delay(250);
+}
+
+// ---------------------------------------------------------------------------
+
+void sectionRange() {
+  begin({"range", "A2 to C7 chromatically, 110 ms each. Note where it gets loud "
+                  "(resonance) and where it thins out."});
+  for (int8_t s = -24; s <= 27; ++s) {  // A2 .. C7
+    const uint16_t hz = semi(s);
+    Serial.printf("  %4u Hz\n", hz);
+    tone(hz, 110);
   }
-  Serial.printf(" %lums\n", static_cast<unsigned long>(millis() - start));
+}
+
+void sectionLegato() {
+  begin({"legato", "C4 to C6 and back, connected. Should sound like a scale, "
+                   "not a machine gun."});
+  for (int8_t s : kScale) tone(semi(s), 170);
+  for (int i = 14; i >= 0; --i) tone(semi(kScale[i]), 170);
+}
+
+void sectionStaccato() {
+  begin({"staccato", "the same scale chopped short. If notes blur together the "
+                     "buzzer cannot follow the envelope."});
+  for (int8_t s : kScale) {
+    tone(semi(s), 55);
+    rest(70);
+  }
+}
+
+void sectionChords() {
+  begin({"arpeggios", "C - F - G - C, one note at a time. A single buzzer cannot "
+                      "play chords, but fast arpeggios read as harmony."});
+  const int8_t chords[4][4] = {
+      {3, 7, 10, 15},   // C major
+      {8, 12, 15, 20},  // F major
+      {10, 14, 17, 22}, // G major
+      {15, 19, 22, 27}, // C major, octave up
+  };
+  for (const auto& chord : chords) {
+    for (int8_t s : chord) tone(semi(s), 95);
+    rest(90);
+  }
+}
+
+void sectionBass() {
+  begin({"bass", "A2 up to C4. Small piezos struggle here - if it goes quiet or "
+                 "clicks, this is the floor of the usable range."});
+  for (int8_t s = -24; s <= 3; s += 2) tone(semi(s), 230);
+}
+
+void sectionSpeed() {
+  begin({"speed", "C5 to C6 in 55 ms steps. This is the fastest a message can be "
+                  "articulated."});
+  for (int8_t s = 15; s <= 27; ++s) tone(semi(s), 55);
+  for (int8_t s = 27; s >= 15; --s) tone(semi(s), 55);
+}
+
+// Original tune, C major pentatonic so it stays consonant on a square wave.
+// Deliberately spans G3 to A5 so one melody exercises the whole usable range.
+constexpr Note kTheme[] = {
+    // pickup
+    {392, 160}, {523, 160},
+    // phrase A
+    {659, 260}, {587, 130}, {523, 260}, {440, 390},
+    {523, 130}, {587, 130}, {659, 260}, {523, 390},
+    // phrase B, climbing
+    {784, 260}, {880, 260}, {784, 130}, {659, 130}, {587, 390},
+    {659, 130}, {784, 130}, {880, 390},
+    // phrase C, falling to the low register
+    {784, 200}, {659, 200}, {587, 200}, {523, 200}, {440, 400},
+    // closing cadence
+    {392, 200}, {523, 200}, {659, 200}, {523, 600},
+};
+
+void sectionTheme() {
+  begin({"theme", "an original tune in C pentatonic, G3 to A5. Judge this one by "
+                  "whether it sounds like music rather than beeps."});
+  for (const Note& n : kTheme) {
+    if (n.hz == 0) {
+      rest(n.ms);
+    } else {
+      tone(n.hz, static_cast<uint16_t>(n.ms * 0.86));  // slight gap: articulates
+      rest(static_cast<uint16_t>(n.ms * 0.14));
+    }
+  }
+}
+
+void sectionTremolo() {
+  begin({"tremolo", "two notes alternating at 25 ms. Reads as a chord - the "
+                    "cheapest way to fake polyphony on one buzzer."});
+  for (int i = 0; i < 30; ++i) {
+    tone(semi(15), 25);  // C5
+    tone(semi(19), 25);  // E5
+  }
 }
 
 }  // namespace
@@ -70,7 +152,7 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println();
-  Serial.println("tamagnochi passive buzzer test - GPIO7");
+  Serial.println("tamagnochi passive buzzer showcase - GPIO7");
   Serial.println("wire: '-' = GND, middle = 3V3, 'S' = GPIO7");
 
   if (!ledcAttach(kPinBuzzer, 1000, kLedcResolutionBits)) {
@@ -80,22 +162,19 @@ void setup() {
     }
   }
   Serial.println("ledc attached, 10-bit resolution");
-
-  // A passive buzzer is loudest at its resonance; a sweep finds it by ear.
-  Serial.println("sweeping 100 Hz to 5 kHz - note where it is loudest:");
-  for (uint16_t hz = 100; hz <= 5000; hz += (hz < 1000 ? 100 : 250)) {
-    Serial.printf("  %u Hz\n", hz);
-    note(hz, 110);
-  }
-  Serial.println("sweep done. a dead-silent sweep means the buzzer is active,");
-  Serial.println("not passive, or the pins are wrong.");
 }
 
 void loop() {
-  for (const Tune& tune : kTunes) {
-    playTune(tune);
-    delay(700);
-  }
-  Serial.println("--- all tunes done, looping ---");
-  delay(2000);
+  const uint32_t start = millis();
+  sectionRange();
+  sectionBass();
+  sectionLegato();
+  sectionStaccato();
+  sectionChords();
+  sectionSpeed();
+  sectionTheme();
+  sectionTremolo();
+  Serial.printf("\n=== suite complete in %lu ms, repeating ===\n",
+                static_cast<unsigned long>(millis() - start));
+  delay(2500);
 }
