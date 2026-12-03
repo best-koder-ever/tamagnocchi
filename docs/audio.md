@@ -220,6 +220,10 @@ For this project the signal is mono anyway, so the wiring simplifies: PWM ->
 low-pass -> attenuator -> **the one working input**, speaker across
 **that channel's** two outputs.
 
+Sheet: [wiring-pico-pam.svg](wiring/wiring-pico-pam.svg) - Pico `VBUS`, `GND`
+and `GP6` in, speaker out. On the Pico the 5 V comes from `VBUS` (pin 40), so
+the amplifier is only powered while the board is on USB.
+
 ### Physical assembly: can it be just wires?
 
 Most of these modules ship as a bare board with **plated through-holes and no

@@ -8,8 +8,8 @@ is free.
 
 | GPIO | Physical pin | Used by | Notes |
 | --- | --- | --- | --- |
-| GP6 | 9 | speaker + | PWM slice 3 channel A, complementary pair with GP7 |
-| GP7 | 10 | speaker - | PWM slice 3 channel B, inverted: no DC across the coil |
+| GP6 | 9 | speaker + / PAM `LIN` | PWM slice 3 channel A. Bare speaker: pair with GP7. Through the PAM: this pin only, GP7 free |
+| GP7 | 10 | speaker - | PWM slice 3 channel B, inverted: no DC across the coil. Unused once an amplifier is in place |
 | GP12 | 16 | SD `MISO` | planned, shares the TFT SPI bus |
 | GP13 | 17 | SD `CS` | planned |
 | GP15 | 20 | test source | `pico_screen` drives it 3.3 V as a bench supply |
@@ -47,5 +47,7 @@ the joystick lives on the Pico.
 - **GPIO number ≠ physical pin number.** GP26 is pin 31; pin 26 is GP20.
 - `3V3` is pin 36 (5th from the USB end of the right row). Pin 37 is `3V3_EN`,
   an input that powers nothing.
+- `VBUS` is pin 40: the 5 V that the USB cable supplies. It powers the PAM8403
+  amplifier and is only live while the Pico is plugged in.
 - Two modules may share a pad (the TFTs share `SCK`, `SDA` and `A0`), but check
   the current budget before stacking a third.

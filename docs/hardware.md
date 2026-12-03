@@ -421,6 +421,46 @@ A dead-zone of +-250 counts keeps the dot still when you let go. If the colour
 test is not red/green/blue/white in that order, change `INITR_BLACKTAB` in
 [src/pico_screen/main.cpp](../src/pico_screen/main.cpp) to `INITR_GREENTAB`.
 
+## Speaker through the PAM8403
+
+The amplifier is the answer to the volume problem above: about **+20 dB** over
+driving the pin on its own, which is roughly the difference between "I can hear
+something" and "that is a toy with sound".
+
+Sheet: [wiring-pico-pam.svg](wiring/wiring-pico-pam.svg) ([png](wiring/wiring-pico-pam.png)).
+
+Only the working channel is wired. On these modules the left header is the
+input (`VCC`, `GND`, `L_IN`/`RIN`, sometimes printed `L`/`R`) and the right side
+is the speaker pair (`L+`/`L-`, sometimes `OUT+`/`OUT-`).
+
+| Step | Connection |
+| --- | --- |
+| 5 V | Pico `VBUS` (pin 40) to `VCC` |
+| Ground | Pico `GND` (pin 38) to `GND` |
+| Signal | GP6 (pin 9) to `LIN`, through the filter below |
+| Speaker | across `L+` and `L-`, and nowhere else |
+
+The signal needs a **low-pass and a divider**, not just a wire: the module has
+24 dB of gain, so a full-swing 3.3 V square would clip hard, and the 62.5 kHz
+PWM carrier must not reach the amp.
+
+```
+GP6 ---- [ 1k ] ----+---- [ 10k ] ---- LIN
+                    |           |
+                 [ 10n ]     [ 2.2k ]
+                    |           |
+                   GND         GND
+```
+
+`1k` + `10n` is a ~16 kHz single-pole filter; `10k` + `2.2k` divides by 5.5.
+Only one pin of the anti-phase pair is used now - GP7 becomes free.
+
+Before fitting anything, confirm which side of the module survived: power it
+with 5 V only and measure each output against GND. A healthy channel idles both
+outputs near **2.5 V**; ~0 V or ~5 V on one output is the dead side. Never
+connect a speaker terminal to GND and never tie `L`/`R` together - that is what
+kills a channel, because the outputs are bridged.
+
 ## Notes
 
 - **I²C address** — almost all SSD1306 modules ship at `0x3C`. If the display

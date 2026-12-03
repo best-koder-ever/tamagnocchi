@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1500" viewBox="0 0 2200 1500">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#edf1f6"/></linearGradient>
+<linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17704a"/><stop offset="1" stop-color="#0c4227"/></linearGradient>
+</defs>
+<rect width="2200" height="1500" fill="url(#bg)"/>
+<text x="60" y="62" font-family="DejaVu Sans" font-size="34" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">Pico to PAM8403 to one speaker</text>
+<text x="60" y="98" font-family="DejaVu Sans" font-size="16" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">The working channel only. Signal, 5 V and ground; the damaged channel is left unconnected.</text>
+<rect x="150" y="160" width="300" height="880" rx="18" fill="url(#pcb)" stroke="#0b3b24" stroke-width="2"/>
+<rect x="255" y="128" width="70" height="34" rx="6" fill="#cbd5e1" stroke="#94a3b8"/>
+<text x="290" y="152" font-family="DejaVu Sans" font-size="11" fill="#334155" font-weight="bold" text-anchor="middle" opacity="1">USB</text>
+<text x="291" y="1024" font-family="DejaVu Sans" font-size="14" fill="#bbf7d0" font-weight="bold" text-anchor="middle" opacity="1">Pico</text>
+<circle cx="178" cy="190" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="194" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP0</text>
+<circle cx="178" cy="231" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="235" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP1</text>
+<circle cx="178" cy="272" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="276" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GND</text>
+<circle cx="178" cy="313" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="317" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP2</text>
+<circle cx="178" cy="354" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="358" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP3</text>
+<circle cx="178" cy="395" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="399" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP4</text>
+<circle cx="178" cy="436" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="440" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP5</text>
+<circle cx="178" cy="477" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="481" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GND</text>
+<circle cx="178" cy="518" r="14" fill="#0891b2" opacity="0.22"/>
+<circle cx="178" cy="518" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="522" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start" opacity="1">GP6</text>
+<text x="196" y="535" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="start" opacity="1">pin 9</text>
+<circle cx="178" cy="559" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="563" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP7</text>
+<circle cx="178" cy="600" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="604" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP8</text>
+<circle cx="178" cy="641" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="645" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP9</text>
+<circle cx="178" cy="682" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="686" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GND</text>
+<circle cx="178" cy="723" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="727" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP10</text>
+<circle cx="178" cy="764" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="768" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP11</text>
+<circle cx="178" cy="805" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="809" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP12</text>
+<circle cx="178" cy="846" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="850" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP13</text>
+<circle cx="178" cy="887" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="891" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GND</text>
+<circle cx="178" cy="928" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="932" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP14</text>
+<circle cx="178" cy="969" r="6" fill="#d4a017" stroke="#8a6a10"/>
+<text x="196" y="973" font-family="DejaVu Sans" font-size="12" fill="#e5e7eb" font-weight="normal" text-anchor="start" opacity="1">GP15</text>
+<circle cx="422" cy="190" r="14" fill="#dc2626" opacity="0.22"/>
+<circle cx="422" cy="190" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="410" y="193" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end" opacity="1">VBUS</text>
+<text x="410" y="206" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end" opacity="1">pin 40</text>
+<circle cx="422" cy="231" r="6" fill="#2f6b4a"/>
+<text x="410" y="235" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">VSYS</text>
+<circle cx="422" cy="272" r="14" fill="#111827" opacity="0.22"/>
+<circle cx="422" cy="272" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="410" y="275" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end" opacity="1">GND</text>
+<text x="410" y="288" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end" opacity="1">pin 38</text>
+<circle cx="422" cy="313" r="6" fill="#2f6b4a"/>
+<text x="410" y="317" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">3V3_EN</text>
+<circle cx="422" cy="354" r="6" fill="#2f6b4a"/>
+<text x="410" y="358" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">3V3</text>
+<circle cx="422" cy="395" r="6" fill="#2f6b4a"/>
+<text x="410" y="399" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">ADC_VREF</text>
+<circle cx="422" cy="436" r="6" fill="#2f6b4a"/>
+<text x="410" y="440" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP28</text>
+<circle cx="422" cy="477" r="6" fill="#2f6b4a"/>
+<text x="410" y="481" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GND</text>
+<circle cx="422" cy="518" r="6" fill="#2f6b4a"/>
+<text x="410" y="522" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP27</text>
+<circle cx="422" cy="559" r="6" fill="#2f6b4a"/>
+<text x="410" y="563" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP26</text>
+<circle cx="422" cy="600" r="6" fill="#2f6b4a"/>
+<text x="410" y="604" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">RUN</text>
+<circle cx="422" cy="641" r="6" fill="#2f6b4a"/>
+<text x="410" y="645" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP22</text>
+<circle cx="422" cy="682" r="6" fill="#2f6b4a"/>
+<text x="410" y="686" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GND</text>
+<circle cx="422" cy="723" r="6" fill="#2f6b4a"/>
+<text x="410" y="727" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP21</text>
+<circle cx="422" cy="764" r="6" fill="#2f6b4a"/>
+<text x="410" y="768" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP20</text>
+<circle cx="422" cy="805" r="6" fill="#2f6b4a"/>
+<text x="410" y="809" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP19</text>
+<circle cx="422" cy="846" r="6" fill="#2f6b4a"/>
+<text x="410" y="850" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP18</text>
+<circle cx="422" cy="887" r="6" fill="#2f6b4a"/>
+<text x="410" y="891" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GND</text>
+<circle cx="422" cy="928" r="6" fill="#2f6b4a"/>
+<text x="410" y="932" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP17</text>
+<circle cx="422" cy="969" r="6" fill="#2f6b4a"/>
+<text x="410" y="973" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end" opacity="1">GP16</text>
+<rect x="860" y="305" width="540" height="460" rx="18" fill="#0f172a" opacity="0.07"/>
+<rect x="860" y="300" width="540" height="460" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="890" y="342" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">PAM8403, one channel</text>
+<text x="890" y="366" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">Input header on the left, speaker terminals on the right.</text>
+<rect x="880" y="380" width="500" height="300" rx="10" fill="#1e3a8a" stroke="#172554" stroke-width="2"/>
+<text x="1160" y="470" font-family="DejaVu Sans" font-size="22" fill="#dbeafe" font-weight="bold" text-anchor="middle" opacity="1">PAM8403</text>
+<text x="1160" y="494" font-family="DejaVu Sans" font-size="13" fill="#93c5fd" font-weight="normal" text-anchor="middle" opacity="1">class D, 2 x 3 W</text>
+<circle cx="880" cy="430" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="896" y="435" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="start" opacity="1">VCC</text>
+<circle cx="880" cy="510" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="896" y="515" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="start" opacity="1">GND</text>
+<circle cx="880" cy="590" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="896" y="595" font-family="DejaVu Sans" font-size="15" fill="#94a3b8" font-weight="bold" text-anchor="start" opacity="1">RIN</text>
+<circle cx="880" cy="650" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="896" y="655" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="start" opacity="1">LIN</text>
+<circle cx="1380" cy="470" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1364" y="475" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="end" opacity="1">L+</text>
+<circle cx="1380" cy="570" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1364" y="575" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="end" opacity="1">L-</text>
+<text x="890" y="706" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">RIN and the R terminals stay empty: that channel is the broken one.</text>
+<text x="890" y="726" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">Silk varies: VCC/GND/L_IN/R_IN or L/R; speaker pads OUT+/OUT-.</text>
+<text x="1396" y="700" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="bold" text-anchor="end" opacity="1">pot, if fitted:</text>
+<text x="1396" y="718" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="end" opacity="1">start at mid travel</text>
+<rect x="1560" y="305" width="420" height="460" rx="18" fill="#0f172a" opacity="0.07"/>
+<rect x="1560" y="300" width="420" height="460" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="1590" y="342" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">Speaker, 1 W</text>
+<text x="1590" y="366" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">Only across L+ and L-, never to GND.</text>
+<rect x="1590" y="400" width="360" height="300" rx="10" fill="#1f2937" stroke="#111827" stroke-width="2"/>
+<circle cx="1770" cy="550" r="92" fill="#0b1220" stroke="#374151" stroke-width="4"/>
+<circle cx="1770" cy="550" r="56" fill="#111827" stroke="#374151" stroke-width="3"/>
+<circle cx="1770" cy="550" r="16" fill="#4b5563"/>
+<circle cx="1560" cy="470" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<circle cx="1560" cy="570" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1590" y="730" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">8 ohm reads about 6-7 ohm on a meter.</text>
+<path d="M 437 190 L 820 190 L 820 430 L 880 430" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 437 190 L 820 190 L 820 430 L 880 430" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="600" y="176" font-family="DejaVu Sans" font-size="12" fill="#dc2626" font-weight="bold" text-anchor="start" opacity="1">5 V from USB, only live while the Pico is plugged in</text>
+<path d="M 437 272 L 780 272 L 780 510 L 880 510" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 437 272 L 780 272 L 780 510 L 880 510" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="800" y="294" font-family="DejaVu Sans" font-size="12" fill="#111827" font-weight="bold" text-anchor="start" opacity="1">0 V</text>
+<path d="M 163 518 L 95 518 L 95 1200 L 640 1200 L 640 650 L 880 650" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 163 518 L 95 518 L 95 1200 L 640 1200 L 640 650 L 880 650" fill="none" stroke="#0891b2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="250" y="1183" width="76" height="34" rx="5" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="288.0" y="1205.0" font-family="DejaVu Sans" font-size="13" fill="#7c2d12" font-weight="bold" text-anchor="middle" opacity="1">1k</text>
+<rect x="478" y="1183" width="76" height="34" rx="5" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="516.0" y="1205.0" font-family="DejaVu Sans" font-size="13" fill="#7c2d12" font-weight="bold" text-anchor="middle" opacity="1">10k</text>
+<path d="M 450 1200 L 450 1300" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 450 1200 L 450 1300" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="428" y="1212" width="44" height="52" rx="5" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="450.0" y="1243.0" font-family="DejaVu Sans" font-size="12" fill="#7c2d12" font-weight="bold" text-anchor="middle" opacity="1">10n</text>
+<path d="M 570 1200 L 570 1300" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 570 1200 L 570 1300" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="548" y="1212" width="44" height="52" rx="5" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="570.0" y="1243.0" font-family="DejaVu Sans" font-size="12" fill="#7c2d12" font-weight="bold" text-anchor="middle" opacity="1">2.2k</text>
+<path d="M 450 1300 L 570 1300" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 450 1300 L 570 1300" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="450" cy="1200" r="6" fill="#111827"/>
+<circle cx="570" cy="1200" r="6" fill="#111827"/>
+<path d="M 492 1300 L 528 1300" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+<path d="M 499 1308 L 521 1308" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+<path d="M 505 1316 L 515 1316" stroke="#111827" stroke-width="3.5" stroke-linecap="round"/>
+<text x="510" y="1352" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="middle" opacity="1">to Pico GND, pin 38</text>
+<text x="250" y="1168" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">keeps 16 kHz, cuts the switching noise</text>
+<text x="620" y="1264" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">10 k and 2.2 k divide by 5.5, so full volume cannot clip</text>
+<path d="M 1380 470 L 1560 470" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 1380 470 L 1560 470" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 1380 570 L 1560 570" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 1380 570 L 1560 570" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1560" y="825" width="600" height="620" rx="18" fill="#0f172a" opacity="0.07"/>
+<rect x="1560" y="820" width="600" height="620" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="1592" y="862" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start" opacity="1">Build it in this order</text>
+<text x="1594" y="908" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">1  5 V and GND to the PAM, nothing else.</text>
+<text x="1594" y="938" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     Measure L+ and L- against GND: both</text>
+<text x="1594" y="968" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     should sit near 2.5 V. A pin stuck at</text>
+<text x="1594" y="998" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     0 V or 5 V is the dead channel - use</text>
+<text x="1594" y="1028" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     the other side and swap LIN for RIN.</text>
+<text x="1594" y="1058" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1"></text>
+<text x="1594" y="1088" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">2  GP6 -> 1 k -> node -> 10 k -> LIN.</text>
+<text x="1594" y="1118" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     10 nF from the first node to GND,</text>
+<text x="1594" y="1148" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start" opacity="1">     2.2 k from the second node to GND.</text>
+<text x="1594" y="1178" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1"></text>
+<text x="1594" y="1208" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">3  Speaker across L+ and L-. Nothing else.</text>
+<text x="1594" y="1238" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1"></text>
+<text x="1594" y="1268" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start" opacity="1">4  Play, then trim with software volume.</text>
+<text x="1594" y="1320" font-family="DejaVu Sans" font-size="13" fill="#b91c1c" font-weight="bold" text-anchor="start" opacity="1">Never put a speaker terminal on GND.</text>
+<text x="1594" y="1342" font-family="DejaVu Sans" font-size="13" fill="#b91c1c" font-weight="normal" text-anchor="start" opacity="1">The outputs are bridged; that is what</text>
+<text x="1594" y="1364" font-family="DejaVu Sans" font-size="13" fill="#b91c1c" font-weight="normal" text-anchor="start" opacity="1">kills a channel.</text>
+<text x="1594" y="1400" font-family="DejaVu Sans" font-size="13" fill="#0f766e" font-weight="bold" text-anchor="start" opacity="1">About +20 dB over driving the pin bare.</text>
+</svg>
