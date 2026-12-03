@@ -380,6 +380,28 @@ revision v0.2):
 platform = espressif32@6.9.0
 ```
 
+### Every pin measures ~0.06 V, but the board is clearly running
+
+0.06 V is what a meter reads on a floating node. If the firmware still prints
+`[power] VSYS ... 4823 mV` and the onboard LED blinks, the chip is fine and the
+probe is not reaching the same copper the chip is driving. In order of
+likelihood:
+
+| Observation | Cause | Fix |
+| --- | --- | --- |
+| 3.3 V at the bare pad, 0.06 V at the soldered pin | cold joint on that header pin | reflow with flux: ~330 °C, 2-3 s, shiny cone |
+| 0.06 V at both pad and pin | probe tip in the gap between castellated pads, or meter/lead fault | touch the pad metal; test the meter on a 1.5 V cell |
+| 0.06 V everywhere, LED dark | no power at all | check USB cable and VSYS |
+
+`pico_screen` gives two checks that need no meter: the **onboard LED on GP25
+blinks twice a second**, and **GP15 (physical pin 20) is driven to a steady
+3.3 V**. Measuring GP15 against GND separates a bad joint (0.06 V at the pin,
+3.3 V at the pad) from a bad meter (0.06 V at both).
+
+A cold joint on a power pin also explains a dead screen *and* joystick axes
+stuck near zero at the same time, because the modules are fed from that pin
+while the Pico itself runs from USB.
+
 ### Verify a board before wiring anything
 
 ```bash
