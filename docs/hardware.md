@@ -155,30 +155,35 @@ also the order to fit them in — 1, 2, 3 … down the list.
 On each sheet the module's pins are drawn **level with the Pico pad they go
 to**, so every wire is one straight line with no crossings. That means the
 order down the module's own header may differ from your module's printed
-order — match the **label**, never the position:
+order — match the **label**, never the position. Both names are printed on the
+sheets, so it reads the same whichever way your board is silkscreened.
 
 | Module | Typical printed order |
 | --- | --- |
-| 1.8" TFT | VCC GND SCL SDA RES DC CS BLK (some say RST for RES, A0 for DC, LED for BLK) |
-| KY-023 | GND +5V VRx VRy SW |
+| 1.8" TFT | VCC GND SCL SDA RES DC CS BLK — or GND VCC CS RESET A0 SDA SCK LED |
+| KY-023 | GND +5V VRx VRy SW — or GND VCC X Y SEL |
+
+If your TFT has **no** `BLK`/`LED` pin, the backlight is hard-wired on: fit
+seven wires and leave `GP21` free. `SCK` and `A0` are the two you must not
+skip — `SCK` is the clock, `A0` is `DC`.
 
 ### Complete pin table
 
-| Signal | Pico pad | Pin number | Notes |
-| --- | --- | --- | --- |
-| TFT `VCC` | `3V3` | 36 | never 5 V |
-| TFT `GND` | `GND` | 38 | |
-| TFT `SCL` | `GP18` | 24 | SPI0 SCK |
-| TFT `SDA` | `GP19` | 25 | SPI0 TX / MOSI |
-| TFT `CS` | `GP17` | 22 | |
-| TFT `DC` | `GP16` | 21 | command / data |
-| TFT `RES` | `GP20` | 26 | may be tied to 3V3 |
-| TFT `BLK` | `GP21` | 27 | backlight, drive HIGH |
-| Stick `GND` | `GND` | 38 | shares the pad with the TFT |
-| Stick `+5V` | `3V3` | 36 | label says 5 V, wire it to 3V3 |
-| Stick `VRx` | `GP26` | 31 | ADC0 |
-| Stick `VRy` | `GP27` | 32 | ADC1 |
-| Stick `SW` | `GP22` | 29 | `INPUT_PULLUP`, LOW when pressed |
+| Signal | Also printed as | Pico pad | Pin number | Notes |
+| --- | --- | --- | --- | --- |
+| TFT `VCC` | `3V3`, `VDD` | `3V3` | 36 | never 5 V |
+| TFT `GND` | | `GND` | 38 | |
+| TFT `SCL` | **`SCK`**, `CLK` | `GP18` | 24 | SPI0 clock — required |
+| TFT `SDA` | **`MOSI`**, `DIN` | `GP19` | 25 | SPI0 TX |
+| TFT `CS` | `SS`, `CSX` | `GP17` | 22 | chip select |
+| TFT `DC` | **`A0`**, `RS` | `GP16` | 21 | command / data — required |
+| TFT `RES` | **`RST`**, `RESET` | `GP20` | 26 | may be tied to 3V3 |
+| TFT `BLK` | **`LED`**, `BLED` | `GP21` | 27 | backlight; absent on some modules, then it is always on |
+| Stick `GND` | | `GND` | 38 | shares the pad with the TFT |
+| Stick `+5V` | `VCC` | `3V3` | 36 | label says 5 V, wire it to 3V3 |
+| Stick `VRx` | `X` | `GP26` | 31 | ADC0 |
+| Stick `VRy` | `Y` | `GP27` | 32 | ADC1 |
+| Stick `SW` | `SEL`, `BTN` | `GP22` | 29 | `INPUT_PULLUP`, LOW when pressed |
 
 `3V3` (pin 36) and `GND` (pin 38) each take two wires, one per module. Doubling
 two dupont leads into one pad works; a breadboard rail is tidier.
