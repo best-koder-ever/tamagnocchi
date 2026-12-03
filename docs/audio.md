@@ -205,6 +205,19 @@ too. That is the usual way a PAM8403 ends up with one dead side in the first
 place - most often by connecting a speaker to GND instead of across the two
 outputs of one channel.
 
+**But "dead" comes in two kinds, and only one of them can be ignored.** Check
+before deciding to work around it, power off, with the ohm range:
+
+| Dead side reads | Meaning | What to do |
+| --- | --- | --- |
+| open from output to output | the failed device is not conducting | use the good channel |
+| continuous / a few ohm | the blown devices bridge the supply through that stage | replace the module |
+
+A shorted unused channel still draws current - it heats with nothing connected,
+and no amount of "I am only using `L`" helps. A continuity beeper counts
+anything below roughly 30-50 ohm as a short, so it screens but does not measure;
+read the actual value in both probe polarities.
+
 #### Finding out which side survived
 
 1. Power the module with 5 V and nothing on the outputs.

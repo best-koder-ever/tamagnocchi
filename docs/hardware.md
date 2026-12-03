@@ -593,6 +593,21 @@ cheap part.
 not prove the board is fine - the bench supply may have been current-limiting,
 or the fault is in the wiring added since.
 
+**An unused dead channel is only harmless if it is OPEN.** Measure the dead side
+with the power off - `R+` against `R-`, and each against `VCC` and `GND`:
+
+- **Open** (high resistance, both probe polarities): the failed stage draws
+  nothing. The good channel still works, so work around it.
+- **Shorted** (continuity, or a steady low ohm value the same both ways): the
+  blown devices bridge the supply through that stage. It draws current with
+  nothing connected at all, heats within seconds, and "I am not using that
+  channel" does not save you. Replace the module.
+
+A continuity beeper only speaks below roughly 30-50 ohm, so it is a screen, not
+a measurement - confirm with the ohm range, in both polarities. Across `VCC` and
+`GND` a healthy board reads open, or a value that climbs as the decoupling
+capacitors charge; a blown one reads low and steady.
+
 Before fitting a load, confirm which side is alive: power the module with 5 V
 only and measure each output against GND. A healthy channel idles both outputs
 near **2.5 V**; ~0 V or ~5 V on one output is the dead side. Never connect a
