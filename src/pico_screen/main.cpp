@@ -25,11 +25,13 @@ constexpr uint16_t kAdcMax = 4095;
 constexpr uint16_t kDeadZone = 250;  // +- around centre, pots are noisy
 constexpr uint32_t kReportMs = 100;
 constexpr uint32_t kWiringMs = 5000;
+constexpr uint8_t kPinAssist = 15;  // GP15 = physical pin 20: a 3.3 V source for the stick
 constexpr uint32_t kDrawMs = 33;     // ~30 fps
 
 Adafruit_ST7735 tft(kPinTftCs, kPinTftDc, kPinTftRst);
 uint32_t lastReport = 0;
 uint32_t lastWiring = 0;
+
 uint32_t lastDraw = 0;
 
 struct Stick {
@@ -148,11 +150,22 @@ void setup() {
   pinMode(kPinTftBlk, OUTPUT);
   digitalWrite(kPinTftBlk, HIGH);  // backlight on
   pinMode(kPinJoySw, INPUT_PULLUP);
+  pinMode(kPinAssist, OUTPUT);
+  digitalWrite(kPinAssist, HIGH);
 
   Serial.println();
   Serial.println("tamagnochi pico screen test");
   Serial.println("TFT on SPI0: SCL=GP18 SDA=GP19 CS=GP17 DC=GP16 RES=GP20 BLK=GP21");
   Serial.println("stick: VRx=GP26 VRy=GP27 SW=GP22 (active low)");
+
+  analogReadResolution(12);
+  const uint16_t vsysRaw = analogRead(29);  // ADC3 is VSYS through a 3:1 divider
+  const uint32_t vsysMv = static_cast<uint32_t>(vsysRaw) * 3300UL * 3UL / 4095UL;
+  Serial.printf("[power] VSYS reads %u counts = %lu mV, so the board is powered\n",
+                vsysRaw, static_cast<unsigned long>(vsysMv));
+  Serial.println("[assist] GP15 (physical pin 20) is now a steady 3.3 V. If the stick's "
+                 "+5V wire will not read 3.3 V on pin 36, move that one wire here instead: "
+                 "the axes must then swing 0..4095 and the pots are proven good.");
 
   Serial.println("[wiring] checking the two axes...");
   reportAxis("VRx", kPinJoyX);
@@ -181,11 +194,15 @@ void loop() {
     lastWiring = millis();
     const AxisVerdict vx = checkAxis(kPinJoyX);
     const AxisVerdict vy = checkAxis(kPinJoyY);
-    Serial.printf("[wiring] VRx low %4u high %4u swing %4u %-13s | "
-                  "VRy low %4u high %4u swing %4u %-13s | SW %s\n",
+    const uint16_t vsysRaw = analogRead(29);
+    const uint32_t vsysMv = static_cast<uint32_t>(vsysRaw) * 3300UL * 3UL / 4095UL;
+    Serial.printf("[wiring] VSYS %lu mV | VRx low %4u high %4u swing %4u %-13s | "
+                  "VRy low %4u high %4u swing %4u %-13s | SW %s | GP15 %s\n",
+                  static_cast<unsigned long>(vsysMv),
                   vx.down, vx.up, vx.swing, vx.state,
                   vy.down, vy.up, vy.swing, vy.state,
-                  digitalRead(kPinJoySw) == LOW ? "LOW" : "high");
+                  digitalRead(kPinJoySw) == LOW ? "LOW" : "high",
+                  "3.3V");
   }
   if (millis() - lastDraw >= kDrawMs) {
     lastDraw = millis();

@@ -276,6 +276,30 @@ More than ~3000 counts of swing means the pin follows the internal pull and
 nothing is attached. Under ~900 with a low reading means the pot is there but
 its supply end has no 3.3 V.
 
+### Is the board even powered?
+
+The firmware answers that from its own ADC — GPIO29 is `VSYS` through a 3:1
+divider, so the log shows the real input voltage:
+
+```
+[power] VSYS reads 1998 counts = 4823 mV, so the board is powered
+```
+
+~4800 mV is normal from a USB port. If that line appears, the Pico is alive no
+matter what a multimeter says.
+
+**When the meter reads 0 V on `3V3`:** probe **pin 36 against pin 38**. Both are
+on the right-hand row, counting from the USB end: 3rd is `GND`, 4th is
+`3V3_EN`, 5th is `3V3`. Probing `3V3` against `3V3_EN` gives a difference, not
+3.3 V, and probing two `GND` pads gives 0 V by definition. On a castellated
+board the pads are also on both faces — if the probe tip sits between two pads
+it touches neither.
+
+**No meter at all?** `GP15` (physical pin 20) is driven to a steady 3.3 V by
+`pico_screen`. Move the stick's `+5V` wire onto pin 20: if the axes then swing
+across 0-4095, the pots and wiper wires are good and the only fault left is the
+`3V3` feed.
+
 ### Screen test
 
 ```
