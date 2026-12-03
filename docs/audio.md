@@ -77,26 +77,33 @@ It needs a **square wave at the note frequency**, so it is driven differently
 from a speaker — `ledcWriteTone()` instead of PCM. A piezo disc is loudest near
 its resonance, so the test firmware starts with a sweep.
 
-Three pins, matched by the printed marks (their order varies between modules):
+**Two wires are enough on this module.** Measured on the board: it sounds with
+`-` on GND and `S` on GPIO7, and sounds *identically* with the middle pin on
+5 V, on 3.3 V, or connected to nothing. The piezo is wired straight across `S`
+and GND, so the third pin is decorative here — do not chase it.
 
 | Module mark | S3 SuperMini | Why |
 |---|---|---|
 | `-` | `GND` | ground |
-| middle (unlabelled, often `+`) | `3V3` | 5 V is louder if the module is rated for it |
+| middle | *nothing* | vestigial on this module: no audible difference |
 | `S` | `GPIO7` | the signal the buzzer turns into sound |
+
+That also means **no transistor is needed**: sounding painfully loud off a ~20 mA
+pin identifies it as a piezo, not a coil. The problem here is attenuation, not
+gain.
 
 ```bash
 pio run -e buzzer_test -t upload     # then press RESET
 pio device monitor
 ```
 
-It runs a nine-section audition, about 29 seconds, then repeats:
+It runs a nine-section audition, about 39 seconds, then repeats:
 
 | Section | What it proves |
 |---|---|
 | `range` | A2 → C7 chromatically: where the disc resonates, where it thins out |
 | `bass` | A2 → C4: the floor of the usable range; small piezos go quiet or click here |
-| `drive` | 1 kHz at 50 / 33 / 25 / 12 % duty: if the quieter ones are cleaner, the pin is current-limited |
+| `volume` | 2 kHz at 50 → 4 % duty, each step printed with its attenuation in dB |
 | `legato` | C4 → C6 and back, connected: should sound like a scale, not a stutter |
 | `staccato` | the same scale in 55 ms notes with 70 ms gaps: tests envelope response |
 | `arpeggios` | C – F – G – C: fast arpeggios that read as harmony from one voice |
@@ -104,15 +111,25 @@ It runs a nine-section audition, about 29 seconds, then repeats:
 | `theme` | the tune twice — as written (G3–A5) then an octave up (G4–A6) — to find where the buzzer lives |
 | `tremolo` | two notes alternating at 25 ms: the cheapest way to fake a chord |
 
-The suite prints its total duration, which is a self-check: the sections add up
-to 29 215 ms and the board reports 29 199 ms, so nothing is starving. If a
-section takes noticeably longer than the sum of its notes, something is
-blocking the loop.
+The suite prints its total duration, which is a self-check: if a section takes
+noticeably longer than the sum of its notes, something is blocking the loop.
 
 **Reading the result.** If `bass` is weak but `range` is loud around 3–4 kHz,
 transpose the melodies up an octave. If `staccato` smears into a drone, raise
 the gap between notes. If `speed` turns into a buzz, that is the ceiling —
 keep melodies at 80 ms per note or slower.
+
+### It is too loud
+
+A piezo at resonance off a 3.3 V square is genuinely painful at 50 % duty.
+Options, cheapest first:
+
+| Fix | Cost | Effect |
+|---|---|---|
+| **Lower the duty cycle** (firmware) | free | 18 % ≈ −4 dB, 4 % ≈ −11 dB re 50 %. Set `kDefaultDuty` in `src/buzzer_test/main.cpp`; the `[volume]` section sweeps it so you can pick by ear |
+| **Tape over the sound hole** | free | 5–15 dB, reversible, and softens the harshness |
+| **Series capacitor** into `S` | ~€0.05 | divides against the disc's own capacitance: 4.7 nF against ≈18 nF is ≈0.21 → about −13 dB |
+| Series resistor into `S` | ~€0.05 | disappointing: 1 kΩ against the disc's ≈4 kΩ reactance at 2 kHz is only −2 dB |
 
 ## Hearing it for the first time
 

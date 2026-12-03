@@ -52,9 +52,12 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
-- The buzzer module sounds with only GND + signal because its transistor is
-  unpowered and audio leaks through the base-emitter junction - distorted, and
-  only clean in parts of the range. The middle pin must go to 5V.
+- The buzzer module's **middle pin does nothing**: measured identical sound with
+  it on 5V, on 3V3, and disconnected. The piezo sits straight across S and GND,
+  so there is no transistor stage to power.
+- It is a **piezo** (painfully loud from a ~20 mA pin means piezo, not coil) and
+  it is too loud at 50 % duty. Attenuate with duty in firmware (`kDefaultDuty`,
+  `[volume]` section), tape over the hole, or a ~4.7 nF series capacitor.
 - A passive buzzer is **not** driven with PCM: it needs `ledcWriteTone()` at the
   note frequency. `env:buzzer_test` is a nine-section audition (range, bass,
   legato, staccato, arpeggios, speed, theme, tremolo) that reports its total
