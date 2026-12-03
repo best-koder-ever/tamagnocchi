@@ -470,6 +470,12 @@ filter, a capacitor alone does not either.
 | `4k7` + `222`, software at ~10 % | 2 | carrier removed, no clipping - only the digital headroom is lost |
 | `1k` + `10n` + `10k` + `2.2k` | 4 | carrier removed and the whole software range usable |
 
+**The filter is not an amplifier.** Putting the speaker on the filter node instead
+of on the amp's input puts `4k7` in series with 8 ohm - about 55 dB of loss -
+and the pin can only source ~12 mA either way. Without an amplifier the best
+this board can do is the anti-phase pair in `pico_audio` (GP6 + GP7, 100 ohm per
+leg), roughly 4 mW.
+
 **Software cannot replace the capacitor.** Volume scales the *audio* - the duty
 modulation - but the PWM output stays a 3.3 V square at 32 kHz whatever the
 setting. The carrier is not in the samples, so no sample scaling touches it; it
