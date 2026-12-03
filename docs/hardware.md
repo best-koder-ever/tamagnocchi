@@ -138,6 +138,54 @@ the `Adafruit SH110X` library instead of `Adafruit SSD1306`.
 
 **128×32 panels** are detected automatically and get a compact two-line card.
 
+## Pico: 1.8" TFT + joystick
+
+The bigger screen (1.8", 128x160 ST7735) and the joystick live on the **Pico**,
+not the S3: the Pico has plenty of ADC pins, and the S3's ADC1 is already full
+(see the ADC arithmetic note in [AGENTS.md](../AGENTS.md)).
+
+![Pico with 1.8in TFT and KY-023 joystick](pico-tft-joystick.svg)
+
+| Signal | Pico pad | Notes |
+| --- | --- | --- |
+| TFT `VCC` | `3V3` (pin 36) | never 5 V |
+| TFT `GND` | `GND` (pin 38) | |
+| TFT `SCL` | `GP18` (pin 24) | SPI0 SCK |
+| TFT `SDA` | `GP19` (pin 25) | SPI0 TX / MOSI |
+| TFT `CS` | `GP17` (pin 22) | |
+| TFT `DC` | `GP16` (pin 21) | |
+| TFT `RES` | `GP20` (pin 26) | may be tied to 3V3 |
+| TFT `BLK` | `GP21` (pin 27) | backlight, driven HIGH |
+| Stick `GND` | `GND` | |
+| Stick `+5V` | `3V3` | label says 5 V, wire it to 3V3 or the ADC clips |
+| Stick `VRx` | `GP26` (pin 31) | ADC0 |
+| Stick `VRy` | `GP27` (pin 32) | ADC1 |
+| Stick `SW` | `GP22` (pin 29) | `INPUT_PULLUP`, reads LOW when pressed |
+
+Eight wires to the screen area, five to the stick, and `3V3`/`GND` are shared
+between them.
+
+### Screen test
+
+```
+pio run -e pico_screen -t upload
+pio device monitor -b 115200
+```
+
+On boot the panel flashes red, green, blue, white, then draws a frame with a
+dot that follows the stick; pressing the stick fills the dot yellow. Over
+serial you get ten lines a second:
+
+```
+VRx=2048 VRy=2046 SW=0  x=   0 y=   0     <- centred
+VRx=4095 VRy=2047 SW=0  x= 100 y=   0     <- pushed right
+VRx= 197 VRy= 113 SW=0  x=-100 y=-100     <- nothing wired: floating pin
+```
+
+A dead-zone of +-250 counts keeps the dot still when you let go. If the
+colour test is not red/green/blue/white in that order, change `INITR_BLACKTAB`
+in [src/pico_screen/main.cpp](../src/pico_screen/main.cpp) to `INITR_GREENTAB`.
+
 ## Notes
 
 - **I²C address** — almost all SSD1306 modules ship at `0x3C`. If the display

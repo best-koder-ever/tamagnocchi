@@ -100,6 +100,17 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 
 ### RP2040 Pico clone (the second board)
 
+**Verified on hardware (2026-12-03):** `cpu: 133000000 Hz`, Arduino core
+1.8.10, USB CDC enumerates as `2e8a:000a`, LED on GP25, mounts at
+`/media/m/RPI-RP2` in BOOTSEL. A 1200-baud touch on `/dev/ttyACM*` always
+re-enters BOOTSEL, so no button press is needed; a `cp` immediately after the
+mount appears can raise `PermissionError`, retry after ~2 s.
+`env:pico_screen` is the display + input test: 1.8" ST7735 on SPI0
+(SCK=GP18, MOSI=GP19, CS=GP17, DC=GP16, RST=GP20, BLK=GP21) and the KY-023
+stick on GP26/GP27/GP22. With **nothing** connected the two ADC pins read
+~100-250 with a few counts of jitter — that floating signature is the quickest
+way to tell "not wired yet" from "wired but broken".
+
 40 castellated pins, BOOTSEL, DEBUG (SWD) pads, **USB-C**, ~26 usable GPIO,
 3 ADC channels. Regulator type is unconfirmed — test 3.7 V into VSYS and watch
 `3V3` (stays 3.30 V = buck-boost; sags ≈2.6 V = LDO that needs 5 V).
