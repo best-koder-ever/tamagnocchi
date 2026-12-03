@@ -127,6 +127,9 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -
 
 g++ -std=c++17 -Wall -Wextra -Iinclude test/host/hello_card.cpp -o hello_card_test
 ./hello_card_test
+
+g++ -std=c++17 -Wall -Wextra -Iinclude src/audio.cpp test/host/audio.cpp -o audio_test
+./audio_test
 ```
 
 The same checks run in CI, alongside a full `pio run` firmware build.
@@ -142,6 +145,7 @@ src/tamagotchi.cpp     pet rule implementation
 src/input.cpp          input implementation
 src/snake.cpp          Snake implementation
 src/protocol.cpp       protocol implementation
+src/audio.cpp          sound effects + I2S (ESP32) / stub (RP2040)
 src/main.cpp           hardware layer: OLED, buttons, buzzer, telemetry
 src/selftest/main.cpp  board bring-up: chip info + GPIO2 blink
 src/hello_screen/main.cpp  screen bring-up: I2C scan + hello-world card
@@ -150,8 +154,12 @@ test/host/main.cpp     host tests for the pet
 test/host/games.cpp    host tests for input + Snake
 test/host/protocol.cpp host tests for the binary protocol
 test/host/hello_card.cpp  host tests for the bring-up card layout
+test/host/audio.cpp    host tests for the audio layer
 include/hello_card.h   hello-world card, shared by firmware and host test
+include/audio.h        sound effects: clip table, volume, I2S playback
+include/audio_clips.h  generated 8 kHz PCM effects
 docs/hardware.md       wiring diagram and build notes
+docs/audio.md          sound: amplifier, formats, flash vs SD card
 docs/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
 docs/wiring-oled-s3.png  same diagram, 3200x2240 raster
 docs/screens.md        multi-display plan and pin map

@@ -25,6 +25,7 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -
 pio run                     # builds all 7 envs
 pio run -e selftest -t upload   # board bring-up test
 pio run -e hello_screen -t upload  # I2C scan + hello-world card on the OLED
+python3 tools/make_audio_clips.py  # regenerate include/audio_clips.h
 ```
 
 Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
@@ -41,6 +42,13 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
   controller is 1 bit/px, so colour is a property of the row, never of the
   data. Any layout that straddles row 16 renders one word in two colours.
 - Buzzer moved to **GPIO7** because GPIO6 is now SCL.
+- Audio I2S reserves **GPIO9 (BCLK), GPIO10 (LRC), GPIO8 (DIN)** for a
+  MAX98357A. Those three are the only sensible free pins left on the SuperMini.
+- **Open question:** `src/bridge/main.cpp` puts the UART link on GPIO17/18, but
+  the offset above implies this clone only breaks out about GPIO2-14. Confirm
+  the pad labels before wiring the Pico link, then move it to free pads.
+- Audio layer compiles for all ESP32 targets but is **unheard** — no amplifier
+  on the bench yet, so the I2S setup is unverified in hardware.
 - The module has external I2C pull-ups: with `pinMode(INPUT)` (no internal
   pull-up) both lines still read 1. That is how `hello_screen` proves the
   module is powered when nothing ACKs.

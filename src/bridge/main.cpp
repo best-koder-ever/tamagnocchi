@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <time.h>
 
+#include "audio.h"
 #include "protocol.h"
 
 #if defined(__has_include)
@@ -24,6 +25,10 @@ namespace {
 
 constexpr uint8_t kPinLinkRx = 18;
 constexpr uint8_t kPinLinkTx = 17;
+// I2S to a MAX98357A class-D amp. Free on the SuperMini (1-13 minus I2C 5/6).
+constexpr uint8_t kPinAudioBclk = 9;
+constexpr uint8_t kPinAudioLrc = 10;
+constexpr uint8_t kPinAudioDin = 8;
 constexpr uint32_t kLinkBaud = 921600;
 constexpr uint32_t kTimeIntervalMs = 60000;
 constexpr uint32_t kReconnectIntervalMs = 30000;
@@ -101,6 +106,11 @@ void handleFrame(const tama::proto::Decoder& frame) {
       Serial.print(cmd.id);
       Serial.print(" param ");
       Serial.println(cmd.param);
+      if (cmd.id == tama::audio::kCmdPlaySfx) {
+        Serial.printf("audio: play %d -> %s\n", cmd.param,
+                      tama::audio::play(static_cast<uint8_t>(cmd.param)) ? "ok"
+                                                                         : "unavailable");
+      }
       sendAck(static_cast<uint8_t>(tama::proto::MsgType::Cmd), frame.seq());
       break;
     }
@@ -138,6 +148,13 @@ void connectWifi() {
 void setup() {
   Serial.begin(115200);
   Serial1.begin(kLinkBaud, SERIAL_8N1, kPinLinkRx, kPinLinkTx);
+
+  if (tama::audio::begin(kPinAudioBclk, kPinAudioLrc, kPinAudioDin)) {
+    Serial.println("audio: i2s ready (BCLK=9 LRC=10 DIN=8)");
+    tama::audio::setVolume(70);
+  } else {
+    Serial.println("audio: no amp detected, continuing without sound");
+  }
 
   connectWifi();
   sendHello();
