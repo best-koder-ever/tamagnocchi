@@ -160,6 +160,63 @@ sample count ÷ 8000, so if they match, the sample clock is right. Silence with
 correct timings means the amp side is wrong (power, input pad, or the pot turned
 down); wrong timings mean the timing loop is starving.
 
+## Using the PAM8403 with the S3
+
+The PAM8403 is a stereo 2×3 W class-D amp: 2.5–5.5 V supply, ~90 % efficient,
+fixed ≈24 dB gain, analog input. It is a good amp — the honest question is
+whether it improves anything, and the answer is: it depends entirely on what
+feeds it.
+
+### It amplifies, it does not convert
+
+The S3 has **no DAC**. The two realistic sources are:
+
+| Source | In-band SNR | Verdict |
+|---|---|---|
+| LEDC PWM, 8-bit at 62.5 kHz (what `beginPwm` does) | ≈50 dB — roughly AM radio | fine for beeps and voice, hissy on quiet music |
+| I²S into a real DAC (MAX98357A, or PCM5102A into this PAM8403) | 90–100 dB | what you want for music |
+
+The PAM8403's own distortion is better than 8-bit PWM, so **the source is the
+limit, not the amp**. Feeding it PWM gives you louder, fuller sound with real
+bass — and it makes the PWM noise floor audible, especially at volume. Louder,
+not automatically better.
+
+### Wiring
+
+```
+   GPIO8 --[1k]--+--||10uF--+--[10k]--+-- amp IN L (and IN R)
+                 |          |         |
+             [10nF]     (DC block)  [10k]
+                 |          |         |
+                GND        GND       GND   <- optional -6 dB pad
+```
+
+- **The 10 µF series capacitor is not optional.** Filtered PWM at "silence" sits
+  at mid-rail, 1.65 V DC; class-D amps cannot pass DC and it will offset the
+  speaker. The capacitor blocks it.
+- The 10 k/10 k divider is an optional pad: PWM swings the full 3.3 V, which is
+  hotter than line level and will clip an amp with 24 dB gain on a 5 V rail.
+- Tie **IN L and IN R together** for one speaker, or feed only one channel.
+- **Never connect the speaker's `-` to GND.** The PAM8403 output is bridge-tied
+  (BTL); grounding either side shorts the output stage.
+- 100 µF + 100 nF across the amp's VCC/GND, and keep speaker wires short — it is
+  a filterless class D and radiates.
+
+### Judging whether it is worth it
+
+`env:beep_test` now runs three phases so the amp can be judged rather than
+guessed at:
+
+1. **3 s of silence** — anything you hear is the amplifier's own noise floor,
+   because filtered PWM at 50 % duty is a steady mid-rail voltage.
+2. **all six clips at volume 60** — the normal case.
+3. **all six clips at volume 12** — quiet: if the sound sits in the hiss rather
+   than above it, the source is the problem, not the amp.
+
+If phase 1 is silent and phase 3 is clean, the PWM source is good enough. If
+phase 1 hisses, move to I²S before buying anything else — a MAX98357A replaces
+both the DAC and the amp for about €3.
+
 ## Sound sensor modules are not amplifiers
 
 A red board with a black electret capsule, one 8-pin op-amp or comparator

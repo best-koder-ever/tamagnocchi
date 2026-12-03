@@ -54,7 +54,9 @@ void setup() {
   Serial.println("turn the amp's pot down first, then up slowly");
 }
 
-void loop() {
+void playAll(uint8_t volume) {
+  tama::audio::setVolume(volume);
+  Serial.printf("--- volume %u/100 ---\n", volume);
   for (const Step& step : kSteps) {
     const uint32_t start = millis();
     const bool ok = tama::audio::play(step.id);
@@ -62,5 +64,17 @@ void loop() {
                   ok ? "ok" : "failed", static_cast<unsigned long>(millis() - start));
     delay(kGapMs);
   }
-  Serial.println("--- sequence complete, looping ---");
+}
+
+void loop() {
+  // Silence first: whatever you hear now is the amplifier's own noise floor,
+  // because a 50 % duty PWM output filtered is a steady mid-rail voltage.
+  Serial.println("--- 3 s of silence: hiss here is the amp, not the signal ---");
+  tama::audio::setVolume(0);
+  delay(3000);
+
+  playAll(60);   // the normal level
+  playAll(12);   // quiet: shows whether it sits above the noise floor or in it
+  Serial.println("--- cycling, 3 s of silence next ---");
+  delay(1500);
 }

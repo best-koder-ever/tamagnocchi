@@ -64,6 +64,9 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
   note frequency. `env:buzzer_test` is a nine-section audition (range, bass,
   legato, staccato, arpeggios, speed, theme, tremolo) that reports its total
   duration as a self-check.
+- The user owns a **PAM8403** (stereo, 2.5-5.5 V, ~24 dB fixed gain, BTL output:
+  never ground the speaker negative). Its input needs a 10 uF DC block, because
+  filtered PWM silence sits at 1.65 V.
 - Audio has two backends: I2S (MAX98357A) and PWM (any analog amp via an
   RC low-pass, works on RP2040 too). The user's amp board has **trim pots**, so
   it is the analog/PWM kind unless the chip says otherwise.
