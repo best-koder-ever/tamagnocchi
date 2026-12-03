@@ -147,7 +147,7 @@ pio device monitor
 ```
 
 ```
-tamagnochi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN
+tamagnocchi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN
 pwm ready: carrier 62500 Hz, 8-bit, volume 60/100
 turn the amp's pot down first, then up slowly
 play hello   id=1 ok (249ms)

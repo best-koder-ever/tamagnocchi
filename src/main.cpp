@@ -285,7 +285,7 @@ void setup() {
   display.clearDisplay();
   display.display();
 
-  Serial.println("tamagnochi ready");
+  Serial.println("tamagnocchi ready");
   render();
 }
 

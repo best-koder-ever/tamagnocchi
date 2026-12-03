@@ -188,7 +188,7 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println();
-  Serial.println("tamagnochi passive buzzer showcase - GPIO7");
+  Serial.println("tamagnocchi passive buzzer showcase - GPIO7");
   const uint16_t hz = 440;
   (void)hz;
   Serial.println("wire: '-' = GND, 'S' = GPIO7  (middle pin does nothing here)");

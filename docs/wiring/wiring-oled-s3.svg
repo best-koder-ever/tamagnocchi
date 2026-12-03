@@ -124,7 +124,7 @@
 <circle cx="166" cy="980" r="33" fill="none" stroke="#0ea5e9" stroke-width="2.5"/>
 <circle cx="157" cy="972" r="4.5" fill="#0ea5e9"/><circle cx="175" cy="972" r="4.5" fill="#0ea5e9"/>
 <path d="M146 990 Q166 1006 186 990" fill="none" stroke="#0ea5e9" stroke-width="3" stroke-linecap="round"/>
-<text x="218" y="945" font-family="DejaVu Sans Mono" font-size="13" fill="#0ea5e9">tamagnochi</text>
+<text x="218" y="945" font-family="DejaVu Sans Mono" font-size="13" fill="#0ea5e9">tamagnocchi</text>
 <text x="218" y="973" font-family="DejaVu Sans Mono" font-size="13" fill="#0ea5e9">0x3C SDA5/6</text>
 <text x="218" y="1001" font-family="DejaVu Sans Mono" font-size="13" fill="#0ea5e9">128x64 OK</text>
 <circle cx="436" cy="912" r="6" fill="#22c55e"/>
@@ -143,5 +143,5 @@
 <text x="858" y="968" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start">Verified working pair: SDA=GPIO5, SCL=GPIO6 (0x3C, 128x64).</text>
 <circle cx="840" cy="997" r="5" fill="#475569"/>
 <text x="858" y="1002" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="normal" text-anchor="start">Wrong pair? The firmware sweeps every pin and reports the hit.</text>
-<text x="1400" y="1086" font-family="DejaVu Sans" font-size="13" fill="#64748b" font-weight="normal" text-anchor="end">tamagnochi · docs/hardware.md</text>
+<text x="1400" y="1086" font-family="DejaVu Sans" font-size="13" fill="#64748b" font-weight="normal" text-anchor="end">tamagnocchi · docs/hardware.md</text>
 </svg>

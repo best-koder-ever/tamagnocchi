@@ -16,7 +16,7 @@ uint32_t frames = 0;
 // the first 600 ms after a reset.
 void printBanner() {
   Serial.println();
-  Serial.println("tamagnochi pico test");
+  Serial.println("tamagnocchi pico test");
   Serial.printf("cpu: %lu Hz, arduino core %d.%d.%d\n",
                 static_cast<unsigned long>(F_CPU), ARDUINO / 10000,
                 (ARDUINO / 100) % 100, ARDUINO % 100);

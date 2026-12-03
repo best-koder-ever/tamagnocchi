@@ -46,7 +46,7 @@ void setup() {
   delay(300);
   Serial.println();
 #if defined(TAMA_AUDIO_I2S)
-  Serial.println("tamagnochi audio test - I2S BCLK=9 LRC=10 DIN=8 -> MAX98357A");
+  Serial.println("tamagnocchi audio test - I2S BCLK=9 LRC=10 DIN=8 -> MAX98357A");
   if (!tama::audio::begin(kPinI2sBclk, kPinI2sLrc, kPinI2sDin)) {
     Serial.println("I2S failed to start: check the amp's power and the three data wires");
     while (true) {
@@ -54,7 +54,7 @@ void setup() {
     }
   }
 #else
-  Serial.println("tamagnochi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN");
+  Serial.println("tamagnocchi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN");
   if (!tama::audio::beginPwm(kPinAudioPwm)) {
     Serial.println("PWM output failed to start, nothing to test");
     while (true) {

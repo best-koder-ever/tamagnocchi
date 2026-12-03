@@ -1,4 +1,4 @@
-# Copilot instructions — tamagnochi
+# Copilot instructions — tamagnocchi
 
 **Read `AGENTS.md` at the repo root first.** It contains hardware facts and
 failure modes that were verified on the real boards; ignoring them leads to

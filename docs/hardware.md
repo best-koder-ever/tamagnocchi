@@ -82,7 +82,7 @@ pio device monitor                     # or: pio run -e hello_screen -t monitor
 Expected when the screen works:
 
 ```
-tamagnochi screen test - 4 wires: VCC->3V3 GND->GND SDA->5 SCL->6
+tamagnocchi screen test - 4 wires: VCC->3V3 GND->GND SDA->5 SCL->6
 scan SDA=5 SCL=6          : 0x3C
 SSD1306 128x64 ready at 0x3C on SDA=5 SCL=6
 alive frames=2 up=5000ms 128x64 0x3C SDA=5 SCL=6
@@ -434,7 +434,7 @@ pio run -e selftest -t upload
 ```
 
 Prints chip model, revision, cores, clock, flash and heap sizes over USB at
-115200 baud, then prints `hello tamagnochi #N` every 500 ms while toggling
+115200 baud, then prints `hello tamagnocchi #N` every 500 ms while toggling
 GPIO2 — a scope or LED on GPIO2 confirms the GPIO path.
 
 ## This S3 SuperMini has no USB auto-reset
@@ -461,6 +461,6 @@ Confirmed on the bench (ESP32-S3 QFN56 rev v0.2, 4 MB XMC flash):
 Verified working output:
 
 ```
-hello tamagnochi #110  up=56210 ms
-hello tamagnochi #111  up=56710 ms
+hello tamagnocchi #110  up=56210 ms
+hello tamagnocchi #111  up=56710 ms
 ```

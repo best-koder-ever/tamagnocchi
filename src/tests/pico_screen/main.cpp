@@ -134,7 +134,7 @@ void drawStatic() {
   tft.setTextColor(ST77XX_CYAN);
   tft.setTextSize(2);
   tft.setCursor(6, 4);
-  tft.print(F("TAMAGNOCHI"));
+  tft.print(F("TAMAGNOCCHI"));
   tft.setTextSize(1);
   tft.setTextColor(ST77XX_WHITE);
   tft.setCursor(6, 26);
@@ -177,7 +177,7 @@ void setup() {
   digitalWrite(kPinAssist, HIGH);
 
   Serial.println();
-  Serial.println("tamagnochi pico screen test");
+  Serial.println("tamagnocchi pico screen test");
   Serial.println("TFT on SPI0: SCL=GP18 SDA=GP19 CS=GP17 DC=GP16 RES=GP20 BLK=GP21");
   Serial.println("stick: VRx=GP26 VRy=GP27 SW=GP22 (active low)");
 

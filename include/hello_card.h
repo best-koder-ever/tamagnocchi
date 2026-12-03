@@ -20,7 +20,7 @@ constexpr int kColorSplitY = 16;  // first blue row on a two-colour 128x64
 constexpr int kTallTextX = 46;
 constexpr int kShortTextX = 26;
 constexpr char kTitle[] = "HELLO";
-constexpr char kSubtitle[] = "tamagnochi";
+constexpr char kSubtitle[] = "tamagnocchi";
 constexpr char kTallInfo[] = "128x64 OK";
 constexpr char kWidestInfo[] = "0x3C SDA13/12";  // widest runtime address line
 

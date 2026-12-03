@@ -159,7 +159,7 @@ void setup() {
   connectWifi();
   sendHello();
 
-  Serial.println("tamagnochi bridge ready");
+  Serial.println("tamagnocchi bridge ready");
 }
 
 void loop() {

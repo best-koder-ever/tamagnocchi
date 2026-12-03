@@ -12,7 +12,7 @@ void setup() {
 
   Serial.println();
   Serial.println("========================");
-  Serial.println(" tamagnochi board test");
+  Serial.println(" tamagnocchi board test");
   Serial.println("========================");
   Serial.print("chip      : ");
   Serial.println(ESP.getChipModel());
@@ -38,7 +38,7 @@ void setup() {
 void loop() {
   digitalWrite(2, !digitalRead(2));
 
-  Serial.print("hello tamagnochi #");
+  Serial.print("hello tamagnocchi #");
   Serial.print(counter++);
   Serial.print("  up=");
   Serial.print(millis());

@@ -150,7 +150,7 @@ void setup() {
   analogReadResolution(12);
 
   Serial.println();
-  Serial.println("tamagnochi dual screen test");
+  Serial.println("tamagnocchi dual screen test");
   Serial.println("[bus] shared: SCK=GP18 SDA=GP19 A0=GP16");
   Serial.println("[bus] panel A: CS=GP17 RESET=GP20   panel B: CS=GP21 RESET=GP28");
 

@@ -1,4 +1,4 @@
-# AGENTS.md — notes for AI agents working on tamagnochi
+# AGENTS.md — notes for AI agents working on tamagnocchi
 
 Everything here was **verified on real hardware on 2026-12-02**. Read this
 before changing build settings, pin maps or flashing procedure. Most of it is
@@ -6,7 +6,7 @@ the result of failures that cost hours.
 
 ## Project in one paragraph
 
-`tamagnochi` is an ESP32/RP2040 virtual-pet toy. Shared, host-testable C++ in
+`tamagnocchi` is an ESP32/RP2040 virtual-pet toy. Shared, host-testable C++ in
 `include/` + `src/` (pet rules, input, Snake, binary link protocol). Firmware
 entry points: `src/main.cpp` (toy), `src/bridge/main.cpp` (S3 helper),
 `src/selftest/main.cpp` (board bring-up), `src/hello_screen/main.cpp` (screen

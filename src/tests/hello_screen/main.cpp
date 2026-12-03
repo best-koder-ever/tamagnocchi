@@ -228,7 +228,7 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println();
-  Serial.println("tamagnochi screen test - 4 wires: VCC->3V3 GND->GND SDA->5 SCL->6");
+  Serial.println("tamagnocchi screen test - 4 wires: VCC->3V3 GND->GND SDA->5 SCL->6");
   Serial.println("(if nothing answers it will diagnose the bus and sweep every pin)");
   discover(true);
 }

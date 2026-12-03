@@ -1,4 +1,4 @@
-# tamagnochi 🐣
+# tamagnocchi 🐣
 
 A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128×64 I²C OLED, three buttons and a piezo buzzer.
 
@@ -81,8 +81,8 @@ out in [docs/screens.md](docs/screens.md):
 You need [PlatformIO](https://platformio.org/) (the VS Code extension, or `pip install platformio` for the CLI).
 
 ```bash
-git clone https://github.com/best-koder-ever/tamagnochi.git
-cd tamagnochi
+git clone https://github.com/best-koder-ever/tamagnocchi.git
+cd tamagnocchi
 
 pio run -e esp32dev -t upload    # classic ESP32 devkit
 pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
