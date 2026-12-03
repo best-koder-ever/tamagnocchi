@@ -70,6 +70,30 @@ Power the amp from **5V** if you have it — that is where the 1.8 W into 8 Ω
 figure comes from; on 3V3 expect roughly a third of that, which is still plenty
 for a desk toy.
 
+## Hearing it for the first time
+
+`env:beep_test` plays every effect in turn and logs each one, so a new amp can be
+checked by ear and by the log at the same time:
+
+```bash
+pio run -e beep_test -t upload      # then press RESET on the board
+pio device monitor
+```
+
+```
+tamagnochi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN
+pwm ready: carrier 62500 Hz, 8-bit, volume 60/100
+turn the amp's pot down first, then up slowly
+play hello   id=1 ok (249ms)
+play blip    id=2 ok (30ms)
+...
+```
+
+The durations in brackets are the load-bearing part: each one equals the clip's
+sample count ÷ 8000, so if they match, the sample clock is right. Silence with
+correct timings means the amp side is wrong (power, input pad, or the pot turned
+down); wrong timings mean the timing loop is starving.
+
 ## What is in flash right now
 
 `include/audio_clips.h` holds six placeholder effects, 8 kHz / 8-bit unsigned

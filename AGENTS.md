@@ -25,11 +25,12 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -
 pio run                     # builds all 7 envs
 pio run -e selftest -t upload   # board bring-up test
 pio run -e hello_screen -t upload  # I2C scan + hello-world card on the OLED
+pio run -e beep_test -t upload     # audio bring-up, plays every effect
 python3 tools/make_audio_clips.py  # regenerate include/audio_clips.h
 ```
 
 Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
-`pico`, `selftest`, `hello_screen`.
+`pico`, `selftest`, `hello_screen`, `beep_test`.
 
 ## Board facts (verified)
 
