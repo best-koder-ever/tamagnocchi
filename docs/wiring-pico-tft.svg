@@ -63,7 +63,7 @@
 <text x="410" y="318" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end">pin 38</text>
 <circle cx="422" cy="344" r="6" fill="#2f6b4a"/>
 <text x="410" y="349" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">3V3_EN</text>
-<circle cx="422" cy="388" r="15" fill="#dc2626" opacity="0.20"/>
+<circle cx="422" cy="388" r="15" fill="#ea580c" opacity="0.20"/>
 <circle cx="422" cy="388" r="7" fill="#d4a017" stroke="#8a6a10"/>
 <text x="410" y="392" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">3V3</text>
 <text x="410" y="406" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end">pin 36</text>
@@ -87,10 +87,8 @@
 <circle cx="422" cy="740" r="7" fill="#d4a017" stroke="#8a6a10"/>
 <text x="410" y="744" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GND</text>
 <text x="410" y="758" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end">pin 38</text>
-<circle cx="422" cy="784" r="15" fill="#ea580c" opacity="0.20"/>
-<circle cx="422" cy="784" r="7" fill="#d4a017" stroke="#8a6a10"/>
-<text x="410" y="788" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP21</text>
-<text x="410" y="802" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" font-weight="normal" text-anchor="end">pin 27</text>
+<circle cx="422" cy="784" r="6" fill="#2f6b4a"/>
+<text x="410" y="789" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">GP21</text>
 <circle cx="422" cy="828" r="15" fill="#475569" opacity="0.20"/>
 <circle cx="422" cy="828" r="7" fill="#d4a017" stroke="#8a6a10"/>
 <text x="410" y="832" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP20</text>
@@ -118,8 +116,8 @@
 <rect x="1150" y="175" width="750" height="958" rx="20" fill="#0f172a" opacity="0.07"/>
 <rect x="1150" y="170" width="750" height="958" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
 <text x="1182" y="214" font-family="DejaVu Sans" font-size="23" fill="#0f172a" font-weight="bold" text-anchor="start">1.8in TFT, 128x160 (KMR-1.8, ST7735)</text>
-<text x="1182" y="240" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Your board prints GND VCC CS RESET A0 SDA SCK LED. Both names are shown, so either silkscreen matches.</text>
-<rect x="1215" y="254" width="655" height="840" rx="12" fill="url(#mod)" stroke="#12060a"/>
+<text x="1182" y="240" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Your board prints GND VCC CS RESET A0 SDA SCK, plus LED+ and LED-. Both names are shown, so either silkscreen matches.</text>
+<rect x="1215" y="242" width="655" height="864" rx="12" fill="url(#mod)" stroke="#12060a"/>
 <rect x="1430" y="504" width="400" height="340" rx="10" fill="#0b1020" stroke="#1e293b"/>
 <rect x="1452" y="538" width="79" height="62" fill="#dc2626"/>
 <rect x="1543" y="538" width="79" height="62" fill="#16a34a"/>
@@ -127,19 +125,22 @@
 <rect x="1725" y="538" width="79" height="62" fill="#ffffff"/>
 <text x="1630" y="684" font-family="DejaVu Sans" font-size="15" fill="#94a3b8" font-weight="bold" text-anchor="middle">128 x 160</text>
 <text x="1630" y="714" font-family="DejaVu Sans" font-size="11" fill="#64748b" font-weight="normal" text-anchor="middle">boot test: red green blue white</text>
-<rect x="1177" y="291" width="22" height="18" fill="#b8860b"/>
-<circle cx="1180" cy="300" r="9" fill="#d4a017" stroke="#8a6a10"/>
-<circle cx="1262" cy="300" r="5" fill="#111827"/>
-<text x="1280" y="305" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">GND</text>
-<rect x="1177" y="379" width="22" height="18" fill="#b8860b"/>
-<circle cx="1180" cy="388" r="9" fill="#d4a017" stroke="#8a6a10"/>
-<circle cx="1262" cy="388" r="5" fill="#dc2626"/>
-<text x="1280" y="393" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">VCC</text>
-<rect x="1177" y="775" width="22" height="18" fill="#b8860b"/>
-<circle cx="1180" cy="784" r="9" fill="#d4a017" stroke="#8a6a10"/>
-<circle cx="1262" cy="784" r="5" fill="#ea580c"/>
-<text x="1280" y="789" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">LED</text>
-<text x="1322" y="789" font-family="DejaVu Sans" font-size="13" fill="#94a3b8" font-weight="normal" text-anchor="start">BLK</text>
+<rect x="1177" y="279" width="22" height="18" fill="#b8860b"/>
+<circle cx="1180" cy="288" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<circle cx="1262" cy="288" r="5" fill="#111827"/>
+<text x="1280" y="293" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">GND</text>
+<rect x="1177" y="303" width="22" height="18" fill="#b8860b"/>
+<circle cx="1180" cy="312" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<circle cx="1262" cy="312" r="5" fill="#111827"/>
+<text x="1280" y="317" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">LED-</text>
+<rect x="1177" y="367" width="22" height="18" fill="#b8860b"/>
+<circle cx="1180" cy="376" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<circle cx="1262" cy="376" r="5" fill="#dc2626"/>
+<text x="1280" y="381" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">VCC</text>
+<rect x="1177" y="391" width="22" height="18" fill="#b8860b"/>
+<circle cx="1180" cy="400" r="9" fill="#d4a017" stroke="#8a6a10"/>
+<circle cx="1262" cy="400" r="5" fill="#ea580c"/>
+<text x="1280" y="405" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">LED+</text>
 <rect x="1177" y="819" width="22" height="18" fill="#b8860b"/>
 <circle cx="1180" cy="828" r="9" fill="#d4a017" stroke="#8a6a10"/>
 <circle cx="1262" cy="828" r="5" fill="#475569"/>
@@ -164,129 +165,146 @@
 <circle cx="1262" cy="1048" r="5" fill="#9333ea"/>
 <text x="1280" y="1053" font-family="DejaVu Sans" font-size="15" fill="#e5e7eb" font-weight="bold" text-anchor="start">A0</text>
 <text x="1312" y="1053" font-family="DejaVu Sans" font-size="13" fill="#94a3b8" font-weight="normal" text-anchor="start">DC</text>
-<path class="wire" id="wirec-1" d="M 434 300 L 1150 300" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
-<circle cx="1125" cy="300" r="12" fill="#ffffff"/>
-<circle cx="1125" cy="300" r="10" fill="#111827"/>
-<text x="1125" y="305" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
-<circle cx="470" cy="300" r="12" fill="#ffffff"/>
-<circle cx="470" cy="300" r="10" fill="#111827"/>
-<text x="470" y="305" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
-<path class="wire" id="wirec-2" d="M 434 388 L 1150 388" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
-<circle cx="1125" cy="388" r="12" fill="#ffffff"/>
-<circle cx="1125" cy="388" r="10" fill="#dc2626"/>
-<text x="1125" y="393" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
-<circle cx="470" cy="388" r="12" fill="#ffffff"/>
-<circle cx="470" cy="388" r="10" fill="#dc2626"/>
-<text x="470" y="393" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
-<path class="wire" id="wirec-3" d="M 434 784 L 1150 784" fill="none" stroke="#ea580c" stroke-width="5" stroke-linecap="round"/>
-<circle cx="1125" cy="784" r="12" fill="#ffffff"/>
-<circle cx="1125" cy="784" r="10" fill="#ea580c"/>
-<text x="1125" y="789" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
-<circle cx="470" cy="784" r="12" fill="#ffffff"/>
-<circle cx="470" cy="784" r="10" fill="#ea580c"/>
-<text x="470" y="789" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
-<path class="wire" id="wirec-4" d="M 434 828 L 1150 828" fill="none" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+<path class="wire" id="wirec-GND" d="M 434 300 L 1080 300" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+<path class="wire" id="wirec-GND-v" d="M 1080 288 L 1080 312" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1080" cy="300" r="7" fill="#111827" stroke="#ffffff" stroke-width="2"/>
+<path class="wire" id="wirec-1" d="M 1080 288 L 1150 288" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1125" cy="288" r="12" fill="#ffffff"/>
+<circle cx="1125" cy="288" r="10" fill="#111827"/>
+<text x="1125" y="293" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
+<path class="wire" id="wirec-2" d="M 1080 312 L 1150 312" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1125" cy="312" r="12" fill="#ffffff"/>
+<circle cx="1125" cy="312" r="10" fill="#111827"/>
+<text x="1125" y="317" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="458.0" cy="300" r="12" fill="#ffffff"/>
+<circle cx="458.0" cy="300" r="10" fill="#111827"/>
+<text x="458.0" y="305" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="482.0" cy="300" r="12" fill="#ffffff"/>
+<circle cx="482.0" cy="300" r="10" fill="#111827"/>
+<text x="482.0" y="305" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
+<path class="wire" id="wirec-3V3" d="M 434 388 L 1080 388" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+<path class="wire" id="wirec-3V3-v" d="M 1080 376 L 1080 400" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1080" cy="388" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2"/>
+<path class="wire" id="wirec-3" d="M 1080 376 L 1150 376" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1125" cy="376" r="12" fill="#ffffff"/>
+<circle cx="1125" cy="376" r="10" fill="#dc2626"/>
+<text x="1125" y="381" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
+<path class="wire" id="wirec-4" d="M 1080 400 L 1150 400" fill="none" stroke="#ea580c" stroke-width="5" stroke-linecap="round"/>
+<circle cx="1125" cy="400" r="12" fill="#ffffff"/>
+<circle cx="1125" cy="400" r="10" fill="#ea580c"/>
+<text x="1125" y="405" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="458.0" cy="388" r="12" fill="#ffffff"/>
+<circle cx="458.0" cy="388" r="10" fill="#dc2626"/>
+<text x="458.0" y="393" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="482.0" cy="388" r="12" fill="#ffffff"/>
+<circle cx="482.0" cy="388" r="10" fill="#ea580c"/>
+<text x="482.0" y="393" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
+<path class="wire" id="wirec-5" d="M 434 828 L 1150 828" fill="none" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
 <circle cx="1125" cy="828" r="12" fill="#ffffff"/>
 <circle cx="1125" cy="828" r="10" fill="#475569"/>
-<text x="1125" y="833" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
+<text x="1125" y="833" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
 <circle cx="470" cy="828" r="12" fill="#ffffff"/>
 <circle cx="470" cy="828" r="10" fill="#475569"/>
-<text x="470" y="833" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
-<path class="wire" id="wirec-5" d="M 434 872 L 1150 872" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
+<text x="470" y="833" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
+<path class="wire" id="wirec-6" d="M 434 872 L 1150 872" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
 <circle cx="1125" cy="872" r="12" fill="#ffffff"/>
 <circle cx="1125" cy="872" r="10" fill="#2563eb"/>
-<text x="1125" y="877" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
+<text x="1125" y="877" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
 <circle cx="470" cy="872" r="12" fill="#ffffff"/>
 <circle cx="470" cy="872" r="10" fill="#2563eb"/>
-<text x="470" y="877" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
-<path class="wire" id="wirec-6" d="M 434 916 L 1150 916" fill="none" stroke="#d97706" stroke-width="5" stroke-linecap="round"/>
+<text x="470" y="877" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
+<path class="wire" id="wirec-7" d="M 434 916 L 1150 916" fill="none" stroke="#d97706" stroke-width="5" stroke-linecap="round"/>
 <circle cx="1125" cy="916" r="12" fill="#ffffff"/>
 <circle cx="1125" cy="916" r="10" fill="#d97706"/>
-<text x="1125" y="921" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
+<text x="1125" y="921" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
 <circle cx="470" cy="916" r="12" fill="#ffffff"/>
 <circle cx="470" cy="916" r="10" fill="#d97706"/>
-<text x="470" y="921" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
-<path class="wire" id="wirec-7" d="M 434 1004 L 1150 1004" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round"/>
+<text x="470" y="921" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
+<path class="wire" id="wirec-8" d="M 434 1004 L 1150 1004" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round"/>
 <circle cx="1125" cy="1004" r="12" fill="#ffffff"/>
 <circle cx="1125" cy="1004" r="10" fill="#16a34a"/>
-<text x="1125" y="1009" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
+<text x="1125" y="1009" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
 <circle cx="470" cy="1004" r="12" fill="#ffffff"/>
 <circle cx="470" cy="1004" r="10" fill="#16a34a"/>
-<text x="470" y="1009" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
-<path class="wire" id="wirec-8" d="M 434 1048 L 1150 1048" fill="none" stroke="#9333ea" stroke-width="5" stroke-linecap="round"/>
+<text x="470" y="1009" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
+<path class="wire" id="wirec-9" d="M 434 1048 L 1150 1048" fill="none" stroke="#9333ea" stroke-width="5" stroke-linecap="round"/>
 <circle cx="1125" cy="1048" r="12" fill="#ffffff"/>
 <circle cx="1125" cy="1048" r="10" fill="#9333ea"/>
-<text x="1125" y="1053" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
+<text x="1125" y="1053" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">9</text>
 <circle cx="470" cy="1048" r="12" fill="#ffffff"/>
 <circle cx="470" cy="1048" r="10" fill="#9333ea"/>
-<text x="470" y="1053" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
+<text x="470" y="1053" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">9</text>
 <rect x="150" y="1173" width="1000" height="548" rx="20" fill="#0f172a" opacity="0.07"/>
 <rect x="150" y="1168" width="1000" height="548" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
-<text x="182" y="1210" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start">Fit these 8 wires in this order</text>
+<text x="182" y="1210" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start">Fit these 9 wires in this order</text>
 <circle cx="202" cy="1249" r="11" fill="#ffffff"/>
 <circle cx="202" cy="1249" r="9" fill="#111827"/>
 <text x="202" y="1254" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
 <text x="224" y="1254" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">GND</text>
 <text x="342" y="1254" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GND, pad pin 38</text>
 <circle cx="682" cy="1249" r="11" fill="#ffffff"/>
-<circle cx="682" cy="1249" r="9" fill="#dc2626"/>
+<circle cx="682" cy="1249" r="9" fill="#111827"/>
 <text x="682" y="1254" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
-<text x="704" y="1254" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">VCC</text>
-<text x="822" y="1254" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to 3V3, pad pin 36</text>
+<text x="704" y="1254" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">LED-</text>
+<text x="822" y="1254" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GND, pad pin 38</text>
 <circle cx="202" cy="1289" r="11" fill="#ffffff"/>
-<circle cx="202" cy="1289" r="9" fill="#ea580c"/>
+<circle cx="202" cy="1289" r="9" fill="#dc2626"/>
 <text x="202" y="1294" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
-<text x="224" y="1294" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">LED</text>
-<text x="262" y="1294" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ BLK</text>
-<text x="342" y="1294" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP21, pad pin 27</text>
+<text x="224" y="1294" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">VCC</text>
+<text x="342" y="1294" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to 3V3, pad pin 36</text>
 <circle cx="682" cy="1289" r="11" fill="#ffffff"/>
-<circle cx="682" cy="1289" r="9" fill="#475569"/>
+<circle cx="682" cy="1289" r="9" fill="#ea580c"/>
 <text x="682" y="1294" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
-<text x="704" y="1294" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">RESET</text>
-<text x="764" y="1294" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ RES</text>
-<text x="822" y="1294" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP20, pad pin 26</text>
+<text x="704" y="1294" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">LED+</text>
+<text x="822" y="1294" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to 3V3, pad pin 36</text>
 <circle cx="202" cy="1329" r="11" fill="#ffffff"/>
-<circle cx="202" cy="1329" r="9" fill="#2563eb"/>
+<circle cx="202" cy="1329" r="9" fill="#475569"/>
 <text x="202" y="1334" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
-<text x="224" y="1334" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">SDA</text>
-<text x="265" y="1334" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ MOSI</text>
-<text x="342" y="1334" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP19, pad pin 25</text>
+<text x="224" y="1334" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">RESET</text>
+<text x="284" y="1334" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ RES</text>
+<text x="342" y="1334" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP20, pad pin 26</text>
 <circle cx="682" cy="1329" r="11" fill="#ffffff"/>
-<circle cx="682" cy="1329" r="9" fill="#d97706"/>
+<circle cx="682" cy="1329" r="9" fill="#2563eb"/>
 <text x="682" y="1334" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
-<text x="704" y="1334" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">SCK</text>
-<text x="745" y="1334" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ SCL</text>
-<text x="822" y="1334" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP18, pad pin 24</text>
+<text x="704" y="1334" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">SDA</text>
+<text x="745" y="1334" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ MOSI</text>
+<text x="822" y="1334" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP19, pad pin 25</text>
 <circle cx="202" cy="1369" r="11" fill="#ffffff"/>
-<circle cx="202" cy="1369" r="9" fill="#16a34a"/>
+<circle cx="202" cy="1369" r="9" fill="#d97706"/>
 <text x="202" y="1374" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
-<text x="224" y="1374" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">CS</text>
-<text x="342" y="1374" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP17, pad pin 22</text>
+<text x="224" y="1374" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">SCK</text>
+<text x="265" y="1374" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ SCL</text>
+<text x="342" y="1374" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP18, pad pin 24</text>
 <circle cx="682" cy="1369" r="11" fill="#ffffff"/>
-<circle cx="682" cy="1369" r="9" fill="#9333ea"/>
+<circle cx="682" cy="1369" r="9" fill="#16a34a"/>
 <text x="682" y="1374" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
-<text x="704" y="1374" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">A0</text>
-<text x="732" y="1374" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ DC</text>
-<text x="822" y="1374" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP16, pad pin 21</text>
+<text x="704" y="1374" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">CS</text>
+<text x="822" y="1374" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP17, pad pin 22</text>
+<circle cx="202" cy="1409" r="11" fill="#ffffff"/>
+<circle cx="202" cy="1409" r="9" fill="#9333ea"/>
+<text x="202" y="1414" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">9</text>
+<text x="224" y="1414" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start">A0</text>
+<text x="252" y="1414" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">/ DC</text>
+<text x="342" y="1414" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="normal" text-anchor="start">to GP16, pad pin 21</text>
 <rect x="1180" y="1173" width="960" height="548" rx="20" fill="#0f172a" opacity="0.07"/>
 <rect x="1180" y="1168" width="960" height="548" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
 <text x="1212" y="1210" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold" text-anchor="start">Read this first</text>
 <circle cx="1222" cy="1239" r="5" fill="#dc2626"/>
-<text x="1240" y="1244" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">VCC is 3.3 V only. This board has no</text>
-<text x="1240" y="1274" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">regulator: 5 V destroys it.</text>
-<circle cx="1222" cy="1299" r="5" fill="#9333ea"/>
-<text x="1240" y="1304" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">A0 must be wired. It says whether the next</text>
-<text x="1240" y="1334" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">byte is a command or pixel data.</text>
-<circle cx="1222" cy="1359" r="5" fill="#d97706"/>
-<text x="1240" y="1364" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">SCK must be wired. It is the clock.</text>
-<circle cx="1222" cy="1389" r="5" fill="#2563eb"/>
-<text x="1240" y="1394" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">SDA is MOSI: data leaves the Pico and</text>
-<text x="1240" y="1424" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">nothing comes back, so there is no MISO.</text>
-<circle cx="1222" cy="1449" r="5" fill="#ea580c"/>
-<text x="1240" y="1454" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">LED is the backlight. Unconnected means a</text>
-<text x="1240" y="1484" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">dark panel and no error. 3V3 keeps it on.</text>
+<text x="1240" y="1244" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">VCC is 3.3 V only: no regulator on this</text>
+<text x="1240" y="1274" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">board, so 5 V destroys it.</text>
+<circle cx="1222" cy="1299" r="5" fill="#ea580c"/>
+<text x="1240" y="1304" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">LED+ is the backlight anode, LED- its</text>
+<text x="1240" y="1334" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">cathode. LED+ to 3V3 and LED- to GND keeps</text>
+<text x="1240" y="1364" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">it always on and frees GP21 - a backlight</text>
+<text x="1240" y="1394" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">draws more than a Pico pin can supply.</text>
+<circle cx="1222" cy="1419" r="5" fill="#9333ea"/>
+<text x="1240" y="1424" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">A0 must be wired: command or pixel data.</text>
+<circle cx="1222" cy="1449" r="5" fill="#d97706"/>
+<text x="1240" y="1454" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">SCK must be wired: it is the clock.</text>
+<circle cx="1222" cy="1479" r="5" fill="#2563eb"/>
+<text x="1240" y="1484" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">SDA is MOSI - data leaves the Pico only.</text>
 <circle cx="1222" cy="1509" r="5" fill="#475569"/>
-<text x="1240" y="1514" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">RESET may be tied to 3V3 to free a pin.</text>
+<text x="1240" y="1514" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">RESET may also be tied to 3V3.</text>
 <text x="1212" y="1568" font-family="DejaVu Sans" font-size="16" fill="#0f766e" font-weight="bold" text-anchor="start">What you should see</text>
 <text x="1212" y="1594" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">•  Backlight glows, then red, green, blue, white.</text>
 <text x="1212" y="1618" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">•  Then a dark frame with a moving dot.</text>

@@ -179,18 +179,51 @@ them, so either silkscreen matches:
 | --- | --- | --- | --- |
 | `GND` | | `GND` | 38 |
 | `VCC` | `3V3` | `3V3` | 36 |
-| `LED` | `BLK` | `GP21` | 27 |
+| `LED+` | `BLK`, `BLED` | `3V3` | 36 |
+| `LED-` | | `GND` | 38 |
 | `RESET` | `RES`, `RST` | `GP20` | 26 |
 | `SDA` | `MOSI`, `DIN` | `GP19` | 25 |
 | `SCK` | `SCL`, `CLK` | `GP18` | 24 |
 | `CS` | `SS` | `GP17` | 22 |
 | `A0` | `DC`, `RS` | `GP16` | 21 |
 
-There is **no** `BLK` pin — it is called `LED` — and no MISO, because a display
-only receives. `SCK` and `A0` are the two that must never be left floating:
-`SCK` is the clock, and `A0` tells the panel whether the next byte is a command
-or pixel data. The board has **no regulator and no level shifter**, so 5 V on
-`VCC` or on any signal pin damages it — everything runs at 3.3 V.
+The backlight is a **pair**: `LED+` is the anode and `LED-` the cathode, so
+they go to `3V3` and `GND` and the backlight is simply always on. Do not drive
+`LED+` from a GPIO — a 1.8" backlight pulls more than the ~12 mA an RP2040 pin
+can source. Wire it to `3V3/36` and `LED-` to `GND/38`, and `GP21` stays free;
+the firmware still toggles `GP21` as a backlight pin, which then simply does
+nothing. There is also no MISO, because a display only receives.
+
+`SCK` and `A0` are the two that must never be left floating: `SCK` is the
+clock, and `A0` tells the panel whether the next byte is a command or pixel
+data. The board has **no regulator and no level shifter**, so 5 V on `VCC` or
+on any signal pin damages it — everything runs at 3.3 V.
+
+#### If you want the backlight on GP21
+
+`LED-` is always `GND`. `LED+` is the one that decides whether the backlight is
+software-controlled, and it must **not** go straight to a GPIO: an RP2040 pad
+sources ~12 mA, and a 1.8" backlight wants more than that.
+
+| You want | `LED+` goes to | `LED-` goes to |
+| --- | --- | --- |
+| Always on (simplest, recommended) | `3V3` (pin 36) | `GND` (pin 38) |
+| On/off from ~~GP21~~ GP21 | through a small transistor (below) | transistor collector |
+| Nothing to control | `3V3` | `GND` — GP21 then sits unused |
+
+Low-side switch, any small NPN (2N3904, BC337) or N-MOSFET (2N7000, AO3400):
+
+```
+        GP21 ----[ 1k ]---- base
+                              |
+   LED+ --- 3V3               NPN  collector ---- LED-
+                              |
+                             GND
+```
+
+With this in place the firmware's existing backlight pin works as-is: `GP21`
+HIGH turns the panel on. Without it, the firmware still toggles `GP21` every
+boot and that simply does nothing.
 
 ### Complete pin table
 
@@ -203,15 +236,18 @@ or pixel data. The board has **no regulator and no level shifter**, so 5 V on
 | TFT `CS` | `SS`, `CSX` | `GP17` | 22 | chip select |
 | TFT `DC` | **`A0`**, `RS` | `GP16` | 21 | command / data — required |
 | TFT `RES` | **`RST`**, `RESET` | `GP20` | 26 | may be tied to 3V3 |
-| TFT `BLK` | **`LED`**, `BLED` | `GP21` | 27 | backlight; absent on some modules, then it is always on |
-| Stick `GND` | | `GND` | 38 | shares the pad with the TFT |
+| TFT `LED+` | **`BLK`**, `BLED` | `3V3` | 36 | backlight anode — always on |
+| TFT `LED-` | | `GND` | 38 | backlight cathode |
+| Stick `GND` | | `GND` | 38 | third wire on this pad |
 | Stick `+5V` | `VCC` | `3V3` | 36 | label says 5 V, wire it to 3V3 |
 | Stick `VRx` | `X` | `GP26` | 31 | ADC0 |
 | Stick `VRy` | `Y` | `GP27` | 32 | ADC1 |
 | Stick `SW` | `SEL`, `BTN` | `GP22` | 29 | `INPUT_PULLUP`, LOW when pressed |
 
-`3V3` (pin 36) and `GND` (pin 38) each take two wires, one per module. Doubling
-two dupont leads into one pad works; a breadboard rail is tidier.
+`3V3` (pin 36) and `GND` (pin 38) end up with three wires each on the screen
+sheet alone — `VCC` + `LED+` on 36, `GND` + `LED-` on 38 — and the stick adds a
+fourth. A breadboard rail fed from those two pads is much tidier than stacking
+dupont leads.
 
 ### Screen test
 
