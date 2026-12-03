@@ -171,6 +171,38 @@ feeds it.
 datasheet and from how the PWM path is configured, not a measurement on this
 board. The three-phase test in `env:beep_test` exists to turn it into one.
 
+### Cheap options compared
+
+| Option | Cost | Bits | Parts | Verdict |
+|---|---|---|---|---|
+| **MAX98357A** | ~€2–3 | 16 | 1 board, 3 signal wires, no filter | **best all-round** for this project |
+| PCM5102A + the PAM8403 you own | ~€2 | 24 | 2 boards, 5 V, analog path, DC blocks | best *sound* per euro, most wiring |
+| PWM into the PAM8403 | free | 8 (≈50 dB) | 2 resistors, 2 caps | fine for beeps, hissy for music |
+| PWM + software sigma-delta | free | ~10 | same RC filter | middle ground, more code |
+
+The MAX98357A wins on effort, not raw numbers: it takes the I²S stream
+directly, so there is no DAC to power, no analog run to shield, no RC filter to
+tune and no DC-blocking capacitor to forget. Its dynamic range is far above the
+8-bit PWM path, and 16 bits is genuinely enough for a pet's voice.
+
+The PCM5102A route beats it on paper (112 dB SNR against roughly 70 dB) and is
+the one to choose if music matters and you do not mind two boards, a 5 V rail
+and an analog wire next to a class-D amp. For a handheld toy, that extra wiring
+buys nothing audible.
+
+### Testing an I2S amp when it arrives
+
+No code change needed — the same test firmware selects the backend at build
+time:
+
+```bash
+pio run -e i2s_test -t upload     # BCLK=9, LRC=10, DIN=8 into a MAX98357A
+pio run -e beep_test -t upload    # PWM on GPIO8 into an analog amp
+```
+
+`i2s_test` is the same three-phase test (silence, volume 60, volume 12), so the
+two paths can be judged against each other in the same session.
+
 ### It amplifies, it does not convert
 
 The S3 has **no DAC**. The two realistic sources are:

@@ -25,7 +25,8 @@ g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -
 pio run                     # builds all 7 envs
 pio run -e selftest -t upload   # board bring-up test
 pio run -e hello_screen -t upload  # I2C scan + hello-world card on the OLED
-pio run -e beep_test -t upload     # audio bring-up, plays every effect
+pio run -e beep_test -t upload     # audio bring-up: PWM on GPIO8
+pio run -e i2s_test -t upload      # same test through I2S (MAX98357A)
 pio run -e buzzer_test -t upload    # passive buzzer sweep + tunes (GPIO7)
 python3 tools/make_audio_clips.py  # regenerate include/audio_clips.h
 ```

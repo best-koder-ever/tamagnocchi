@@ -15,7 +15,13 @@
 
 namespace {
 
+#if defined(TAMA_AUDIO_I2S)
+constexpr uint8_t kPinI2sBclk = 9;
+constexpr uint8_t kPinI2sLrc = 10;
+constexpr uint8_t kPinI2sDin = 8;
+#else
 constexpr uint8_t kPinAudioPwm = 8;
+#endif
 constexpr uint8_t kVolume = 60;
 constexpr uint32_t kGapMs = 900;
 
@@ -39,14 +45,23 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println();
+#if defined(TAMA_AUDIO_I2S)
+  Serial.println("tamagnochi audio test - I2S BCLK=9 LRC=10 DIN=8 -> MAX98357A");
+  if (!tama::audio::begin(kPinI2sBclk, kPinI2sLrc, kPinI2sDin)) {
+    Serial.println("I2S failed to start: check the amp's power and the three data wires");
+    while (true) {
+      delay(1000);
+    }
+  }
+#else
   Serial.println("tamagnochi audio test - PWM on GPIO8 -> 1k -> 10nF -> amp IN");
-
   if (!tama::audio::beginPwm(kPinAudioPwm)) {
     Serial.println("PWM output failed to start, nothing to test");
     while (true) {
       delay(1000);
     }
   }
+#endif
   tama::audio::setVolume(kVolume);
   Serial.printf("pwm ready: carrier %lu Hz, 8-bit, volume %u/100\n",
                 static_cast<unsigned long>(tama::audio::kPwmCarrierHz),
