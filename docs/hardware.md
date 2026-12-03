@@ -454,6 +454,31 @@ GP6 ---- [ 1k ] ----+---- [ 10k ] ---- LIN
 `1k` + `10n` is a ~16 kHz single-pole filter; `10k` + `2.2k` divides by 5.5.
 Only one pin of the anti-phase pair is used now - GP7 becomes free.
 
+### The fewest parts that work
+
+Two parts is the floor, and it has to be one of each - a resistor alone does not
+filter, a capacitor alone does not either.
+
+| Build | Parts | Result |
+| --- | --- | --- |
+| GP6 straight to `L`, software at ~10 % | 0 | makes sound, but the 32 kHz carrier enters a 24 dB amp at full amplitude: more current, a warm chip, a little hiss |
+| `1k` + `10n`, software at ~10 % | 2 | carrier removed, no clipping - only the digital headroom is lost |
+| `1k` + `10n` + `10k` + `2.2k` | 4 | carrier removed and the whole software range usable |
+
+**Software cannot replace the capacitor.** Volume scales the *audio* - the duty
+modulation - but the PWM output stays a 3.3 V square at 32 kHz whatever the
+setting. The carrier is not in the samples, so no sample scaling touches it; it
+has to be filtered out before the gain stage.
+
+**Software can replace the divider.** At about 9-10 % the 3.3 V swing becomes
+0.33 V, which is what the 1/5.5 pad delivers. The cost is resolution: 410 of
+4096 steps left, roughly 52 dB of SNR instead of 74 - a faint hiss, not a fault.
+
+Value tolerance is wide - any pair with R x C near 1.6e-5 s works. `1k`/`10n`,
+`2k2`/`4n7` and `4k7`/`2n2` are equivalent; `22n` is a touch dull. Keep the
+series resistor at `1k` or more, or the module's own input capacitor turns into
+a high-pass that thins the bass.
+
 ### The input header: `L` / `GND` / `R`
 
 Two layouts exist and they are wired the same way:
