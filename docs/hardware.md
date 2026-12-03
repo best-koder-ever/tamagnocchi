@@ -208,8 +208,8 @@ sources ~12 mA, and a 1.8" backlight wants more than that.
 | You want | `LED+` goes to | `LED-` goes to |
 | --- | --- | --- |
 | Always on (simplest, recommended) | `3V3` (pin 36) | `GND` (pin 38) |
-| On/off from ~~GP21~~ GP21 | through a small transistor (below) | transistor collector |
-| Nothing to control | `3V3` | `GND` — GP21 then sits unused |
+| On/off from `GP21` | through a small transistor (below) | transistor collector |
+| No backlight control | `3V3` | `GND` — `GP21` sits unused |
 
 Low-side switch, any small NPN (2N3904, BC337) or N-MOSFET (2N7000, AO3400):
 
