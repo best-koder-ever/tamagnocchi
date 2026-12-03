@@ -156,7 +156,7 @@ test/host/protocol.cpp host tests for the binary protocol
 test/host/hello_card.cpp  host tests for the bring-up card layout
 test/host/audio.cpp    host tests for the audio layer
 include/hello_card.h   hello-world card, shared by firmware and host test
-include/audio.h        sound effects: clip table, volume, I2S playback
+include/audio.h        sound effects: clip table, volume, I2S or PWM playback
 include/audio_clips.h  generated 8 kHz PCM effects
 docs/hardware.md       wiring diagram and build notes
 docs/audio.md          sound: amplifier, formats, flash vs SD card

@@ -2,8 +2,10 @@
 
 #include "audio_clips.h"
 
-#if defined(ESP32)
+#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
 #include <Arduino.h>
+#endif
+#if defined(ESP32)
 #include <driver/i2s_std.h>
 #endif
 
@@ -21,11 +23,25 @@ constexpr AudioClip kClips[] = {
 };
 
 uint8_t gVolume = 70;
+Output gOutput = Output::None;
+
+#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
+uint8_t gPwmPin = 0;
+#endif
 
 #if defined(ESP32)
 i2s_chan_handle_t gTx = nullptr;
-bool gReady = false;
 constexpr size_t kFramesPerWrite = 256;
+#endif
+
+#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
+void writeDuty(uint8_t duty) {
+#if defined(ESP32)
+  ledcWrite(gPwmPin, duty);
+#else
+  analogWrite(gPwmPin, duty);
+#endif
+}
 #endif
 
 }  // namespace
@@ -47,10 +63,63 @@ int16_t scaleSample(uint8_t sample, uint8_t volume) {
                               kMaxVolume);
 }
 
+uint8_t pwmDuty(uint8_t sample, uint8_t volume) {
+  const int32_t level = volume > kMaxVolume ? kMaxVolume : volume;
+  return static_cast<uint8_t>((static_cast<int32_t>(sample) - 128) * level / kMaxVolume +
+                              128);
+}
+
+// ---- PWM backend: one pin, an RC low-pass, any analog amplifier -----------
+
+#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
+
+namespace {
+
+bool playPwm(const AudioClip& clip) {
+  constexpr uint32_t kPeriodUs = 1000000UL / kClipSampleRate;
+  uint32_t due = micros();
+  for (uint32_t i = 0; i < clip.length; ++i) {
+    writeDuty(pwmDuty(clip.data[i], gVolume));
+    const int32_t wait = static_cast<int32_t>(due - micros());
+    if (wait > 0) {
+      delayMicroseconds(static_cast<uint32_t>(wait));
+    }
+    due += kPeriodUs;
+  }
+  writeDuty(128);  // half duty is silence once filtered
+  return true;
+}
+
+}  // namespace
+
+bool beginPwm(uint8_t pin) {
+#if defined(ESP32)
+  if (!ledcAttach(pin, kPwmCarrierHz, 8)) {
+    return false;
+  }
+#else
+  analogWriteFreq(kPwmCarrierHz);
+  analogWriteRange(255);
+  pinMode(pin, OUTPUT);
+#endif
+  gPwmPin = pin;
+  writeDuty(128);
+  gOutput = Output::Pwm;
+  return true;
+}
+
+#else
+
+bool beginPwm(uint8_t) { return false; }
+
+#endif
+
+// ---- I2S backend: MAX98357A-style DAC + class-D amp ----------------------
+
 #if defined(ESP32)
 
 bool begin(uint8_t bclkPin, uint8_t lrcPin, uint8_t dataPin) {
-  if (gReady) {
+  if (gOutput == Output::I2s) {
     return true;
   }
   i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
@@ -78,20 +147,13 @@ bool begin(uint8_t bclkPin, uint8_t lrcPin, uint8_t dataPin) {
     gTx = nullptr;
     return false;
   }
-  gReady = true;
+  gOutput = Output::I2s;
   return true;
 }
 
-bool isReady() { return gReady; }
+namespace {
 
-void setVolume(uint8_t percent) { gVolume = percent > kMaxVolume ? kMaxVolume : percent; }
-
-uint8_t volume() { return gVolume; }
-
-bool playClip(const AudioClip& clip) {
-  if (!gReady || clip.data == nullptr || clip.length == 0) {
-    return false;
-  }
+bool playI2s(const AudioClip& clip) {
   int16_t buffer[kFramesPerWrite * 2];
   uint32_t offset = 0;
   while (offset < clip.length) {
@@ -113,15 +175,42 @@ bool playClip(const AudioClip& clip) {
   return true;
 }
 
-#else  // no I2S on this platform yet
+}  // namespace
+
+#else
 
 bool begin(uint8_t, uint8_t, uint8_t) { return false; }
-bool isReady() { return false; }
-void setVolume(uint8_t percent) { gVolume = percent > kMaxVolume ? kMaxVolume : percent; }
-uint8_t volume() { return gVolume; }
-bool playClip(const AudioClip&) { return false; }
 
 #endif
+
+// ---- shared --------------------------------------------------------------
+
+Output output() { return gOutput; }
+
+bool isReady() { return gOutput != Output::None; }
+
+void setVolume(uint8_t percent) {
+  gVolume = percent > kMaxVolume ? kMaxVolume : percent;
+}
+
+uint8_t volume() { return gVolume; }
+
+bool playClip(const AudioClip& clip) {
+  if (clip.data == nullptr || clip.length == 0) {
+    return false;
+  }
+#if defined(ESP32) || defined(ARDUINO_ARCH_RP2040)
+  if (gOutput == Output::Pwm) {
+    return playPwm(clip);
+  }
+#endif
+#if defined(ESP32)
+  if (gOutput == Output::I2s) {
+    return playI2s(clip);
+  }
+#endif
+  return false;
+}
 
 bool play(uint8_t id) {
   const AudioClip* clip = findClip(id);

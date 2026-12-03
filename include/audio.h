@@ -31,7 +31,12 @@ struct AudioClip {
   uint32_t length;  // bytes == samples, this format is 8 bit
 };
 
+// Which output drives the speaker. I2s needs a MAX98357A-style chip; Pwm needs
+// only an RC low-pass into any analog amplifier (PAM8403, TDA2822, LM386...).
+enum class Output : uint8_t { None = 0, I2s = 1, Pwm = 2 };
+
 constexpr uint8_t kMaxVolume = 100;
+constexpr uint32_t kPwmCarrierHz = 62500;
 constexpr uint32_t kClipSampleRate = 8000;
 
 const AudioClip* findClip(uint8_t id);
@@ -41,9 +46,15 @@ uint8_t clipCount();
 // Exposed so the mapping can be unit-tested without any hardware.
 int16_t scaleSample(uint8_t sample, uint8_t volume);
 
+// 8-bit unsigned PCM to a PWM duty cycle, for the analog-amplifier path.
+// 128 (silence) always maps to half duty, whatever the volume.
+uint8_t pwmDuty(uint8_t sample, uint8_t volume);
+
 // Hardware side. Returns false when the amp is absent or the platform has no
 // I2S (the RP2040 build uses the stub until PWM audio is wired up).
 bool begin(uint8_t bclkPin, uint8_t lrcPin, uint8_t dataPin);
+bool beginPwm(uint8_t pin);
+Output output();
 bool isReady();
 void setVolume(uint8_t percent);
 uint8_t volume();

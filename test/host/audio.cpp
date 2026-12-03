@@ -87,6 +87,18 @@ int main() {
   }
 
   {
+    check(tama::audio::pwmDuty(128, 100) == 128, "silence is half duty");
+    check(tama::audio::pwmDuty(128, 0) == 128, "mute is still half duty");
+    check(tama::audio::pwmDuty(255, 100) == 255, "full scale drives full duty");
+    check(tama::audio::pwmDuty(0, 100) == 0, "negative full scale drives zero duty");
+    check(tama::audio::pwmDuty(255, 50) == 191, "half volume halves the swing");
+    check(tama::audio::pwmDuty(255, 200) == 255, "pwm volume clamps too");
+  }
+
+  {
+    check(tama::audio::output() == tama::audio::Output::None,
+          "no output backend until one is opened");
+    check(!tama::audio::beginPwm(9), "beginPwm fails without a timer peripheral");
     check(!tama::audio::isReady(), "no amplifier on the host");
     check(!tama::audio::play(static_cast<uint8_t>(tama::audio::Sfx::Hello)),
           "play reports failure when no amp is present");

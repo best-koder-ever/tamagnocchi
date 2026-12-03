@@ -17,6 +17,35 @@ capacitive, kΩ impedance) and is why `tone()` works on the current build.
 
 Avoid the LM386: noisy, 5 V only, and the PAM8302 is its drop-in upgrade.
 
+## Two ways to drive a speaker
+
+The layer supports both, so you can use whatever amplifier is on the bench:
+
+| Backend | Needs | Input | Quality |
+|---|---|---|---|
+| `begin(bclk, lrc, din)` | MAX98357A-style I²S chip | digital | best, no filtering |
+| `beginPwm(pin)` | *any* analog amp (PAM8403, TDA2822, LM386, the three-pot boards) | one GPIO + RC low-pass | fine for 8-bit effects and voice |
+
+If your amp board has **analog inputs** — trim pots for level/tone are the
+giveaway — it is the PWM kind. Wire it like this:
+
+```
+   GPIO8 --[1k]--+------ IN (or the volume pot's input lug)
+                 |
+             [10nF]
+                 |
+                GND
+
+   amp VCC -> 5V, amp GND -> GND, amp OUT+/- -> speaker
+```
+
+1 kΩ + 10 nF gives a ~16 kHz low-pass that strips the 62.5 kHz carrier and
+leaves the audio band. Start with the amp's volume pot turned right down, then
+bring it up — the ESP32 drives this at CMOS levels, not line level.
+
+The same works on the **Pico** (`beginPwm` uses `analogWrite` there), which is
+the lowest-latency place to beep from since the pet logic runs on it.
+
 ## Wiring
 
 GPIO 1–13 are the only pins this board breaks out. Taken: `1,2,3` buttons,
@@ -140,7 +169,7 @@ Short effects are fine on battery. Continuous music is a plugged-in feature.
 
 ## Status
 
-The layer compiles for every ESP32 target (5 I²S symbol references in the build
+Both backends compile for every ESP32 target (5 I²S symbol references in the build
 output, 0 on the RP2040 stub) and its hardware-independent parts are covered by
 `test/host/audio.cpp`. **It has not been heard yet** — no MAX98357A on the bench,
 so the I²S configuration is unverified on real hardware. First thing to check
