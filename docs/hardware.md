@@ -429,15 +429,14 @@ something" and "that is a toy with sound".
 
 Sheet: [wiring-pico-pam.svg](wiring/wiring-pico-pam.svg) ([png](wiring/wiring-pico-pam.png)).
 
-Only the working channel is wired. On these modules the left header is the
-input (`VCC`, `GND`, `L_IN`/`RIN`, sometimes printed `L`/`R`) and the right side
-is the speaker pair (`L+`/`L-`, sometimes `OUT+`/`OUT-`).
+Only the working channel is wired. The right side of the board is the speaker
+pair (`L+`/`L-`, sometimes `OUT+`/`OUT-`).
 
 | Step | Connection |
 | --- | --- |
 | 5 V | Pico `VBUS` (pin 40) to `VCC` |
-| Ground | Pico `GND` (pin 38) to `GND` |
-| Signal | GP6 (pin 9) to `LIN`, through the filter below |
+| Ground | Pico `GND` (pin 38) to `GND` - power pad or input pad, same net |
+| Signal | GP6 (pin 9) to `L`, through the filter below |
 | Speaker | across `L+` and `L-`, and nowhere else |
 
 The signal needs a **low-pass and a divider**, not just a wire: the module has
@@ -454,6 +453,29 @@ GP6 ---- [ 1k ] ----+---- [ 10k ] ---- LIN
 
 `1k` + `10n` is a ~16 kHz single-pole filter; `10k` + `2.2k` divides by 5.5.
 Only one pin of the anti-phase pair is used now - GP7 becomes free.
+
+### The input header: `L` / `GND` / `R`
+
+Two layouts exist and they are wired the same way:
+
+| Board prints | Meaning |
+| --- | --- |
+| `VCC GND L R` (one 4-pin header) | power and both inputs on one edge |
+| `L GND R` (3 pins) plus a separate `VCC`/`GND` | the input is a stereo line connector |
+
+Either way the middle pin is **one shared signal ground for both channels**, not
+a ground per channel. `L` is single-ended and references that one pin.
+
+That pin is also the same node as the board's power ground, so a single ground
+wire from the Pico already closes the loop - `L` does not need "its own" ground.
+Two things worth knowing:
+
+- **Short ground = clean sound.** If the ground run from the Pico is more than a
+  few centimetres, bring a second wire from the Pico's `GND` (pin 38) straight
+  to the input `GND` pad. The amp draws current in pulses, and sharing that
+  return with the signal reference is what turns a quiet amp into a buzzing one.
+- **`R` stays empty**, along with the `R` speaker terminal. On a board with only
+  `L GND R` and no `LIN`/`RIN` labels, `L` is the input the drawing calls `LIN`.
 
 Before fitting anything, confirm which side of the module survived: power it
 with 5 V only and measure each output against GND. A healthy channel idles both
