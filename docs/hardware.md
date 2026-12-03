@@ -513,6 +513,29 @@ and `L`: with the amp's ~20 k input the high-pass lands near 10 Hz, and the
 PWM's DC offset never reaches the input pin, which is what causes the click when
 the amp powers up.
 
+### Decoding a resistor
+
+Four bands: digit, digit, multiplier, then tolerance. `yellow violet red gold`
+is 4, 7, x100, 5 % - 4k7.
+
+Colour order: black 0, brown 1, red 2, orange 3, yellow 4, green 5, blue 6,
+violet 7, grey 8, white 9.
+
+| Bands | Value |
+| --- | --- |
+| brown black brown | 100 ohm |
+| brown black red | 1k |
+| red red red | 2k2 |
+| orange orange red | 3k3 |
+| yellow violet red | 4k7 |
+| green blue red | 5k6 |
+| blue grey red | 6k8 |
+| brown black orange | 10k |
+
+A meter beats an eye: the multiplier band on a 4k7 is **red**, and a red band in
+dim light reads as brown or blue. If in doubt, measure - 4k7 should read
+between 4.4k and 5.0k.
+
 ### The input header: `L` / `GND` / `R`
 
 Two layouts exist and they are wired the same way:
