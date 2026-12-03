@@ -335,6 +335,13 @@ hardware. The resistors are not optional: an 8 ohm coil across a 3.3 V pin
 would try to draw 400 mA, and an RP2040 pad sources about 12 mA. With 100 ohm
 per leg each pin stays near 15 mA and you get modest but clean volume.
 
+**Do not put the amplifier's `4k7` + `222` filter in this path.** It belongs on
+the single-ended input of an amp, where the load is ~20 k and 4k7 costs 2 dB.
+Against an 8 ohm coil the same resistor is a 55 dB loss, and the `222` connected
+to ground on one leg would unbalance the bridge and put DC through the coil -
+exactly what the anti-phase pair exists to prevent. A filter never makes a pin
+louder; only a gain stage does.
+
 ### The pops, and what actually removes them
 
 The click at the start and end of playback is a **DC step**, not a filter
