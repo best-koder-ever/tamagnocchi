@@ -138,32 +138,50 @@ the `Adafruit SH110X` library instead of `Adafruit SSD1306`.
 
 **128×32 panels** are detected automatically and get a compact two-line card.
 
-## Pico: 1.8" TFT + joystick
+## Pico: TFT + joystick (two separate sheets)
 
 The bigger screen (1.8", 128x160 ST7735) and the joystick live on the **Pico**,
 not the S3: the Pico has plenty of ADC pins, and the S3's ADC1 is already full
 (see the ADC arithmetic note in [AGENTS.md](../AGENTS.md)).
 
-![Pico with 1.8in TFT and KY-023 joystick](pico-tft-joystick.svg)
+Two sheets, one per module, so a wiring mistake can only ever involve one
+device. Numbered badges appear at both ends of every wire, and the numbers are
+also the order to fit them in — 1, 2, 3 … down the list.
 
-| Signal | Pico pad | Notes |
-| --- | --- | --- |
-| TFT `VCC` | `3V3` (pin 36) | never 5 V |
-| TFT `GND` | `GND` (pin 38) | |
-| TFT `SCL` | `GP18` (pin 24) | SPI0 SCK |
-| TFT `SDA` | `GP19` (pin 25) | SPI0 TX / MOSI |
-| TFT `CS` | `GP17` (pin 22) | |
-| TFT `DC` | `GP16` (pin 21) | |
-| TFT `RES` | `GP20` (pin 26) | may be tied to 3V3 |
-| TFT `BLK` | `GP21` (pin 27) | backlight, driven HIGH |
-| Stick `GND` | `GND` | |
-| Stick `+5V` | `3V3` | label says 5 V, wire it to 3V3 or the ADC clips |
-| Stick `VRx` | `GP26` (pin 31) | ADC0 |
-| Stick `VRy` | `GP27` (pin 32) | ADC1 |
-| Stick `SW` | `GP22` (pin 29) | `INPUT_PULLUP`, reads LOW when pressed |
+![TFT to Pico wiring](wiring-pico-tft.svg)
 
-Eight wires to the screen area, five to the stick, and `3V3`/`GND` are shared
-between them.
+![Joystick to Pico wiring](wiring-pico-stick.svg)
+
+On each sheet the module's pins are drawn **level with the Pico pad they go
+to**, so every wire is one straight line with no crossings. That means the
+order down the module's own header may differ from your module's printed
+order — match the **label**, never the position:
+
+| Module | Typical printed order |
+| --- | --- |
+| 1.8" TFT | VCC GND SCL SDA RES DC CS BLK (some say RST for RES, A0 for DC, LED for BLK) |
+| KY-023 | GND +5V VRx VRy SW |
+
+### Complete pin table
+
+| Signal | Pico pad | Pin number | Notes |
+| --- | --- | --- | --- |
+| TFT `VCC` | `3V3` | 36 | never 5 V |
+| TFT `GND` | `GND` | 38 | |
+| TFT `SCL` | `GP18` | 24 | SPI0 SCK |
+| TFT `SDA` | `GP19` | 25 | SPI0 TX / MOSI |
+| TFT `CS` | `GP17` | 22 | |
+| TFT `DC` | `GP16` | 21 | command / data |
+| TFT `RES` | `GP20` | 26 | may be tied to 3V3 |
+| TFT `BLK` | `GP21` | 27 | backlight, drive HIGH |
+| Stick `GND` | `GND` | 38 | shares the pad with the TFT |
+| Stick `+5V` | `3V3` | 36 | label says 5 V, wire it to 3V3 |
+| Stick `VRx` | `GP26` | 31 | ADC0 |
+| Stick `VRy` | `GP27` | 32 | ADC1 |
+| Stick `SW` | `GP22` | 29 | `INPUT_PULLUP`, LOW when pressed |
+
+`3V3` (pin 36) and `GND` (pin 38) each take two wires, one per module. Doubling
+two dupont leads into one pad works; a breadboard rail is tidier.
 
 ### Screen test
 
@@ -182,9 +200,9 @@ VRx=4095 VRy=2047 SW=0  x= 100 y=   0     <- pushed right
 VRx= 197 VRy= 113 SW=0  x=-100 y=-100     <- nothing wired: floating pin
 ```
 
-A dead-zone of +-250 counts keeps the dot still when you let go. If the
-colour test is not red/green/blue/white in that order, change `INITR_BLACKTAB`
-in [src/pico_screen/main.cpp](../src/pico_screen/main.cpp) to `INITR_GREENTAB`.
+A dead-zone of +-250 counts keeps the dot still when you let go. If the colour
+test is not red/green/blue/white in that order, change `INITR_BLACKTAB` in
+[src/pico_screen/main.cpp](../src/pico_screen/main.cpp) to `INITR_GREENTAB`.
 
 ## Notes
 

@@ -164,8 +164,10 @@ docs/hardware.md       wiring diagram and build notes
 docs/audio.md          sound: amplifier, formats, flash vs SD card
 docs/wiring-oled-s3.svg  OLED to S3 SuperMini wiring (vector)
 docs/wiring-oled-s3.png  same diagram, 3200x2240 raster
-docs/pico-tft-joystick.svg  Pico + 1.8" TFT + joystick wiring (vector)
-docs/pico-tft-joystick.png  same diagram, 3600x2400 raster
+docs/wiring-pico-tft.svg    TFT to Pico, 8 wires (vector)
+docs/wiring-pico-tft.png    same diagram, raster
+docs/wiring-pico-stick.svg  joystick to Pico, 5 wires (vector)
+docs/wiring-pico-stick.png  same diagram, raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 docs/architecture.md   full dual-board plan: workload split, pins, power
