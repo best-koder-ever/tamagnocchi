@@ -70,6 +70,44 @@ Power the amp from **5V** if you have it — that is where the 1.8 W into 8 Ω
 figure comes from; on 3V3 expect roughly a third of that, which is still plenty
 for a desk toy.
 
+## Passive buzzer (the quickest sound you can make)
+
+A passive buzzer has no oscillator inside: on DC it clicks once and goes quiet.
+It needs a **square wave at the note frequency**, so it is driven differently
+from a speaker — `ledcWriteTone()` instead of PCM. A piezo disc is loudest near
+its resonance, so the test firmware starts with a sweep.
+
+Three pins, matched by the printed marks (their order varies between modules):
+
+| Module mark | S3 SuperMini | Why |
+|---|---|---|
+| `-` | `GND` | ground |
+| middle (unlabelled, often `+`) | `3V3` | 5 V is louder if the module is rated for it |
+| `S` | `GPIO7` | the signal the buzzer turns into sound |
+
+```bash
+pio run -e buzzer_test -t upload     # then press RESET
+pio device monitor
+```
+
+It sweeps 100 Hz → 5 kHz so you can hear where yours peaks, then plays the pet
+tunes. Measured on the board:
+
+```
+tune Hello   290ms
+tune Blip    30ms
+tune Happy   420ms
+...
+```
+
+Each duration equals the sum of that tune's note lengths, so matching numbers
+mean the timing is right even before you trust your ears.
+
+**Silent sweep?** The module is an *active* buzzer (it has its own oscillator and
+wants DC, not a frequency), the `S` wire is on the wrong pad, or the middle pin
+is not powered. Passive and active look identical — the giveaway is whether it
+beeps when you connect it straight to 3V3 and GND.
+
 ## Hearing it for the first time
 
 `env:beep_test` plays every effect in turn and logs each one, so a new amp can be

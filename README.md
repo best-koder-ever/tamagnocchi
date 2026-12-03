@@ -72,6 +72,7 @@ pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
 pio run -e selftest -t upload    # board bring-up: chip info + GPIO2 blink
 pio run -e hello_screen -t upload # screen bring-up: I2C scan + hello-world card
 pio run -e beep_test -t upload    # audio bring-up: plays every effect on GPIO8
+pio run -e buzzer_test -t upload  # passive buzzer: resonance sweep + tunes
 pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
 pio run -e s3_bridge -t upload   # ESP32-S3 companion: Wi-Fi time + telemetry
 pio device monitor               # 115200 baud serial log

@@ -26,11 +26,12 @@ pio run                     # builds all 7 envs
 pio run -e selftest -t upload   # board bring-up test
 pio run -e hello_screen -t upload  # I2C scan + hello-world card on the OLED
 pio run -e beep_test -t upload     # audio bring-up, plays every effect
+pio run -e buzzer_test -t upload    # passive buzzer sweep + tunes (GPIO7)
 python3 tools/make_audio_clips.py  # regenerate include/audio_clips.h
 ```
 
 Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
-`pico`, `selftest`, `hello_screen`, `beep_test`.
+`pico`, `selftest`, `hello_screen`, `beep_test`, `buzzer_test`.
 
 ## Board facts (verified)
 
@@ -51,6 +52,8 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
+- A passive buzzer is **not** driven with PCM: it needs `ledcWriteTone()` at the
+  note frequency. `env:buzzer_test` sweeps to find its resonance.
 - Audio has two backends: I2S (MAX98357A) and PWM (any analog amp via an
   RC low-pass, works on RP2040 too). The user's amp board has **trim pots**, so
   it is the analog/PWM kind unless the chip says otherwise.
