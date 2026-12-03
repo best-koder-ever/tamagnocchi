@@ -19,8 +19,9 @@ constexpr uint8_t kPinTftBlk = 21;
 constexpr uint8_t kPinJoyX = 26;  // ADC0
 constexpr uint8_t kPinJoyY = 27;  // ADC1
 constexpr uint8_t kPinJoySw = 22;
-constexpr uint16_t kWidth = 128;
-constexpr uint16_t kHeight = 160;
+// This stick reads lower on the Y axis when pushed away, so flip it here and
+// keep "y positive = pushed away" everywhere else.
+constexpr bool kInvertY = true;
 constexpr uint16_t kAdcMax = 4095;
 constexpr uint16_t kDeadZone = 250;  // +- around centre, pots are noisy
 constexpr uint32_t kReportMs = 100;
@@ -29,10 +30,11 @@ constexpr uint8_t kPinAssist = 15;  // GP15 = physical pin 20: a 3.3 V source fo
 constexpr uint8_t kPinLed = 25;     // onboard LED: proof the chip is running
 constexpr uint32_t kLedMs = 500;
 constexpr uint32_t kDrawMs = 33;     // ~30 fps
-// centre of the pad area, kept 8 px inside the frame so a dot erase never
-// touches the border
-const auto kCx = static_cast<int16_t>(128 / 2);
-const auto kCy = static_cast<int16_t>((160 - 46) / 2 + 40);
+// Geometry follows whatever rotation is active, so kRotation can be changed
+// (or cycled with the joystick button) without touching the drawing code.
+uint16_t scrW = 128, scrH = 160;
+int16_t scrCx = 64, scrCy = 97;
+uint8_t rotation = 0;
 
 Adafruit_ST7735 tft(kPinTftCs, kPinTftDc, kPinTftRst);
 uint32_t lastReport = 0;
@@ -42,7 +44,7 @@ bool ledOn = false;
 
 uint32_t lastDraw = 0;
 int16_t dotX = 0, dotY = 0;
-bool dotPressed = false, dotSeen = false;
+bool dotPressed = false, dotSeen = false, wasPressed = false;
 
 struct Stick {
   uint16_t rawX = 0;
@@ -106,6 +108,7 @@ Stick readStick() {
   const int centre = kAdcMax / 2;
   int dx = static_cast<int>(s.rawX) - centre;
   int dy = static_cast<int>(s.rawY) - centre;
+  if (kInvertY) dy = -dy;
   if (abs(dx) < kDeadZone) dx = 0;
   if (abs(dy) < kDeadZone) dy = 0;
   s.x = static_cast<int16_t>(constrain(dx * 100 / (centre - kDeadZone), -100, 100));
@@ -136,9 +139,9 @@ void drawStatic() {
   tft.setTextColor(ST77XX_WHITE);
   tft.setCursor(6, 26);
   tft.print(F("pico + joystick test"));
-  tft.drawRect(4, 40, kWidth - 8, kHeight - 46, ST77XX_WHITE);
-  tft.drawFastVLine(kCx, 41, kHeight - 48, kCross);
-  tft.drawFastHLine(4, kCy, kWidth - 8, kCross);
+  tft.drawRect(4, 40, scrW - 8, scrH - 46, ST77XX_WHITE);
+  tft.drawFastVLine(scrCx, 41, scrH - 48, kCross);
+  tft.drawFastHLine(4, scrCy, scrW - 8, kCross);
 }
 
 // Erase only the dot's own square and put back whatever it covered, so the
@@ -146,8 +149,8 @@ void drawStatic() {
 void eraseDot(int16_t x, int16_t y) {
   const int16_t x0 = x - 8, y0 = y - 8;
   tft.fillRect(x0, y0, 16, 16, ST77XX_BLACK);
-  if (kCx >= x0 && kCx < x0 + 16) tft.drawFastVLine(kCx, y0, 16, kCross);
-  if (kCy >= y0 && kCy < y0 + 16) tft.drawFastHLine(x0, kCy, 16, kCross);
+  if (scrCx >= x0 && scrCx < x0 + 16) tft.drawFastVLine(scrCx, y0, 16, kCross);
+  if (scrCy >= y0 && scrCy < y0 + 16) tft.drawFastHLine(x0, scrCy, 16, kCross);
 }
 
 void drawDot(int16_t x, int16_t y, bool pressed) {
@@ -160,6 +163,8 @@ void drawDot(int16_t x, int16_t y, bool pressed) {
 }
 
 }  // namespace
+
+void applyRotation();
 
 void setup() {
   Serial.begin(115200);
@@ -196,12 +201,23 @@ void setup() {
                                              : "high at rest - fine");
 
   tft.initR(INITR_BLACKTAB);  // 1.8" 128x160 red module
-  tft.setRotation(0);
-  Serial.printf("tft: %dx%d\n", tft.width(), tft.height());
   colourTest();
-  drawStatic();
+  applyRotation();
+  Serial.println("[screen] press the stick button to cycle rotation 0-3 and keep the one you like");
   Serial.println("if the colour test was anything but red/green/blue/white,");
   Serial.println("try INITR_GREENTAB or setRotation(1) in src/pico_screen/main.cpp");
+}
+
+void applyRotation() {
+  tft.setRotation(rotation);
+  scrW = tft.width();
+  scrH = tft.height();
+  scrCx = scrW / 2;
+  scrCy = static_cast<int16_t>((scrH - 46) / 2 + 40);
+  drawStatic();
+  dotSeen = false;
+  Serial.printf("[screen] rotation %u: %ux%u (press the stick to cycle)\n",
+                rotation, scrW, scrH);
 }
 
 void loop() {
@@ -236,10 +252,16 @@ void loop() {
     }
   }
 
+  if (s.pressed && !wasPressed) {
+    rotation = (rotation + 1) & 3;
+    applyRotation();
+  }
+  wasPressed = s.pressed;
+
   if (millis() - lastDraw >= kDrawMs) {
     lastDraw = millis();
-    const int16_t px = constrain(kCx + s.x * (kWidth / 2 - 20) / 100, 14, kWidth - 14);
-    const int16_t py = constrain(kCy - s.y * (kHeight / 2 - 34) / 100, 50, kHeight - 16);
+    const int16_t px = constrain(scrCx + s.x * (scrW / 2 - 20) / 100, 14, scrW - 14);
+    const int16_t py = constrain(scrCy - s.y * (scrH / 2 - 34) / 100, 50, scrH - 16);
     if (px != dotX || py != dotY || s.pressed != dotPressed) {
       if (dotSeen) eraseDot(dotX, dotY);
       drawDot(px, py, s.pressed);

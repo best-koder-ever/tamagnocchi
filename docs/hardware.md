@@ -324,7 +324,16 @@ pio device monitor -b 115200
 ```
 
 On boot the panel flashes red, green, blue, white, then draws a frame with a
-dot that follows the stick; pressing the stick fills the dot yellow. Over
+dot that follows the stick.
+
+**Rotation is not fixed yet:** pressing the stick button cycles 0 → 1 → 2 → 3,
+and the console prints the size for each (`[screen] rotation 1: 160x128`). Pick
+the one you want on the device, then bake it in by changing the `rotation = 0;`
+initialiser in [src/pico_screen/main.cpp](../src/pico_screen/main.cpp).
+
+The Y axis is inverted in `readStick()` (`kInvertY = true`) because this stick
+reads lower when pushed away; flip that constant if the next stick behaves the
+opposite way. Over
 serial you get ten lines a second:
 
 ```
