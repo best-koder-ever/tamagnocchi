@@ -94,6 +94,58 @@ sample count ÷ 8000, so if they match, the sample clock is right. Silence with
 correct timings means the amp side is wrong (power, input pad, or the pot turned
 down); wrong timings mean the timing loop is starving.
 
+## Sound sensor modules are not amplifiers
+
+A red board with a black electret capsule, one 8-pin op-amp or comparator
+(LM393 / LM358), a sensitivity pot and a 3-pin header is a **microphone**
+module, not an amp. The signal flows the wrong way: it turns air pressure into
+a small voltage. Its output is a high-impedance analog envelope meant for an ADC
+pin, with a few tens of milliamps at most — into an 8 Ω speaker that is
+effectively zero, and the op-amp would be loaded into distortion.
+
+What it *is* good for: letting the pet hear you.
+
+```
+   module            S3 SuperMini
+   VCC  ------------- 3V3
+   GND  ------------- GND
+   AO   ------------- GPIO4      (ADC1 channel 3, free in the pin map)
+   DO   ------------- (optional) GPIO11 for a loudness threshold interrupt
+```
+
+`analogRead(GPIO4)` gives 0–4095; track a decaying peak instead of the raw
+sample to get a usable "loudness" number:
+
+```cpp
+uint16_t peak = 0;
+uint16_t level = 0;
+void pollSound() {
+  const uint16_t sample = analogRead(4);
+  const uint16_t deviation = sample > 2048 ? sample - 2048 : 2048 - sample;
+  if (deviation > peak) peak = deviation;
+  if ((millis() % 20) == 0) {   // 50 Hz envelope update
+    level = peak;
+    peak = 0;
+  }
+}
+```
+
+The module's pot sets the DO threshold, not the gain you hear. Use ADC1 pins
+(GPIO1–10) rather than ADC2 (GPIO11–20), which is unavailable while Wi-Fi is on.
+
+## Ok, so what drives the speaker?
+
+Cheapest working option first:
+
+| Option | Cost | Quality | Notes |
+|---|---|---|---|
+| The piezo buzzer you already have | free | tones only, quite loud | drive directly from a PWM pin, no amp, no RC filter |
+| PAM8302 / PAM8403 module | ~€2 | good, real audio | `beginPwm()` + RC filter, or a MAX98357A for I²S |
+| One NPN (2N3904/BC547) + 1 kΩ base resistor | ~€0.05 | crude and buzzy | pin → resistor → base, collector → speaker → 5 V, emitter → GND. Fine for beeps, bad for voice |
+
+The code already supports all of them through the same `play()` call, so the
+amplifier choice does not change the firmware.
+
 ## What is in flash right now
 
 `include/audio_clips.h` holds six placeholder effects, 8 kHz / 8-bit unsigned

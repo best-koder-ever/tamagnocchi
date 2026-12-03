@@ -48,6 +48,9 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **Open question:** `src/bridge/main.cpp` puts the UART link on GPIO17/18, but
   the offset above implies this clone only breaks out about GPIO2-14. Confirm
   the pad labels before wiring the Pico link, then move it to free pads.
+- **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
+  analog output to an ADC1 pin, envelope-detected. The red mic module on the
+  bench is not an amplifier and cannot drive a speaker.
 - Audio has two backends: I2S (MAX98357A) and PWM (any analog amp via an
   RC low-pass, works on RP2040 too). The user's amp board has **trim pots**, so
   it is the analog/PWM kind unless the chip says otherwise.
