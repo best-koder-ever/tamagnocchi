@@ -82,8 +82,20 @@ for bar, chord in enumerate(CHORDS):
 for bar, off, length, note in MELODY:
     add(bar * BAR + off * BEAT, length * BEAT, midi_hz(note), 0.30, 'lead', detune=0.004)
 
+def rms_db(sig):
+    import math
+    r = math.sqrt(sum(v * v for v in sig) / len(sig)) or 1e-9
+    return 20 * math.log10(min(1.0, r))
+
+before = rms_db(buf)
+# A bare pin cannot be driven harder, so spend the headroom the file has left:
+# gentle soft-clip raises the average level without hard distortion.
+drive = 2.2
+buf = [__import__("math").tanh(v * drive) / __import__("math").tanh(drive) for v in buf]
+after = rms_db(buf)
+
 peak = max(abs(v) for v in buf) or 1.0
-norm = 0.85 / peak
+norm = 0.98 / peak
 n_in, n_out = int(0.030 * SR), int(0.400 * SR)
 for i in range(len(buf)):
     v = buf[i] * norm
@@ -101,3 +113,5 @@ with wave.open('data/music_10s.wav', 'w') as w:
 
 print(f'wrote data/music_10s.wav: {len(buf)} samples, {len(buf)/SR:.2f} s, '
       f'peak {max(abs(v) for v in buf):.2f}, first {buf[0]:+.4f}, last {buf[-1]:+.4f}')
+print(f'loudness: {before:+.1f} dBFS RMS -> {after:+.1f} dBFS RMS '
+      f'({after - before:+.1f} dB from soft-clip and full-scale normalisation)')
