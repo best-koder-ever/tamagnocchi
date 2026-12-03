@@ -167,6 +167,10 @@ fixed ≈24 dB gain, analog input. It is a good amp — the honest question is
 whether it improves anything, and the answer is: it depends entirely on what
 feeds it.
 
+**Status: planned, not yet wired.** Everything below is reasoning from the
+datasheet and from how the PWM path is configured, not a measurement on this
+board. The three-phase test in `env:beep_test` exists to turn it into one.
+
 ### It amplifies, it does not convert
 
 The S3 has **no DAC**. The two realistic sources are:
