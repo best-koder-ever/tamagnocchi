@@ -57,6 +57,7 @@ them in.
 | [Second screen: TFT B on the same bus](docs/wiring/wiring-pico-tft-b.svg) ([png](docs/wiring/wiring-pico-tft-b.png)) | 9 |
 | [Speaker: 8 ohm straight onto the Pico](docs/wiring/wiring-pico-speaker.svg) ([png](docs/wiring/wiring-pico-speaker.png)) | 2 |
 | [Speaker through the PAM8403 amplifier](docs/wiring/wiring-pico-pam.svg) ([png](docs/wiring/wiring-pico-pam.png)) | 5 |
+| [GP6 filter, magnified: 1 k + 10 nF](docs/wiring/wiring-pico-gp6-filter.svg) ([png](docs/wiring/wiring-pico-gp6-filter.png)) | 2 |
 | [Joystick: KY-023 to the Pico](docs/wiring/wiring-pico-stick.svg) ([png](docs/wiring/wiring-pico-stick.png)) | 5 |
 | [OLED to the ESP32-S3 SuperMini](docs/wiring/wiring-oled-s3.svg) ([png](docs/wiring/wiring-oled-s3.png)) | 4 |
 
@@ -190,6 +191,8 @@ docs/wiring/wiring-pico-stick.svg  joystick to Pico, 5 wires (vector)
 docs/wiring/wiring-pico-stick.png  same diagram, raster
 docs/wiring/wiring-pico-pam.svg    Pico to PAM8403 to one speaker (vector)
 docs/wiring/wiring-pico-pam.png    same diagram, raster
+docs/wiring/wiring-pico-gp6-filter.svg  GP6 filter magnified: 1k + 10nF (vector)
+docs/wiring/wiring-pico-gp6-filter.png  same diagram, raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 docs/architecture.md   full dual-board plan: workload split, pins, power

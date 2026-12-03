@@ -456,6 +456,10 @@ Only one pin of the anti-phase pair is used now - GP7 becomes free.
 
 ### The fewest parts that work
 
+Sheet, magnified: [wiring-pico-gp6-filter.svg](wiring/wiring-pico-gp6-filter.svg)
+([png](wiring/wiring-pico-gp6-filter.png)) - the two parts, the cap value and
+its voltage rating, and the pin next door that gives the short ground return.
+
 Two parts is the floor, and it has to be one of each - a resistor alone does not
 filter, a capacitor alone does not either.
 
