@@ -249,6 +249,22 @@ sheet alone — `VCC` + `LED+` on 36, `GND` + `LED-` on 38 — and the stick add
 fourth. A breadboard rail fed from those two pads is much tidier than stacking
 dupont leads.
 
+### The picture flickers, then the screen goes black but stays lit
+
+Two separate bugs, both in the draw loop of the first test build:
+
+- **Flicker:** it called `fillScreen(BLACK)` and redrew the whole frame at
+  30 fps, so every frame showed the clear. The frame is now drawn once and only
+  the dot's own 16x16 square is erased and redrawn.
+- **Black but lit:** `Serial.printf` blocks when nothing is reading the port and
+  the USB buffer fills. The loop stalled just after a full-screen clear, so the
+  panel was left black with the backlight still on. Every print is now guarded
+  by `Serial.availableForWrite()`, so a missing monitor can never freeze the
+  display.
+
+Both only matter when the board runs without a serial monitor attached, which
+is exactly how it will be used in the final toy.
+
 ### If the screen stays black and the stick reads near zero
 
 Both at once almost always means **the 3V3 rail is not live**. The Pico has

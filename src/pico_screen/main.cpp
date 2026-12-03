@@ -29,6 +29,10 @@ constexpr uint8_t kPinAssist = 15;  // GP15 = physical pin 20: a 3.3 V source fo
 constexpr uint8_t kPinLed = 25;     // onboard LED: proof the chip is running
 constexpr uint32_t kLedMs = 500;
 constexpr uint32_t kDrawMs = 33;     // ~30 fps
+// centre of the pad area, kept 8 px inside the frame so a dot erase never
+// touches the border
+const auto kCx = static_cast<int16_t>(128 / 2);
+const auto kCy = static_cast<int16_t>((160 - 46) / 2 + 40);
 
 Adafruit_ST7735 tft(kPinTftCs, kPinTftDc, kPinTftRst);
 uint32_t lastReport = 0;
@@ -37,6 +41,8 @@ uint32_t lastLed = 0;
 bool ledOn = false;
 
 uint32_t lastDraw = 0;
+int16_t dotX = 0, dotY = 0;
+bool dotPressed = false, dotSeen = false;
 
 struct Stick {
   uint16_t rawX = 0;
@@ -118,7 +124,9 @@ void colourTest() {
   tft.fillScreen(ST77XX_BLACK);
 }
 
-void drawUi(const Stick& s) {
+constexpr uint16_t kCross = 0x2945;
+
+void drawStatic() {
   tft.fillScreen(ST77XX_BLACK);
   tft.setTextColor(ST77XX_CYAN);
   tft.setTextSize(2);
@@ -128,21 +136,26 @@ void drawUi(const Stick& s) {
   tft.setTextColor(ST77XX_WHITE);
   tft.setCursor(6, 26);
   tft.print(F("pico + joystick test"));
-
-  // frame and crosshair
   tft.drawRect(4, 40, kWidth - 8, kHeight - 46, ST77XX_WHITE);
-  const int16_t cx = (kWidth - 8) / 2 + 4;
-  const int16_t cy = (kHeight - 46) / 2 + 40;
-  tft.drawFastVLine(cx, 41, kHeight - 48, 0x2945);
-  tft.drawFastHLine(4, cy, kWidth - 8, 0x2945);
+  tft.drawFastVLine(kCx, 41, kHeight - 48, kCross);
+  tft.drawFastHLine(4, kCy, kWidth - 8, kCross);
+}
 
-  const int16_t px = constrain(cx + s.x * (kWidth / 2 - 10) / 100, 6, kWidth - 8);
-  const int16_t py = constrain(cy - s.y * (kHeight / 2 - 26) / 100, 42, kHeight - 8);
-  if (s.pressed) {
-    tft.fillCircle(px, py, 6, ST77XX_YELLOW);
+// Erase only the dot's own square and put back whatever it covered, so the
+// screen is never cleared while it is being looked at.
+void eraseDot(int16_t x, int16_t y) {
+  const int16_t x0 = x - 8, y0 = y - 8;
+  tft.fillRect(x0, y0, 16, 16, ST77XX_BLACK);
+  if (kCx >= x0 && kCx < x0 + 16) tft.drawFastVLine(kCx, y0, 16, kCross);
+  if (kCy >= y0 && kCy < y0 + 16) tft.drawFastHLine(x0, kCy, 16, kCross);
+}
+
+void drawDot(int16_t x, int16_t y, bool pressed) {
+  if (pressed) {
+    tft.fillCircle(x, y, 6, ST77XX_YELLOW);
   } else {
-    tft.drawCircle(px, py, 6, ST77XX_GREEN);
-    tft.drawPixel(px, py, ST77XX_GREEN);
+    tft.drawCircle(x, y, 6, ST77XX_GREEN);
+    tft.drawPixel(x, y, ST77XX_GREEN);
   }
 }
 
@@ -186,38 +199,51 @@ void setup() {
   tft.setRotation(0);
   Serial.printf("tft: %dx%d\n", tft.width(), tft.height());
   colourTest();
+  drawStatic();
   Serial.println("if the colour test was anything but red/green/blue/white,");
   Serial.println("try INITR_GREENTAB or setRotation(1) in src/pico_screen/main.cpp");
 }
 
 void loop() {
   const Stick s = readStick();
-  if (millis() - lastReport >= kReportMs) {
+
+  if (Serial.availableForWrite() >= 96 && millis() - lastReport >= kReportMs) {
     lastReport = millis();
     Serial.printf("VRx=%4u VRy=%4u SW=%d  x=%4d y=%4d\n", s.rawX, s.rawY,
                   s.pressed ? 1 : 0, s.x, s.y);
   }
+
   if (millis() - lastLed >= kLedMs) {
     lastLed = millis();
     ledOn = !ledOn;
     digitalWrite(kPinLed, ledOn ? HIGH : LOW);
   }
+
   if (millis() - lastWiring >= kWiringMs) {
     lastWiring = millis();
-    const AxisVerdict vx = checkAxis(kPinJoyX);
-    const AxisVerdict vy = checkAxis(kPinJoyY);
-    const uint16_t vsysRaw = analogRead(29);
-    const uint32_t vsysMv = static_cast<uint32_t>(vsysRaw) * 3300UL * 3UL / 4095UL;
-    Serial.printf("[wiring] VSYS %lu mV | VRx low %4u high %4u swing %4u %-13s | "
-                  "VRy low %4u high %4u swing %4u %-13s | SW %s | GP15 %s\n",
-                  static_cast<unsigned long>(vsysMv),
-                  vx.down, vx.up, vx.swing, vx.state,
-                  vy.down, vy.up, vy.swing, vy.state,
-                  digitalRead(kPinJoySw) == LOW ? "LOW" : "high",
-                  "3.3V");
+    if (Serial.availableForWrite() >= 160) {
+      const AxisVerdict vx = checkAxis(kPinJoyX);
+      const AxisVerdict vy = checkAxis(kPinJoyY);
+      const uint16_t vsysRaw = analogRead(29);
+      const uint32_t vsysMv = static_cast<uint32_t>(vsysRaw) * 3300UL * 3UL / 4095UL;
+      Serial.printf("[wiring] VSYS %lu mV | VRx low %4u high %4u swing %4u %-13s | "
+                    "VRy low %4u high %4u swing %4u %-13s | SW %s | GP15 %s\n",
+                    static_cast<unsigned long>(vsysMv),
+                    vx.down, vx.up, vx.swing, vx.state,
+                    vy.down, vy.up, vy.swing, vy.state,
+                    digitalRead(kPinJoySw) == LOW ? "LOW" : "high",
+                    "3.3V");
+    }
   }
+
   if (millis() - lastDraw >= kDrawMs) {
     lastDraw = millis();
-    drawUi(s);
+    const int16_t px = constrain(kCx + s.x * (kWidth / 2 - 20) / 100, 14, kWidth - 14);
+    const int16_t py = constrain(kCy - s.y * (kHeight / 2 - 34) / 100, 50, kHeight - 16);
+    if (px != dotX || py != dotY || s.pressed != dotPressed) {
+      if (dotSeen) eraseDot(dotX, dotY);
+      drawDot(px, py, s.pressed);
+      dotX = px; dotY = py; dotPressed = s.pressed; dotSeen = true;
+    }
   }
 }
