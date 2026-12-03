@@ -419,6 +419,47 @@ So:
   back; it shares the SPI bus with the display and needs its own CS pin.
   Decode MP3 with `ESP32-audioI2S`; the 2 MB PSRAM makes that comfortable.
 
+### If the Pico plays the music, the card should go with it
+
+The obvious-sounding idea is to keep the card on the S3 and stream the samples
+to the Pico. The link cannot carry it:
+
+| Audio | Bytes/s | at 460 800 baud (46 KB/s) | at 921 600 baud (92 KB/s) |
+| --- | --- | --- | --- |
+| 16-bit mono 22.05 kHz | 44 100 | 96 % — no headroom | 48 % — tight |
+| 16-bit mono 11 kHz | 22 050 | 48 % | 24 % |
+| 16-bit stereo 44.1 kHz | 176 400 | impossible | impossible |
+
+So streaming caps out around **8-bit 22 kHz or 16-bit 11 kHz**, which is the
+quality the S3's own PWM already delivers. The link work buys nothing.
+
+Putting the SD reader on the **Pico** is four wires, because it joins the SPI
+bus the TFTs already use and only `MISO` and `CS` are new:
+
+| SD pin | Pico pad | Note |
+| --- | --- | --- |
+| `VCC` | 3V3 (36) | 3.3 V |
+| `GND` | GND (38) | |
+| `SCK` | `GP18` (24) | already wired to both TFTs |
+| `MOSI` | `GP19` (25) | already wired to both TFTs |
+| `MISO` | `GP12` (16) | the one line the TFTs do not use |
+| `CS` | `GP13` (17) | must differ from both screens |
+
+A card on SPI moves 1.5-3 MB/s, so it is never the bottleneck. Initialise at
+4 MHz then raise the clock, add 10 uF across the module (cards spike on access
+and a brown-out looks like a dead card), and let each device's `CS` isolate it
+from the two displays.
+
+**One SD card cannot be shared by both boards.** SD is SPI, and two masters on
+one bus drive `SCK` and `MOSI` into the same card with no arbitration; they
+corrupt each other's commands and can latch the card into a bad state. Pick one
+owner.
+
+**Where the bytes come from does not change the sound.** Only the output stage
+does: S3 PWM 8-bit (~50 dB), Pico PWM 12-bit (~74 dB), I2S 16-bit (~98 dB). So
+Pico + 12-bit PWM + WAV from SD is good, and so is S3 + I2S DAC with the card
+left exactly where it is.
+
 ## Where it sits in the architecture
 
 Audio runs on the **S3**, not the Pico: it has I²S hardware with DMA, 2 MB of
