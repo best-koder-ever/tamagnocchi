@@ -50,6 +50,11 @@ Environment list: `esp32dev`, `esp32s3`, `esp32s3_supermini`, `s3_bridge`,
 - **Open question:** `src/bridge/main.cpp` puts the UART link on GPIO17/18, but
   the offset above implies this clone only breaks out about GPIO2-14. Confirm
   the pad labels before wiring the Pico link, then move it to free pads.
+- **ADC arithmetic on the SuperMini:** ADC1 is GPIO1-10 only, ADC2 (GPIO11-20)
+  is unusable while Wi-Fi runs. With buttons on 1/2/3, I2C on 5/6, buzzer 7 and
+  audio on 8/9/10, exactly one ADC1 pin is left (GPIO4). A joystick needs two
+  analog axes, so it does not fit on the S3 without moving the buttons - this is
+  why the joystick plan moves to the Pico.
 - **GPIO4 is reserved for a sound sensor** (electret + LM393/LM358 board):
   analog output to an ADC1 pin, envelope-detected. The red mic module on the
   bench is not an amplifier and cannot drive a speaker.
