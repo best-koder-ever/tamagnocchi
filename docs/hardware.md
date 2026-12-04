@@ -352,6 +352,15 @@ problem. Four things in `src/tests/pico_audio` deal with it:
 - **Idle at 50 % duty** (`2048` of `4095`) on both pins means the differential
   is 0 V whenever audio is not playing.
 - **20 ms gain ramps** in and out, so the first and last samples are not a step.
+  The fade-out ramps the **last sample written**, not mid-scale: an earlier
+  version jumped to mid-scale the moment playback stopped, which is a step of
+  up to 93 counts out of 512 and is heard as a click on every stop. If you only
+  remember one thing about pops: a ramp has to start from where the signal
+  actually is.
+- **Rounding, not truncation.** `scaled >> shift` always rounds down, biasing
+  every sample by half a step - a small DC offset plus crossover distortion at
+  low levels. Adding half a step before the shift and clamping at both ends
+  removes it.
 - **The PWM is never switched off mid-signal** - it stays running at mid-scale.
   Disabling the slice is the usual cause of the "pop people chase with a
   capacitor".

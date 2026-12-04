@@ -82,20 +82,43 @@ inline void writePins(uint16_t dutyA) {
   analogWrite(kPinB, kRange - dutyA);  // anti-phase
 }
 
+// Round instead of truncating. Truncation biases every sample down by half a
+// step, which is a DC offset plus crossover distortion at low levels - the
+// usual "grainy" sound below -40 dB. The clamp stops a rounded peak from
+// wrapping past full scale.
+inline uint16_t dutyOf(int32_t scaled) {
+  const int32_t q = (scaled + (1 << (kShift - 1))) >> kShift;
+  const int32_t d = static_cast<int32_t>(kMid) + q;
+  if (d < 0) return 0;
+  if (d > static_cast<int32_t>(kRange)) return kRange;
+  return static_cast<uint16_t>(d);
+}
+
+inline void playSample(int32_t scaled) {
+  const uint16_t duty = dutyOf(scaled);
+  analogWrite(kPinA, duty);
+  analogWrite(kPinB, kRange - duty);
+}
+
+// The last sample handed to the PWM. The fade-out ramps *this* down instead of
+// jumping to mid-scale: that jump was a step from wherever the music happened
+// to be to silence, and it is exactly the click heard when playback stops.
+int16_t gLast = 0;
+
 // 22.05 kHz sample clock. Everything here must stay short: ~5900 cycles budget.
 bool onSample(repeating_timer_t*) {
   if (!gPlaying) {
     if (gGain > 0.0f) {                        // fading out, never a hard cut
       gGain -= gGainStep;
       if (gGain < 0.0f) gGain = 0.0f;
-      writePins(kMid);
+      playSample(static_cast<int32_t>(gLast * gGain * kVolume));
     }
     return true;
   }
   if (gGain < 1.0f) gGain += gGainStep;        // fade in
   const int16_t s = reinterpret_cast<const int16_t*>(gPcm)[gPos];
-  const int32_t scaled = static_cast<int32_t>(s * gGain * kVolume);
-  writePins(static_cast<uint16_t>(kMid + (scaled >> kShift)));
+  gLast = s;
+  playSample(static_cast<int32_t>(s * gGain * kVolume));
   if (++gPos >= gSamples) {
     gPlaying = false;
     gPos = 0;
