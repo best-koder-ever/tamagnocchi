@@ -16,6 +16,7 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | Joystick | centred at 2062/2066, `kInvertY` set |
 | Speaker on GP6/GP7 | plays, quiet - about 4 mW, that is the pin's ceiling |
 | **Amp path** | **works.** `pico_audio_amp`: 10-bit, 130 kHz carrier, 12 %, `4k7` + `222` + `105K` into `L`, 3 W speaker across `L+`/`L-` |
+| Amp, divider build | `pico_audio_amp_div`: same, plus a `1k2` shunt = 4.9:1, samples at 88 % - the hiss fix, waiting on the resistor |
 | PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
 | Sound through the amp | **works**, load is a 3 W speaker |
 
@@ -55,6 +56,11 @@ by reading the PWM registers back: 130.0 kHz.
 Doing it again, the cleaner build is `pico_audio_amp_div` with a `1k` shunt after
 the `4k7`: the divider sets the level in hardware, the samples stay at full
 scale, and the music lands 16 dB above the carrier instead of 2 dB under it.
+
+**Hiss is the price of attenuating in software.** 10-bit PWM has 62 dB of range;
+at 12 % volume only ~44 dB of it is left above the noise, which is audible. The
+`1k2` shunt moves the attenuation into hardware so the samples run at 88 %, and
+the hiss drops ~17 dB with no part change beyond that resistor.
 
 **Parts on the bench:** the ceramics are `222` (2.2 nF - the only usable filter
 cap), `105K` (1 uF - the series DC block), and `221`/`471`/`47` (all far too

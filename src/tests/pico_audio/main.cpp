@@ -113,15 +113,18 @@ void setup() {
 
   Serial.println();
   Serial.println("tamagnocchi pico audio test");
-  Serial.printf("[pins] GP%u + GP%u complementary PWM, %lu Hz carrier, 12-bit\n",
-                kPinA, kPinB, static_cast<unsigned long>(kCarrierHz));
+  Serial.printf("[pins] GP%u + GP%u complementary PWM, %lu Hz carrier, %u-bit\n",
+                kPinA, kPinB, static_cast<unsigned long>(kCarrierHz),
+                static_cast<unsigned>(AUDIO_PWM_BITS));
 
   if (!parseWav()) {
     Serial.println("[wav] NOT FOUND - check board_build.embed_files in platformio.ini");
     while (true) delay(1000);
   }
-  Serial.printf("[wav] %u samples, %.2f s at 22050 Hz\n",
-                static_cast<unsigned>(gSamples), gSamples / 22050.0);
+  // printf("%.2f") prints nothing on arduino-pico, so report milliseconds.
+  Serial.printf("[wav] %u samples, %u ms at 22050 Hz\n",
+                static_cast<unsigned>(gSamples),
+                static_cast<unsigned>(gSamples * 1000UL / 22050UL));
 
   analogWriteFreq(kCarrierHz);
   analogWriteRange(kRange);

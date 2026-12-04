@@ -428,19 +428,34 @@ frequency is **2.1 V peak** - *louder than full-scale audio at 1.65 V peak*. A
 
 So two things have to be true at once: a carrier well above the filter corner,
 **and** the samples near full scale rather than turned down in software. The way
-to have both is a `1k` shunt after the `4k7`, which sets the level in hardware so
-the software can stay at 100 %:
+to have both is a shunt after the `4k7`, which sets the level in hardware so the
+software can stay near full scale:
 
 ```
 GP6 ----[ 4k7 ]----+----[ 1uF ]---- L
                    |
-              [ 222 ]   [ 1k ]
-                   |       |
-                  GND ---- GND        <- 5.7:1, and the 222 still filters
+              [ 222 ]  [ 1k2 ]
+                   |      |
+                  GND --- GND       <- 4.9:1, and the 222 still filters
 ```
 
-`pio run -e pico_audio_amp_div -t upload` is that build. Use `pico_audio_amp`
-(12 %, no shunt) only while the shunt is not fitted.
+`4k7` over `1k2` is **4.9 : 1**, which lands full-scale audio right at the amp's
+bridge swing; `1k` gives 5.7 : 1 and 1 dB more headroom, either is fine.
+
+`pio run -e pico_audio_amp_div -t upload` is that build - 88 % of full scale, so
+there is a decibel of headroom on the peaks. Use `pico_audio_amp` (12 %, no
+shunt) only while the shunt is not fitted.
+
+**The same resistor is the cure for hiss.** Ten-bit PWM has 62 dB of range, but
+turning the *samples* down to 12 % throws 18 dB of that away: the music sits
+only ~44 dB above the quantisation noise, which is audible as a steady hiss on a
+3 W speaker. The divider does not change the noise, it puts the music back up
+where it belongs - 88 % of full scale instead of 12 % - so the hiss drops by
+about 17 dB without touching a component value. If hiss remains *between*
+tracks, when the duty is at mid-scale and no audio is playing, then it is not
+quantisation: it is the carrier or the amp, and the next lever is a second `222`
+in parallel (halving the corner to 7.7 kHz) to push the carrier down another
+6 dB.
 
 Sheet: [wiring-pico-amp-quality.svg](wiring/wiring-pico-amp-quality.svg)
 ([png](wiring/wiring-pico-amp-quality.png)) - the divider drawn out, the
