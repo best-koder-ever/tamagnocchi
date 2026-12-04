@@ -1,17 +1,17 @@
-"""PlatformIO pre-build: put data/music_10s.wav in flash as .rodata.
+"""PlatformIO pre-build: put data/music.wav in flash as .rodata.
 
 Passing a binary straight to the linker drops it in .data (RAM), which does not
 fit; objcopy with --rename-section puts it in .rodata, which lives in flash on
 the RP2040. The resulting object is appended to the link line, and the bytes are
-reachable as _binary_data_music_10s_wav_start/_end.
+reachable as _binary_data_music_wav_start/_end.
 """
 Import("env")
 import os, subprocess
 
 project = env.subst("$PROJECT_DIR")
-src_rel = os.path.join("data", "music_10s.wav")   # relative: keeps the symbol name short
+src_rel = os.path.join("data", "music.wav")      # relative: keeps the symbol name short
 src = os.path.join(project, src_rel)
-obj = os.path.join(env.subst("$BUILD_DIR"), "music_10s.o")
+obj = os.path.join(env.subst("$BUILD_DIR"), "music.o")
 objcopy = os.path.join(env.subst("$PIOPACKAGES_DIR"), "toolchain-rp2040-earlephilhower",
                        "bin", "arm-none-eabi-objcopy")
 if not os.path.exists(objcopy):

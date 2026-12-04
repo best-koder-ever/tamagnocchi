@@ -447,20 +447,20 @@ the link.
 
 ## Playing a track you already have
 
-The player is not tied to `data/music_10s.wav`. Anything you are entitled to use
+The player is not tied to `data/music.wav`. Anything you are entitled to use
 can be dropped in its place:
 
 ```bash
 # 22.05 kHz, mono, 16-bit - what the timer in pico_audio expects
-ffmpeg -i yours.wav -ac 1 -ar 22050 -c:a pcm_s16le data/music_10s.wav
+ffmpeg -i yours.wav -ac 1 -ar 22050 -c:a pcm_s16le data/music.wav
 
 pio run -e pico_audio_amp -t upload     # rebuild embeds the new file
 ```
 
 Keep the filename: [tools/embed_wav.py](../tools/embed_wav.py) looks for exactly
-that path, and the 10 s track is 441 KB of the Pico's 2 MB. A 30 s clip at this
-rate is 1.3 MB and still fits; watch the link, not the filesystem - the samples
-live in flash next to the code.
+that path. The current 20 s track is 861 KB; the image sits at 44 % of the
+Pico's 2 MB, so roughly 40 s fits before the linker complains. Watch the link,
+not the filesystem - the samples live in flash next to the code.
 
 If the track is longer than you need, trim it rather than lowering the rate: the
 timer, the fade and the filter are all set for 22.05 kHz, and a mismatched rate

@@ -13,8 +13,8 @@
 #include <pico/time.h>
 
 extern "C" {
-extern const uint8_t _binary_data_music_10s_wav_start[];
-extern const uint8_t _binary_data_music_10s_wav_end[];
+extern const uint8_t _binary_data_music_wav_start[];
+extern const uint8_t _binary_data_music_wav_end[];
 }
 
 namespace {
@@ -61,8 +61,8 @@ bool ledOn = false;
 
 // Find the data chunk instead of assuming a 44-byte header.
 bool parseWav() {
-  const uint8_t* b = _binary_data_music_10s_wav_start;
-  const size_t n = _binary_data_music_10s_wav_end - _binary_data_music_10s_wav_start;
+  const uint8_t* b = _binary_data_music_wav_start;
+  const size_t n = _binary_data_music_wav_end - _binary_data_music_wav_start;
   if (n < 44 || memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVE", 4)) return false;
   size_t i = 12;
   while (i + 8 < n) {
