@@ -15,6 +15,7 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | 1.8" TFT A + B | both wired, `pico_dual_screen` verified live |
 | Joystick | centred at 2062/2066, `kInvertY` set |
 | Speaker on GP6/GP7 | plays, quiet - about 4 mW, that is the pin's ceiling |
+| Amp path, `pico_audio_amp` | flashed and verified: `drive +/-245 of 2048` = 12 % |
 | **PAM8403 module** | **dead - output stage shorted, must be replaced** |
 | Sound through an amp | blocked on hardware |
 
@@ -68,8 +69,9 @@ moving the speaker and giving up every spare pin. See [screens.md](screens.md).
 - **Software volume is now a build choice, not a code edit.** `pico_audio` stays
   at full scale for the bare pin; `pico_audio_amp` is the same player at 12 %,
   which is what an amplifier needs. Both print `[vol] N % of full scale` at
-  boot so the console says which is flashed. Still open: confirming 12 % is the
-  right trim by ear, and whether the carrier that survives the single RC needs a
+  boot and the per-second status line ends in `drive +/-N of 2048`, so 245 is
+  the amp build and 2047 the bare-pin one. Still open: whether 12 % is the right
+  trim by ear, and whether the carrier that survives the single RC needs a
   second stage.
 - **Which side of the replacement module is alive** - measure before wiring.
 - **Speaker impedance never measured.** 3-4 ohm is a 4 ohm unit, 6-7 ohm is an

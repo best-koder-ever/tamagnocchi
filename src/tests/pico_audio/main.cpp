@@ -144,7 +144,11 @@ void loop() {
   if (gPlaying && millis() - lastPrint >= 1000 && Serial.availableForWrite() >= 48) {
     lastPrint = millis();
     const int16_t peak = reinterpret_cast<const int16_t*>(gPcm)[gPos];
-    Serial.printf("[play] %lu ms, sample %d\n",
-                  static_cast<unsigned long>(gPos * 1000UL / 22050UL), peak);
+    // Peak duty this build can reach: the number that says whether the PWM is
+    // swinging the whole range or a small slice of it.
+    const int drive = static_cast<int>((32767.0f * kVolume) / 16.0f);
+    Serial.printf("[play] %lu ms, sample %d, drive +/-%d of %u\n",
+                  static_cast<unsigned long>(gPos * 1000UL / 22050UL), peak,
+                  drive, static_cast<unsigned>(kMid));
   }
 }

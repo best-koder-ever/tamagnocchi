@@ -395,8 +395,11 @@ pio run -e pico_audio_amp -t upload    # through an amplifier, 12 %
 pio device monitor -b 115200
 ```
 
-Both play the same track and both print `[vol] N % of full scale` at boot, so
-the console tells you which one is flashed. `pico_audio` is for the anti-phase
+Both play the same track, and both say what they are doing: `[vol] N % of full
+scale` at boot, then a status line per second that ends in
+`drive +/-N of 2048`. **2047 is full scale, 245 is 12 %.** That number is the
+quickest way to know which build is on the board - the boot banner usually
+scrolls past before the USB host attaches, the status line does not. `pico_audio` is for the anti-phase
 pair on GP6/GP7; `pico_audio_amp` is for anything with gain after it, because
 24 dB of gain turns a full-scale signal into 40 V peak-to-peak worth of demand
 on a 5 V rail - all clipping, heard as buzz.
