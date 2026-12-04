@@ -442,9 +442,11 @@ GP6 ----[ 4k7 ]----+----[ 1uF ]---- L
 `4k7` over `1k2` is **4.9 : 1**, which lands full-scale audio right at the amp's
 bridge swing; `1k` gives 5.7 : 1 and 1 dB more headroom, either is fine.
 
-`pio run -e pico_audio_amp_div -t upload` is that build - 88 % of full scale, so
-there is a decibel of headroom on the peaks. Use `pico_audio_amp` (12 %, no
-shunt) only while the shunt is not fitted.
+`pio run -e pico_audio_amp_div -t upload` is that build. It is set to **30 %** of
+full scale, a comfortable listening level; 88 % is close to the ceiling before
+the peaks touch the rails, and the percentage is one flag in `platformio.ini` -
+`-DAUDIO_VOLUME_PERCENT`. Use `pico_audio_amp` (12 %, no shunt) only while the
+shunt is not fitted.
 
 **The same resistor is the cure for hiss.** Ten-bit PWM has 62 dB of range, but
 turning the *samples* down to 12 % throws 18 dB of that away: the music sits

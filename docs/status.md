@@ -16,7 +16,7 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | Joystick | centred at 2062/2066, `kInvertY` set |
 | Speaker on GP6/GP7 | plays, quiet - about 4 mW, that is the pin's ceiling |
 | **Amp path** | **works.** `pico_audio_amp`: 10-bit, 130 kHz carrier, 12 %, `4k7` + `222` + `105K` into `L`, 3 W speaker across `L+`/`L-` |
-| Amp, divider build | `pico_audio_amp_div`: same, plus a `1k2` shunt = 4.9:1, samples at 88 % - the hiss fix, waiting on the resistor |
+| Amp, divider build | **fitted and playing.** `pico_audio_amp_div`: `1k2` shunt in place, 4.9:1, 30 % volume, `drive +/-153 of 512` |
 | PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
 | Sound through the amp | **works**, load is a 3 W speaker |
 
