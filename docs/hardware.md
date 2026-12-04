@@ -603,11 +603,26 @@ Two layouts exist and they are wired the same way:
 | `VCC GND L R` (one 4-pin header) | power and both inputs on one edge |
 | `L GND R` (3 pins) plus a separate `VCC`/`GND` | the input is a stereo line connector |
 
-Either way the middle pin is **one shared signal ground for both channels**, not
-a ground per channel. `L` is single-ended and references that one pin.
+**Two different grounds, two opposite rules.** Mixing them up is what kills
+these boards:
 
-That pin is also the same node as the board's power ground, so a single ground
-wire from the Pico already closes the loop - `L` does not need "its own" ground.
+| Pin | Is it ground? | Rule |
+| --- | --- | --- |
+| Input `GND` (the middle pin) | **yes** - the signal reference | **connect it.** It is the same net as the power `GND`, so the wire from the Pico already reaches it |
+| Input `L` | no - it is the signal | the filtered audio goes here |
+| Output `L+` / `L-` | **neither** - both are driven | **never to ground.** Only a speaker, across the pair |
+
+So: the input ground must be grounded (it usually already is, through the power
+ground), and the output must not be. "Do not ground it" applies to the speaker
+terminals only.
+
+Either way the middle input pin is **one shared signal ground for both
+channels**, not a ground per channel. `L` is single-ended and references that
+one pin.
+
+A single ground wire from the Pico closes the loop because that pin is the same
+node as the board's power ground. `L` does not need a *separate* ground of its
+own - not because ground is forbidden there, but because it is already present.
 Two things worth knowing:
 
 - **Short ground = clean sound.** If the ground run from the Pico is more than a
