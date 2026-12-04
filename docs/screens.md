@@ -83,6 +83,35 @@ Why it does not go on the Pico:
 It is not a bad screen - it is an Uno part. Keep it for an Arduino, or for the
 "Uno as a display node" option below, where 13 pins and 5 V are free.
 
+### How fast can these panels actually go?
+
+Measured against the bus, not the CPU - the panel's interface is always the
+limit. Full-frame update:
+
+| Panel | Interface | Frame bytes | Full frame | fps ceiling | per pixel |
+| --- | --- | --- | --- | --- | --- |
+| 1.8" TFT | SPI 32 MHz | 40 960 | **10.2 ms** | 98 | 0.50 us |
+| 1.8" TFT | SPI 15 MHz | 40 960 | 21.8 ms | 46 | 1.07 us |
+| 1.8" TFT, **both** panels | SPI 32 MHz shared | 40 960 ea | **20.5 ms** | 49 | 1.00 us |
+| OLED | I2C 400 kHz | 1 024 | **29.1 ms** | 34 | 3.55 us |
+| OLED | I2C 1 MHz | 1 024 | 11.5 ms | 87 | 1.41 us |
+
+**The I2C OLED is the slower screen, not the faster one** - seven times slower
+per pixel. It only *feels* quick because a 128x64 mono frame is 1 KB against the
+TFT's 40 KB, so there is far less to move.
+
+So is the TFT old? Somewhat: ST7735 write clocks top out around 32 MHz, where a
+modern ST7789 module takes 80 MHz. But 10 ms a frame is 100 fps, and the pet
+loop runs at 30 - **the firmware is the bottleneck, not the glass.** Two things
+follow:
+
+- Updating both panels costs double, because they share one SPI bus.
+- Redrawing only what changed (dirty rectangles) is worth far more than any
+  clock increase; the current firmware already does this.
+
+A genuinely faster screen would need the S3's parallel LCD interface - see
+[architecture.md](architecture.md) section 15 - not a faster SPI clock.
+
 ## Easiest build order
 
 Each stage works on its own, so a problem is always isolated to the stage you

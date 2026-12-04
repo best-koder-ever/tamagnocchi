@@ -1,0 +1,81 @@
+# TODO
+
+Working list. Pins for every planned item are reserved in
+[pins.md](docs/pins.md#planned-not-wired-yet), and the architecture behind the
+ordering is in [architecture.md](docs/architecture.md) section 14.
+
+## Next up
+
+- [ ] **M1 - the 3-wire link.** Pico GP0/GP1 to S3 GPIO12/11 plus GND, 115200.
+      `HELLO` + `PING`, CRC counter on the OLED. Gate: 1000 frames, zero errors,
+      survives unplug and replug without a reset.
+- [ ] **M2 - the pet moves to the Pico.** Screens, joystick and speaker are
+      already there; the S3 becomes the radio. Gate: 30 fps on TFT A, OLED shows
+      age and mood, link loss only stops time sync.
+- [ ] **M3 - SD card on GP12/13.** Saves that survive power-off, and music chosen
+      at runtime instead of compiled in.
+- [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
+      4k7 + 222 + 1k2 divider, fades, rounded duty. Gate: no click on any
+      transition, no carrier audible at idle.
+
+## Hardware to add
+
+Ordered by fun per hour of work. Costs are rough and all small.
+
+- [ ] **Shake sensor** - already owned.
+      Digital output to **Pico GP3** (`INPUT_PULLUP`, closes to GND).
+      If it is an analogue-only module that will not work: every ADC pin on both
+      boards is taken, so use the module's `DO` pin, or swap the sensor.
+      Unlocks: shake it awake, "put down" and "picked up" states.
+- [ ] **Vibration motor** - coin ERM through one transistor on **Pico GP2**.
+      PWM so the strength can vary; flyback diode across the motor.
+      Unlocks: a heartbeat you can feel, feeding, alarms.
+- [ ] **I2S microphone** (INMP441) - **S3 GPIO8/9/10**, already reserved.
+      Unlocks: the pet hears you - noise level now, clap or whistle later.
+- [ ] **IMU** (MPU6050 / LSM6DS3) on the sensor I2C bus, **Pico GP4/5**.
+      Unlocks: tilt to play, turn it over, step counting.
+- [ ] **Light sensor** (BH1750, I2C) on the same bus.
+      Unlocks: sleeps in the dark, wakes at sunrise.
+- [ ] **Barometer/temperature** (BME280, I2C) on the same bus.
+      Unlocks: the pet notices the room.
+- [ ] **NeoPixel ring** on **Pico GP8** (PIO driven).
+      Unlocks: mood glow through the case.
+- [ ] **Fuel gauge** (MAX17048, I2C on the S3) - with M5.
+      Unlocks: a battery percentage that is actually true.
+- [ ] **NFC reader** (RC522 or PN532) - *maybe, much later, if at all*.
+      Unlocks: feed the pet with cards or tags.
+
+## Power and case
+
+- [ ] **M5 - LiPo + boost + Schottky**, battery sense on a free ADC pin.
+      Gate: two hours unplugged, believable percentage, USB does not fight the
+      battery.
+- [ ] **M6 - the case.** TFT bezel, joystick cap, speaker grille, USB access.
+
+## Gameplay and software
+
+- [ ] Two pets notice each other over BLE and swap a mood byte - no hardware.
+- [ ] Seven-day mood sparkline on the S3's OLED from stored history.
+- [ ] Web dashboard with a "feed" button (phase P2).
+- [ ] OTA updates once Wi-Fi is up: the toy can ship before it is finished.
+- [ ] Voice: record a phrase on the phone, store on the SD, play it through the
+      PAM so the pet speaks in your voice.
+- [ ] More mini-games on the TFT; high scores on the S3.
+
+## Small jobs that keep biting
+
+- [ ] Measure the speaker's DC resistance - 3-4 ohm or 6-7 ohm decides how much
+      power is really available.
+- [ ] Mark the PAM8403's pot position with paint once it sounds right.
+- [ ] A second `222` in parallel halves the filter corner to 7.7 kHz and takes
+      another 6 dB off the carrier - only if hiss survives at 30 %.
+
+## Done
+
+- [x] Two 1.8" TFTs on one SPI bus, both verified live.
+- [x] KY-023 joystick, centred and de-inverted.
+- [x] SSD1306 OLED on the S3 with a status card.
+- [x] Passive piezo with an anti-pop duty limit.
+- [x] Bare-pin speaker on GP6/GP7, 12-bit PWM.
+- [x] Amplified audio: PAM8403, 130 kHz carrier, divider, 20 s original track.
+- [x] Stop-click fixed and duty rounded.

@@ -42,6 +42,27 @@ Free on the Pico: GP0–GP5, GP8–GP11, GP14, GP23, GP24.
 ADC1 is GPIO1–10 only, and ADC2 cannot be used while Wi-Fi is on, which is why
 the joystick lives on the Pico.
 
+## Planned, not wired yet
+
+Reserved so nothing above gets taken by accident. Add a line here when you buy a
+part, move it into the table above when it is soldered.
+
+| Pico | Used by | Note |
+| --- | --- | --- |
+| GP0 / GP1 | S3 link TX / RX | UART0, 3 wires with GND |
+| GP2 | vibration motor | PWM for intensity, through one transistor |
+| GP3 | shake / tilt switch | `INPUT_PULLUP`, wired to GND |
+| GP4 / GP5 | sensor I2C | IMU, light sensor, barometer share it |
+| GP8 | NeoPixel data | PIO driven |
+| GP9 / GP10 | IR LED / IR receiver | later, two pets meeting |
+| GP11, GP14, GP23, GP24 | spare | buttons, buzzer, whatever comes next |
+
+| S3 | Used by | Note |
+| --- | --- | --- |
+| 11 / 12 | link TX / RX | to Pico GP1 and GP0 |
+| 8 / 9 / 10 | I2S microphone | INMP441: SCK, WS, SD |
+| 13 | spare | status LED, or a wake button |
+
 ## Conventions
 
 - **GPIO number ≠ physical pin number.** GP26 is pin 31; pin 26 is GP20.
