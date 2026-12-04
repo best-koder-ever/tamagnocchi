@@ -442,6 +442,11 @@ GP6 ----[ 4k7 ]----+----[ 1uF ]---- L
 `pio run -e pico_audio_amp_div -t upload` is that build. Use `pico_audio_amp`
 (12 %, no shunt) only while the shunt is not fitted.
 
+Sheet: [wiring-pico-amp-quality.svg](wiring/wiring-pico-amp-quality.svg)
+([png](wiring/wiring-pico-amp-quality.png)) - the divider drawn out, the
+carrier-versus-music table for each build, and the volume table with the status
+line reading that proves which one is running.
+
 A missing filter, a `221` where the `222` belongs (220 pF: no filtering at all),
 or the capacitor on the **GP6 side** of the resistor still give the same
 symptom, so check those first.

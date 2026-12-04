@@ -58,6 +58,7 @@ them in.
 | [Speaker: 8 ohm straight onto the Pico](docs/wiring/wiring-pico-speaker.svg) ([png](docs/wiring/wiring-pico-speaker.png)) | 2 |
 | [Speaker through the PAM8403 amplifier](docs/wiring/wiring-pico-pam.svg) ([png](docs/wiring/wiring-pico-pam.png)) | 5 |
 | [GP6 filter with your parts: 4k7 + 2.2 nF](docs/wiring/wiring-pico-gp6-filter.svg) ([png](docs/wiring/wiring-pico-gp6-filter.png)) | 2 |
+| [Amp quality: the divider and the volume](docs/wiring/wiring-pico-amp-quality.svg) ([png](docs/wiring/wiring-pico-amp-quality.png)) | 4 |
 | [Joystick: KY-023 to the Pico](docs/wiring/wiring-pico-stick.svg) ([png](docs/wiring/wiring-pico-stick.png)) | 5 |
 | [OLED to the ESP32-S3 SuperMini](docs/wiring/wiring-oled-s3.svg) ([png](docs/wiring/wiring-oled-s3.png)) | 4 |
 
@@ -193,6 +194,7 @@ docs/wiring/wiring-pico-stick.png  same diagram, raster
 docs/wiring/wiring-pico-pam.svg    Pico to PAM8403 to one speaker (vector)
 docs/wiring/wiring-pico-pam.png    same diagram, raster
 docs/wiring/wiring-pico-gp6-filter.svg  GP6 filter with 4k7 + the 222 (vector)
+docs/wiring/wiring-pico-amp-quality.svg  divider + volume table for the amp (vector)
 docs/wiring/wiring-pico-gp6-filter.png  same diagram, raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
