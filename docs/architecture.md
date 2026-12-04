@@ -482,7 +482,116 @@ port the USB reaches. This is where the project stops feeling like a bench.
 - A second `222` in parallel halves the filter corner to 7.7 kHz and takes
   another 6 dB off the carrier - only if hiss is still audible in silence.
 
-## 15. Open decisions
+## 15. Ideas: what the two chips are actually good for
+
+### Is the S3 wasted on a small screen?
+
+Partly - but not for the reason it looks. Measured against the work this project
+does, the two chips are not "slow" and "fast", they are **good at different
+things**:
+
+| | RP2040 (Pico) | ESP32-S3 |
+| --- | --- | --- |
+| Core | 2 x Cortex-M0+ @ 133 MHz | 2 x Xtensa LX7 @ 240 MHz |
+| Integer speed | baseline | roughly 2-3x |
+| **Float** | **soft-float, ~10-50x slower** | hardware single-precision FPU |
+| RAM | 264 KB | 512 KB + 2 MB PSRAM |
+| Radio | none | Wi-Fi + BLE 5 |
+| Precise I/O | **8 PIO state machines** | none comparable |
+| Display hardware | SPI (DMA) | SPI **plus LCD_CAM parallel** |
+
+Now the part that decides it: a 128x160 ST7735 frame is 40 KB. Over SPI at
+32 MHz that is 4 MB/s, so about **10 ms per full frame - and both chips saturate
+that bus already.** The wall is the panel's SPI clock, not the CPU. The S3's
+extra megahertz buy exactly nothing on these screens; the Pico draws them as
+fast as they can accept pixels.
+
+Where the S3 would genuinely win:
+
+- **A parallel panel.** LCD_CAM drives an 8-bit i8080 display at 20 MHz - four
+  to eight times the bandwidth of SPI. That is what makes a 320x240 viable at
+  60 fps. The 2.8" Uno shield is exactly this kind of panel, but it has an
+  unknown controller and needs ~13 pins, so it stays a no.
+- **Maths.** Any real simulation - mood as a function of a dozen interacting
+  variables, probability, smoothing - is float work, and soft-float on the M0+
+  is where the Pico loses badly.
+- **Not pixels, though.** Whoever owns the panel must own the render loop. If
+  the S3 drew the TFT, every frame would cross the UART: 40 KB at 460800 baud is
+  **0.89 s per frame** - one frame every nine tenths of a second, where the panel
+  can take ten per second. That single number is why the plan puts the renderer
+  on the Pico and keeps the link for events.
+
+So the rule is: **the S3 is slow-clock, well-connected, floating-point capable;
+the Pico is fast where it counts - deterministic I/O and pixels.** Use each for
+its half.
+
+### Giving the S3 a real job
+
+The OLED alone undersells it. In the plan above the S3 owns:
+
+| Job | Why it must be the S3 |
+| --- | --- |
+| NTP time, day/night, seasons | only board with Wi-Fi |
+| Weather -> pet behaviour | needs HTTP, JSON, TLS |
+| Phone companion, OTA updates | BLE 5, and updates over the air |
+| Persistence beyond NVS | room for a log, not just counters |
+| Voice / sound capture | second I2S port, spare |
+| Alerting while the Pico sleeps | it can wake, beep and go back down |
+
+That is a full half of a product, not a status display.
+
+### Hardware worth adding
+
+Ordered by how much fun per hour of work. Nothing here is speculative hardware
+nobody sells.
+
+| Add | Bus / pins | Cost | Unlocks | Effort |
+| --- | --- | --- | --- | --- |
+| **I2S MEMS mic** (INMP441) | S3 8/9/10 - already reserved | ~3 | the pet hears you: clap, shout, sing | medium |
+| **Vibration motor** + 1 transistor | Pico GP2 | ~1 | haptic heartbeat, feeding, alarms | small |
+| **IMU** (MPU6050 / LSM6DS3) | Pico I2C on GP4/GP5 | ~2 | tilt to play, shake, pick-up detection | small |
+| **Colour light sensor** (BH1750) | same I2C bus | ~2 | sleeps in the dark, reacts to lamps | small |
+| **Temp/humidity** (BME280) | same I2C bus | ~3 | "the pet is cold" - it notices the room | small |
+| **NeoPixel ring** (8-12) | Pico GP3, PIO driven | ~2 | mood glow through the case | small |
+| **NFC reader** (RC522 / PN532) | Pico SPI or I2C | ~4 | feed the pet with cards, unlock secrets | medium |
+| **IR LED + receiver** | Pico GP8/GP9 | ~1 | two pets meet and trade, no radio | medium |
+| **Fuel gauge** (MAX17048) | S3 I2C 5/6 | ~4 | a battery percentage that is true | small |
+
+Two notes on pins, because they constrain what is possible:
+
+- **Analogue inputs on the Pico are nearly gone.** ADC channels exist only on
+  GP26-GP29, and three are already the stick and a screen reset. Anything
+  analogue new has to become **I2C** - which is fine, and why the table puts
+  sensors on the bus rather than on ADC pins.
+- **The Pico has no I2C in use at all right now.** GP4/GP5 (I2C0) are free, so a
+  single two-wire bus can carry the IMU, the light sensor and the barometer
+  together, each on its own address.
+
+### The three that would change the toy most
+
+1. **Mic on the S3.** Cheapest jump in perceived intelligence: the pet reacts to
+   noise level now, and to a clap or a whistle later. The I2S pins are already
+   reserved and unused.
+2. **Haptic motor.** Every event becomes physical - a tiny heartbeat you can
+   feel while it sleeps. One GPIO and one transistor.
+3. **IMU on the I2C bus.** Turns the case into an input: tilt, shake, pick up,
+   put down, turn over. Most of the pet's charm lives here.
+
+### Ideas that need no hardware at all
+
+- **Two pets, one street.** BLE advertise/scan: when two units are near, they
+  notice each other, exchange a mood byte, and both get a small happiness bump.
+  Costs nothing but firmware.
+- **Streaks and history.** The S3 has room to keep a week of state; the OLED can
+  show a seven-day mood sparkline.
+- **Voice from the phone.** Record a phrase, send it over BLE, store it on the SD,
+  play it through the PAM. The pet speaks in your voice.
+- **Web dashboard.** Already planned in P2: live stats in a browser, plus a
+  "feed" button on the phone.
+- **OTA updates.** Also nearly free once Wi-Fi is up, and it means the toy can
+  ship before it is finished.
+
+## 16. Open decisions
 
 1. **Screen assignment** — default is TFT on Pico, OLED on S3 (both are then
    continuously rendering). Swap only if you want the big dashboard on the S3
