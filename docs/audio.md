@@ -534,6 +534,25 @@ Set the hardware gain so that "100" is as loud as you ever want it, then use the
 software volume for quiet moments; that keeps the signal well above the noise
 floor instead of scaling everything down.
 
+### The PWM carrier must be a multiple of the sample rate
+
+On the Pico path the carrier is 32 kHz and the track is 22.05 kHz. Those are not
+related, so the duty changes part-way through some carrier periods, and the
+resulting error lands at the difference frequency: **32 000 - 22 050 = 9.95 kHz**,
+squarely in the middle of the audio band where no low-pass filter can remove it.
+It is quiet, but it is a whistle that has no business being there.
+
+Fix, when the noise floor starts to matter: make the carrier an exact multiple
+of the sample rate. The cheapest good combination at 133 MHz is
+
+- sample rate **11 025 Hz** (resample the track), carrier **44 100 Hz** - four
+  carrier periods per sample, sidebands at 33 kHz and 55 kHz, both inaudible,
+- resolution 133e6 / 44 100 = **3015 steps, about 11.6 bits** - half a bit less
+  than now, and worth it.
+
+The 12-bit/32 kHz combination is the louder-resolution choice; the 11-bit/44.1 kHz
+one is the cleaner. Do not mix an arbitrary carrier with an arbitrary track rate.
+
 ## Power
 
 Class D is efficient (~85–90 %), but the speaker still needs real current:

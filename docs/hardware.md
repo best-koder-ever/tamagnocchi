@@ -398,6 +398,39 @@ It plays once on boot; the stick button replays or stops it. Expect about 74 dB
 of range from 12-bit PWM at a 32 kHz carrier - the ESP32's 8-bit PWM is around
 50 dB - but do not expect it to be loud.
 
+### It sounds like garbage through the amplifier
+
+Two faults produce the same complaint - harsh, buzzy, "high tones, no music" -
+and they are told apart in about a minute.
+
+**1. The carrier is reaching the amp.** 2.1 V of 32 kHz into 24 dB of gain. The
+filter is what removes it, so a missing filter, a `221` used where the `222`
+belongs (220 pF instead of 2.2 nF: no filtering at all), or the capacitor fitted
+on the **GP6 side** of the resistor instead of the amp side all give this.
+
+**2. The amp is clipping.** A full-scale 3.3 V signal into 24 dB of gain wants
+40 V peak-to-peak; the amp has 5 V. The output becomes a square, which is
+harmonics - again "high tones". This is what happens when the signal goes in
+without the divider, or with the software volume still at 100 %.
+
+Isolate it like this:
+
+1. Unplug the wire into the amp's `L` and listen. It should be near-silent. If
+   it is still noisy with nothing on the input, the fault is the amp or the
+   supply, not the signal.
+2. Reconnect and turn the **software volume down to about 10 %**. Music becomes
+   clean and recognisable: it was clipping. Still harsh and buzzy: the carrier
+   is getting through, so check the capacitor before anything else.
+3. With the power off and the meter: the resistor should read 4.4-5.0k, and the
+   capacitor should be marked `222`. The `222` goes from the node **after** the
+   resistor to GND, not on the Pico side of it.
+4. If the module has its own volume pot, turn it to half and start again - a pot
+   at full with an overdriven input only amplifies the mess.
+
+Do not chase this with the speaker connected to `GND`: a `3 W` speaker across
+`L+` and `L-` is the only correct wiring, and one terminal on ground turns the
+symptom into heat.
+
 ### Screen test
 
 ```
