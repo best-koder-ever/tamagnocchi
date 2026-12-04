@@ -237,6 +237,44 @@ Sheet: [wiring-pico-pam.svg](wiring/wiring-pico-pam.svg) - Pico `VBUS`, `GND`
 and `GP6` in, speaker out. On the Pico the 5 V comes from `VBUS` (pin 40), so
 the amplifier is only powered while the board is on USB.
 
+### Two sources, one speaker
+
+Once the S3 has music of its own, the Pico's effects and the S3's music share the
+same amplifier. That works, but only if the two are summed **after** each has its
+own DC block:
+
+```
+Pico GP6 --[4k7]--+--[1uF]--[4k7]--+
+                  |                |
+                [222]              +==== L  (PAM8403)
+                [1k2]              |
+                 GND               |
+S3 GPIO7 --[4k7]--+--[1uF]--[4k7]--+
+                  |
+                [222]
+                 GND
+```
+
+Three rules, in order of how much they cost to get wrong:
+
+1. **Never join the two at `L` directly.** Each 1 uF would then be terminated by
+   the other branch's ~1 kΩ divider, moving the coupling corner from ~17 Hz to
+   ~160 Hz - the bass walks out - and the two sources pull on each other's level.
+   The second 4k7 on each branch is what prevents this.
+2. **The S3's carrier must be at least 10x the Pico's.** 130 kHz against PDM at
+   1-3 MHz is safe; anything near 130 kHz produces a difference tone that drifts
+   through the audio band as the two crystals disagree.
+3. **One power source.** Two USB cables into the same host back-feed two
+   regulators into one 5 V rail, and that hums. Power the S3 from the Pico's
+   VBUS.
+
+With both branches fitted each source reaches about 54 % of the amp (-5.4 dB),
+which is the headroom you want when music and effects overlap; make it up in
+software (30 % → ~55 %), which also improves the quantisation floor.
+
+Full reasoning, parts list and level numbers: [architecture.md](architecture.md)
+section 17. Wiring sheet: [wiring-pico-s3-audio-sum.svg](wiring/wiring-pico-s3-audio-sum.svg).
+
 ### Physical assembly: can it be just wires?
 
 Most of these modules ship as a bare board with **plated through-holes and no

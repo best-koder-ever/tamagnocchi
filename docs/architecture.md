@@ -392,7 +392,7 @@ bring-up.
 
 ## 14. What is next, in order
 
-Six milestones, each with a bench test that either passes or does not. Nothing
+Seven milestones, each with a bench test that either passes or does not. Nothing
 here needs a purchase until M5.
 
 ### M1 - the link (3 wires, one evening)
@@ -438,6 +438,20 @@ there and the S3 becomes the radio: time, weather, persistence, alerting.
 
 Done when: the pet runs on the TFT at 30 fps, the joystick moves it, the OLED
 shows age and mood, and pulling the link only stops the time syncing.
+
+### M2.5 - the frame governor
+
+Before the first real game, so that "it lags" is ever a measurable statement
+rather than a feeling. Full design in section 16.
+
+- A frame-time histogram in fixed memory: p50, p99, max, overruns.
+- The ledgers constants, so a new feature has to argue with a number.
+- One `lastSection` byte, so an overrun names its culprit.
+- The quality ladder, with 0.5 s down and 10 s up hysteresis.
+
+Done when: five minutes of both panels animating with audio playing reports
+p99 <= 33.3 ms and zero frames over 100 ms, and pulling the SD card out mid-run
+logs a culprit instead of stuttering silently.
 
 ### M3 - SD card under the Pico (GP12/13)
 
@@ -591,7 +605,173 @@ Two notes on pins, because they constrain what is possible:
 - **OTA updates.** Also nearly free once Wi-Fi is up, and it means the toy can
   ship before it is finished.
 
-## 16. Open decisions
+## 16. The frame governor
+
+One requirement outranks every feature: **a frame never takes longer than
+33.3 ms** (30 fps). Features get added; that stays.
+
+### The invariant, stated properly
+
+Average frame rate is the wrong thing to measure. A build that averages 60 fps
+with one 40 ms hitch per second looks worse than a flat 25 fps, because the eye
+notices the hitch, not the average. So:
+
+- **p99 frame time ≤ 33.3 ms.** One frame in a hundred may be slightly long.
+- **No frame over 100 ms, ever.** That is not a quality setting, it is a bug - it
+  is logged with the section that caused it, and in a development build it stops
+  the program instead of hiding.
+- **Input to pixels ≤ 33.3 ms.** The joystick is read at the top of the frame and
+  the result is drawn in that same frame.
+
+### Three layers, and the first one does the real work
+
+| Layer | Runs | Purpose |
+| --- | --- | --- |
+| **Ledger** | at design time | declare what each subsystem may spend, assert the sum fits |
+| **Governor** | every frame | measure p99 and step a quality ladder down or up |
+| **Assertion** | development builds | name the culprit section, flash the HUD red |
+
+The ledger is what prevents lag. The governor only protects the worst case, and
+if it engages habitually the design is wrong, not the timing.
+
+### The ledger
+
+Measured on this hardware, 32 MHz SPI:
+
+| Work | Bytes | Time | Share of 33.3 ms |
+| --- | --- | --- | --- |
+| 32x32 sprite, one panel | 2 KB | 0.5 ms | 1.5 % |
+| same sprite, both panels | 4 KB | 1.0 ms | 3 % |
+| full redraw, one panel | 40 KB | 10.2 ms | 31 % |
+| full redraw, both panels | 80 KB | 20.5 ms | 62 % |
+| full 128x64 OLED frame at 400 kHz | 1 KB | 25-29 ms | 75-87 % |
+
+Two consequences, both already load-bearing:
+
+1. **The default frame is sprites, not full redraws.** Dirty rectangles keep the
+   screens cheap, and a double full redraw is the one thing no scheduling policy
+   can rescue.
+2. **The OLED is a whole frame by itself**, which is exactly why it belongs to the
+   S3 and refreshes at 2-5 Hz with partial updates.
+
+Design budget, with 60 % of the slot deliberately unclaimed:
+
+| Subsystem | May spend |
+| --- | --- |
+| game logic and physics | 3 ms |
+| panel A dirty rects | 4 ms |
+| panel B status card | 3 ms |
+| audio ISR | 1 ms |
+| SD, amortised | 4 ms |
+| **unclaimed headroom** | **18 ms** |
+
+### The ladder
+
+| Step | What changes | SPI saved |
+| --- | --- | --- |
+| 0 | both panels at 30 fps, dirty rects | - |
+| 1 | panel B to 10 fps | ~40 % |
+| 2 | panel B to 2 fps, status only | ~60 % |
+| 3 | sprites 32x32 to 24x24 | ~45 % of sprite cost |
+| 4 | panel B frozen, text only | ~75 % |
+
+Step down when p99 exceeds 33.3 ms for **0.5 s**; step back up only after **10 s
+below 20 ms**. That 1.7x gap is what stops it hunting between two levels.
+
+### Measurement and attribution
+
+A 64-bucket histogram in 0.25 ms steps: fixed array, no allocation, no floating
+point, about 1 microsecond per frame. It yields p50, p99 and max for the life of
+the build, for less than the status line it feeds.
+
+Attribution is the part usually skipped and then missed. One byte written at the
+top of each section that can block - `SD`, `SPI_A`, `SPI_B`, `PHYS`, `AUDIO_ISR` -
+turns "it lagged" into `[gov] 41.2 ms over, culprit=SD (28 ms)`. One store per
+section is free; guessing is not.
+
+### What the governor cannot fix
+
+- **Two full redraws in one frame.** Budget it away instead.
+- **A slow input path.** Polling the stick in a callback costs a whole extra
+  frame; poll at the top of the frame.
+- **The audio ISR.** It preempts the loop, so it never shows up in the frame
+  delta - it steals budget invisibly. Keep its body fixed-length.
+- **Wi-Fi jitter** on the S3, which arrives as p99 spikes.
+
+## 17. A second audio source on L
+
+Once the S3 has music of its own there are two sources and one speaker. They can
+share the amplifier, but only if they are summed in the right place.
+
+### The topology
+
+Sum **after** each source has its own DC block, and through a resistor:
+
+```
+Pico GP6 --[4k7]--+--[1uF]--[4k7]--+
+                  |                |
+                [222]              |
+                  |                |
+                [1k2]              +==== L  (PAM8403)
+                  |                |
+                 GND               |
+                                   |
+S3 GPIO7 --[4k7]--+--[1uF]--[4k7]--+
+                  |
+                [222]
+                  |
+                 GND
+```
+
+The two 4k7 resistors closest to `L` are the mixers. They exist so that neither
+source sees the other's divider as its load.
+
+**Never join the two at `L` directly.** Two 1 uF caps onto the same node means
+each one is terminated by the *other* branch's ~1 kΩ divider: the coupling corner
+moves from about 17 Hz up to about 160 Hz and the bass disappears, and the two
+sources pull on each other's level.
+
+### What it costs, in numbers
+
+- **Parts:** 2 x 4k7, 1 x 222, 1 x 1 uF. All in the box - no purchase.
+- **Corner:** 1 uF into 4k7 plus (4k7 in parallel with the amp's input) is about
+  **17 Hz**. No audible loss.
+- **Level, today:** one branch only, so the source still reaches ~97 % of the amp.
+  Fitting the extra 4k7 on the Pico side changes almost nothing audible.
+- **Level, both branches:** each source lands at about **54 % (-5.4 dB)**, which
+  is exactly the headroom you want if music and effects can overlap. Compensate by
+  raising software volume from 30 % to about 55 % - that also lifts the 10-bit
+  quantisation floor from 52 dB to 57 dB.
+- **Uncertain:** the PAM8403's input impedance is quoted between roughly 44 kOhm
+  and 142 kOhm depending on the copy. The topology is insensitive to it (3-10 %
+  level), and volume absorbs the rest.
+
+### The three real risks
+
+1. **Clock beating.** The Pico's carrier is 130 kHz. If the S3 uses PWM anywhere
+   near that, the difference lands in the audio band and drifts as the two
+   crystals disagree - a whistle that slowly moves. **Rule: the S3's carrier must
+   be at least 10x the Pico's.** Use hardware PDM at 1-3 MHz, not PWM. Its carrier
+   is then ~36 dB down through the 222 and its difference products are inaudible.
+2. **Ground and power.** The two boards already share GND through the link. But
+   do not power both over USB from the same host: two regulators back-feeding the
+   same 5 V rail is a hum generator. Power the S3 from the Pico's VBUS, one cable.
+3. **Pin choice: GPIO7, not GPIO13.** GPIO7 is the passive-piezo pin, now
+   superseded by the amplifier. GPIO13 sits next to the link on GPIO12, and PDM is
+   a fast square wave - keep the noisy edge on the far side of the module.
+
+### Rejected: streaming music over the UART
+
+At 460800 baud the link carries about 46 kB/s. 16 kHz 8-bit mono is 16 kB/s, so it
+fits at 35 % duty - and then the link carries nothing else, and every dropped byte
+is an audible click. It also inverts the architecture: the S3 would depend on the
+Pico for its own music. The S3 plays its own.
+
+That caps the music library: the SuperMini has 4 MB of flash, which is about
+**two minutes at 16 kHz/16-bit**, or four at 8 kHz. Fine for loops, and the SD
+card in M3 is the answer for anything longer.
+
+## 18. Open decisions
 
 1. **Screen assignment** — default is TFT on Pico, OLED on S3 (both are then
    continuously rendering). Swap only if you want the big dashboard on the S3

@@ -36,7 +36,7 @@ Free on the Pico: GP0–GP5, GP8–GP11, GP14, GP23, GP24.
 | 1, 2, 3 | 1, 2, 3 | buttons A/B/C | `INPUT_PULLUP`, to GND |
 | 4 | 4 | sound sensor | reserved, ADC1_CH3 |
 | 5, 6 | 4, 5 | OLED `SDA`/`SCL` | pad numbers run one lower than GPIO |
-| 7 | 6 | passive piezo | |
+| 7 | 6 | S3 audio out to the amp | PDM 1-3 MHz, summed into `L` through its own 4k7 + 1 uF. Was the passive piezo |
 | 8, 9, 10 | 7, 8, 9 | I2S `DIN`, `BCLK`, `LRC` | MAX98357A |
 
 ADC1 is GPIO1–10 only, and ADC2 cannot be used while Wi-Fi is on, which is why
@@ -61,7 +61,7 @@ part, move it into the table above when it is soldered.
 | --- | --- | --- |
 | 11 / 12 | link TX / RX | to Pico GP1 and GP0 |
 | 8 / 9 / 10 | I2S microphone | INMP441: SCK, WS, SD |
-| 13 | spare | status LED, or a wake button |
+| 13 | spare | status LED, or a wake button - **not** audio: it is next to the link on 12 |
 
 ## Conventions
 

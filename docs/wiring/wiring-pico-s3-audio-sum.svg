@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1280" viewBox="0 0 1900 1280">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#edf1f6"/></linearGradient><linearGradient id="pcb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c4227"/><stop offset="1" stop-color="#17704a"/></linearGradient></defs>
+<rect width="1900" height="1280" fill="url(#bg)"/>
+<text x="60" y="58" font-family="DejaVu Sans" font-size="32" fill="#0f172a" font-weight="bold" text-anchor="start">Two sources, one speaker: summing into L</text>
+<text x="60" y="94" font-family="DejaVu Sans" font-size="15" fill="#5b6b7f" font-weight="normal" text-anchor="start">The Pico keeps the effects, the S3 gets the music. Both reach the PAM8403 - through a mixer that does not eat the bass.</text>
+<rect x="30" y="140" width="1250" height="1100" rx="18" fill="#0f172a" stroke="#0f172a" stroke-width="0" opacity="0.06"/>
+<rect x="30" y="136" width="1250" height="1100" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="1310" y="140" width="560" height="1100" rx="18" fill="#0f172a" stroke="#0f172a" stroke-width="0" opacity="0.06"/>
+<rect x="1310" y="136" width="560" height="1100" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="70" y="186" font-family="DejaVu Sans" font-size="20" fill="#0f172a" font-weight="bold" text-anchor="start">Sum after the DC block, through a resistor</text>
+<text x="70" y="212" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">The 4k7 nearest L on each branch is the mixer. Without it, the two sources load each other.</text>
+<rect x="60" y="270" width="190" height="140" rx="14" fill="url(#pcb)" stroke="#0b3b24" stroke-width="2"/>
+<text x="74" y="302" font-family="DejaVu Sans" font-size="15" fill="#bbf7d0" font-weight="bold" text-anchor="start">Pico</text>
+<text x="74" y="320" font-family="DejaVu Sans" font-size="11" fill="#7fb69b" font-weight="normal" text-anchor="start">RP2040</text>
+<circle cx="250" cy="340" r="26" fill="#d4a017" stroke="#8a6a10" stroke-width="3"/>
+<circle cx="250" cy="340" r="10" fill="#0b1220"/>
+<text x="236" y="330" font-family="DejaVu Sans" font-size="11" fill="#a7c4b2" font-weight="normal" text-anchor="end">pin 9</text>
+<text x="236" y="352" font-family="DejaVu Sans" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="end">GP6</text>
+<rect x="60" y="740" width="190" height="140" rx="14" fill="url(#pcb)" stroke="#0b3b24" stroke-width="2"/>
+<text x="74" y="772" font-family="DejaVu Sans" font-size="15" fill="#bbf7d0" font-weight="bold" text-anchor="start">ESP32-S3</text>
+<text x="74" y="790" font-family="DejaVu Sans" font-size="11" fill="#7fb69b" font-weight="normal" text-anchor="start">SuperMini</text>
+<circle cx="250" cy="800" r="26" fill="#d4a017" stroke="#8a6a10" stroke-width="3"/>
+<circle cx="250" cy="800" r="10" fill="#0b1220"/>
+<text x="236" y="790" font-family="DejaVu Sans" font-size="11" fill="#a7c4b2" font-weight="normal" text-anchor="end">pad 6</text>
+<text x="236" y="812" font-family="DejaVu Sans" font-size="15" fill="#ffffff" font-weight="bold" text-anchor="end">GPIO7</text>
+<path d="M 250 340 L 300 340" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 250 340 L 300 340" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="300" y="314" width="120" height="52" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="360.0" y="346.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">4k7</text>
+<path d="M 420 340 L 700 340" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 420 340 L 700 340" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="470" cy="340" r="7" fill="#0891b2"/>
+<circle cx="560" cy="340" r="7" fill="#0891b2"/>
+<path d="M 470 340 L 470 450" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 470 340 L 470 450" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="444" y="450" width="52" height="100" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="470.0" y="507.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">222</text>
+<path d="M 470 550 L 470 600" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 470 550 L 470 600" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 560 340 L 560 450" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 560 340 L 560 450" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="534" y="450" width="52" height="100" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="560.0" y="507.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">1k2</text>
+<path d="M 560 550 L 560 600" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 560 550 L 560 600" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 440 600 L 590 600" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 440 600 L 590 600" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 515 600 L 515 622" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 515 600 L 515 622" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 495.0 622 L 535.0 622" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<path d="M 502.0 631 L 528.0 631" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<path d="M 509.0 640 L 521.0 640" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<text x="515" y="666" font-family="DejaVu Sans" font-size="12" fill="#374151" font-weight="bold" text-anchor="middle">GND</text>
+<path d="M 708 310 L 708 370" stroke="#0891b2" stroke-width="6" stroke-linecap="round"/>
+<path d="M 722 310 L 722 370" stroke="#0891b2" stroke-width="6" stroke-linecap="round"/>
+<text x="715" y="396" font-family="DejaVu Sans" font-size="16" fill="#0f766e" font-weight="bold" text-anchor="middle">1uF</text>
+<text x="715" y="414" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="middle">105K</text>
+<path d="M 730 340 L 810 340" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 730 340 L 810 340" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="810" y="314" width="120" height="52" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="870.0" y="346.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">4k7</text>
+<path d="M 930 340 L 990 340" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 930 340 L 990 340" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="870" y="386" font-family="DejaVu Sans" font-size="11" fill="#0f766e" font-weight="bold" text-anchor="middle">mixer</text>
+<path d="M 250 800 L 300 800" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 250 800 L 300 800" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="300" y="774" width="120" height="52" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="360.0" y="806.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">4k7</text>
+<path d="M 420 800 L 700 800" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 420 800 L 700 800" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="520" cy="800" r="7" fill="#0891b2"/>
+<path d="M 520 800 L 520 910" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 520 800 L 520 910" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="494" y="910" width="52" height="100" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="520.0" y="967.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">222</text>
+<path d="M 520 1010 L 520 1060" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 520 1010 L 520 1060" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 490 1060 L 550 1060" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 490 1060 L 550 1060" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 520 1060 L 520 1082" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 520 1060 L 520 1082" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 500.0 1082 L 540.0 1082" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<path d="M 507.0 1091 L 533.0 1091" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<path d="M 514.0 1100 L 526.0 1100" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+<text x="520" y="1126" font-family="DejaVu Sans" font-size="12" fill="#374151" font-weight="bold" text-anchor="middle">GND</text>
+<path d="M 708 770 L 708 830" stroke="#0891b2" stroke-width="6" stroke-linecap="round"/>
+<path d="M 722 770 L 722 830" stroke="#0891b2" stroke-width="6" stroke-linecap="round"/>
+<text x="715" y="856" font-family="DejaVu Sans" font-size="16" fill="#0f766e" font-weight="bold" text-anchor="middle">1uF</text>
+<text x="715" y="874" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="middle">105K</text>
+<path d="M 730 800 L 810 800" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 730 800 L 810 800" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="810" y="774" width="120" height="52" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="3"/>
+<text x="870.0" y="806.0" font-family="DejaVu Sans" font-size="18" fill="#7c2d12" font-weight="bold" text-anchor="middle">4k7</text>
+<path d="M 930 800 L 990 800" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 930 800 L 990 800" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="870" y="846" font-family="DejaVu Sans" font-size="11" fill="#0f766e" font-weight="bold" text-anchor="middle">mixer</text>
+<path d="M 990 340 L 990 800" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 990 340 L 990 800" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="990" cy="570" r="7" fill="#0891b2"/>
+<path d="M 990 570 L 1100 570" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 990 570 L 1100 570" fill="none" stroke="#0891b2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1000" y="556" font-family="DejaVu Sans" font-size="20" fill="#0891b2" font-weight="bold" text-anchor="start">L</text>
+<rect x="1100" y="495" width="170" height="150" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="3"/>
+<text x="1185" y="470" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="middle">already wired</text>
+<text x="1185" y="532" font-family="DejaVu Sans" font-size="16" fill="#312e81" font-weight="bold" text-anchor="middle">PAM8403</text>
+<text x="1185" y="560" font-family="DejaVu Sans" font-size="15" fill="#312e81" font-weight="bold" text-anchor="middle">L in</text>
+<text x="1185" y="584" font-family="DejaVu Sans" font-size="11" fill="#4c51bf" font-weight="normal" text-anchor="middle">R in: unused</text>
+<text x="1185" y="622" font-family="DejaVu Sans" font-size="12" fill="#4c51bf" font-weight="normal" text-anchor="middle">-&gt; 3 W speaker</text>
+<text x="70" y="1170" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Both boards already share GND through the link's third wire - do not add a second ground path.</text>
+<text x="70" y="1196" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">GPIO7 is the old piezo pin, now superseded by the amp. Do not use GPIO13 - it sits next to the link on GPIO12.</text>
+<text x="1350" y="186" font-family="DejaVu Sans" font-size="20" fill="#0f172a" font-weight="bold" text-anchor="start">The three rules</text>
+<text x="1350" y="208" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">In order of what it costs to get wrong.</text>
+<text x="1350" y="237" font-family="DejaVu Sans" font-size="16" fill="#0f172a" font-weight="bold" text-anchor="start">1.  Never join the two at L</text>
+<text x="1350" y="261" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Two 1uF caps onto one node means each is</text>
+<text x="1350" y="280" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">terminated by the other branch's ~1k divider:</text>
+<text x="1350" y="299" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">the corner moves 17 Hz -&gt; 160 Hz and the</text>
+<text x="1350" y="318" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">bass leaves. The mixer 4k7s prevent it, and</text>
+<text x="1350" y="337" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">they stop the sources pulling on each other.</text>
+<text x="1350" y="366" font-family="DejaVu Sans" font-size="16" fill="#0f172a" font-weight="bold" text-anchor="start">2.  Keep the carriers far apart</text>
+<text x="1350" y="390" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">130 kHz PWM (Pico) against 1-3 MHz PDM (S3)</text>
+<text x="1350" y="409" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">is safe. Anything within a few kHz of 130 kHz</text>
+<text x="1350" y="428" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">beats, and that beat drifts through the audio</text>
+<text x="1350" y="447" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">band as the crystals disagree - a whistle that</text>
+<text x="1350" y="466" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">slowly moves. Rule of thumb: 10x apart.</text>
+<text x="1350" y="495" font-family="DejaVu Sans" font-size="16" fill="#0f172a" font-weight="bold" text-anchor="start">3.  One power source</text>
+<text x="1350" y="519" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">Two USB cables into the same host back-feed</text>
+<text x="1350" y="538" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">two regulators into one 5 V rail, and that</text>
+<text x="1350" y="557" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">hums. Power the S3 from the Pico's VBUS.</text>
+<text x="1350" y="586" font-family="DejaVu Sans" font-size="16" fill="#0f172a" font-weight="bold" text-anchor="start">Levels</text>
+<text x="1350" y="610" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="bold" text-anchor="start">one branch fitted        ~97 % of the amp</text>
+<text x="1350" y="629" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="bold" text-anchor="start">both branches fitted     ~54 % each</text>
+<text x="1350" y="648" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="bold" text-anchor="start">coupling corner          ~17 Hz</text>
+<text x="1350" y="675" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">54 % is the headroom you want when music and</text>
+<text x="1350" y="694" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">effects overlap. Make it up in software:</text>
+<text x="1350" y="713" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">volume 30 % -&gt; 55 %, which also lifts the</text>
+<text x="1350" y="732" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">10-bit floor from 52 dB to 57 dB.</text>
+<text x="1350" y="761" font-family="DejaVu Sans" font-size="16" fill="#0f172a" font-weight="bold" text-anchor="start">The bill</text>
+<text x="1350" y="785" font-family="DejaVu Sans" font-size="13" fill="#1f2937" font-weight="normal" text-anchor="start">2 x 4k7    1 x 222    1 x 1uF (105K)</text>
+<text x="1350" y="808" font-family="DejaVu Sans" font-size="13" fill="#0f766e" font-weight="bold" text-anchor="start">All of it is already in the box.</text>
+<text x="1350" y="843" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Reasoning and trade-offs:</text>
+<text x="1350" y="862" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">docs/architecture.md  section 17</text>
+</svg>

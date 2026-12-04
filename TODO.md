@@ -12,6 +12,10 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 - [ ] **M2 - the pet moves to the Pico.** Screens, joystick and speaker are
       already there; the S3 becomes the radio. Gate: 30 fps on TFT A, OLED shows
       age and mood, link loss only stops time sync.
+- [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
+      the quality ladder, one `lastSection` byte. See
+      [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms
+      measured over five minutes with both panels animating and audio playing.
 - [ ] **M3 - SD card on GP12/13.** Saves that survive power-off, and music chosen
       at runtime instead of compiled in.
 - [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
@@ -30,6 +34,13 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] **Vibration motor** - coin ERM through one transistor on **Pico GP2**.
       PWM so the strength can vary; flyback diode across the motor.
       Unlocks: a heartbeat you can feel, feeding, alarms.
+- [ ] **S3 music into the PAM** - GPIO7, hardware PDM at 1-3 MHz, summed into
+      `L` through its own 4k7 + 1 uF. Four parts, all already owned. Do it after
+      M4 and the link. Sheet:
+      [wiring-pico-s3-audio-sum.svg](docs/wiring/wiring-pico-s3-audio-sum.svg),
+      reasoning in [architecture.md](docs/architecture.md) section 17.
+      Unlocks: music that is not limited by the Pico's flash, and effects on top
+      of it.
 - [ ] **I2S microphone** (INMP441) - **S3 GPIO8/9/10**, already reserved.
       Unlocks: the pet hears you - noise level now, clap or whistle later.
 - [ ] **IMU** (MPU6050 / LSM6DS3) on the sensor I2C bus, **Pico GP4/5**.
