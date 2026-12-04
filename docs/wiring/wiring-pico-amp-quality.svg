@@ -109,10 +109,10 @@
 <text x="1270" y="786" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">no shunt, quieter -18 dB</text>
 <text x="1720" y="774" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="bold" text-anchor="end">drive +/-61</text>
 <rect x="1170" y="824" width="640" height="62" rx="9" fill="#ecfdf5" stroke="#0f766e" stroke-width="2"/>
-<text x="1186" y="850" font-family="DejaVu Sans" font-size="20" fill="#0f766e" font-weight="bold" text-anchor="start">88 %</text>
+<text x="1186" y="850" font-family="DejaVu Sans" font-size="20" fill="#0f766e" font-weight="bold" text-anchor="start">30 %</text>
 <text x="1270" y="850" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold" text-anchor="start">pico_audio_amp_div</text>
-<text x="1270" y="870" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">with the 1.2k shunt: best</text>
-<text x="1720" y="858" font-family="DejaVu Sans" font-size="13" fill="#0f766e" font-weight="bold" text-anchor="end">drive +/-450</text>
+<text x="1270" y="870" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">with the 1.2k shunt: comfy</text>
+<text x="1720" y="858" font-family="DejaVu Sans" font-size="13" fill="#0f766e" font-weight="bold" text-anchor="end">drive +/-153</text>
 <text x="1170" y="930" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Eight-bit versus ten-bit is the trade: more carrier headroom, fewer levels.</text>
 <text x="1170" y="950" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">Ten bits at 130 kHz is the balance that works here.</text>
 </svg>
