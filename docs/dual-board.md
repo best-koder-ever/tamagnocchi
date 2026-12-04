@@ -24,12 +24,23 @@ level shifting**.
 
 | Pico | ESP32-S3 | Note |
 | --- | --- | --- |
-| GP0 (TX) | GPIO18 (RX) | Pico `Serial1` TX |
-| GP1 (RX) | GPIO17 (TX) | S3 `Serial1` TX |
-| GND | GND | common ground is mandatory |
-| VSYS (5 V) / micro-USB | 5 V / USB-C | power either way, share GND |
+| GP0 (pin 1), TX | GPIO12 (RX) | Pico `Serial1` TX |
+| GP1 (pin 2), RX | GPIO11 (TX) | S3 UART TX, any pin via the GPIO matrix |
+| GND (pin 3) | GND | common ground is mandatory |
+| - | - | power stays separate until the LiPo rail exists |
 
-GP4/GP5 stay free for the OLED I²C; GP0/GP1 are `Serial1` (UART0) on the Pico.
+**The S3 pins changed: 17/18 are not broken out on a SuperMini.** Only GPIO 1-13
+reach the edge, so the link has to live there. 11 and 12 are the two that are
+free once the buttons (1-3), the mic (4), the OLED (5-6), the piezo (7) and the
+I2S pins (8-10) have taken theirs. 13 stays spare.
+
+GP0/GP1 are UART0 on the Pico and both are free; the OLED is on the S3, so
+nothing on the Pico competes for them.
+
+**Never join the two 5 V pins while both are on USB.** Two supplies back-feeding
+each other through a jumper is how one of them dies. Power comes from one rail
+only, and only once the boost converter exists (see
+[architecture.md](architecture.md) section 12).
 
 ## Protocol
 
@@ -66,7 +77,6 @@ A5 5A 12 09 0A | 00 2A 58 47 63 00 | 78 56 34 12 | CRC
    sync  ver1/PetState  seq  len   mood .. flags   age LE
 ```
 
-## Behaviour when one board is missing
 ## Behaviour when one board is missing
 
 | Setup | Result |

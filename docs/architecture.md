@@ -85,26 +85,31 @@ Used: 22 of 26. **No expander needed.**
 
 ### S3 SuperMini (~12 usable GPIO)
 
+This table is the **built** assignment, not the early plan - the screens moved to
+the Pico, so the SPI lines left this board and freed the space the link needed.
+
 | Function | GPIO | Notes |
 | --- | --- | --- |
-| Link TX / RX | 17 / 18 | `Serial1` (UART1), 921600 |
-| SPI SCK / MOSI / MISO | 12 / 11 / 13 | MISO only needed for SD |
-| TFT CS / DC | 10 / 9 | RST tied to EN |
-| SD_CS | 8 | optional |
-| I²C SDA / SCL | 4 / 5 | OLED + all environmental sensors |
-| Battery sense (alt) | 1 | divider, if the Pico pin is taken |
-| Free | 2, 3 | spare / status LED |
+| Link TX / RX | 11 / 12 | to Pico GP1 (RX) and GP0 (TX), 115200 first |
+| Buttons A / B / C | 1 / 2 / 3 | `INPUT_PULLUP` to GND |
+| Sound sensor | 4 | reserved, ADC1 |
+| I²C SDA / SCL | 5 / 6 | OLED plus any environmental sensor |
+| Piezo | 7 | passive, LEDC |
+| I²S DIN / BCLK / LRC | 8 / 9 / 10 | MAX98357A, if the amp moves here |
+| Spare | 13 | status LED or a fourth button |
 
-Used: 9–10 of ~12. Unavailable: 0/45/46 (strapping), 19/20 (USB), 26–37 (flash).
+Unavailable: 0/45/46 (strapping), 19/20 (USB), 26-37 (flash). Only GPIO 1-13
+reach the edge of a SuperMini, which is why the earlier 17/18 link plan could
+not be built.
 
 ## 5. Wiring
 
 ```
         Pico                                  S3 SuperMini
-   GP0 TX ─────────────────────────────────► GPIO18 RX
-   GP1 RX ◄───────────────────────────────── GPIO17 TX
+   GP0 TX ─────────────────────────────────► GPIO12 RX
+   GP1 RX ◄───────────────────────────────── GPIO11 TX
         GND ───────────────────────────────── GND
-        VSYS ◄── 5 V rail ──────────────────► 5 V
+              (power separate until §12 exists)
 ```
 
 - Both 3.3 V logic: **no level shifters**, no dividers.
@@ -370,6 +375,11 @@ micro-Lipo, add the MOSFET load-share pair or only charge with the toy off.
 
 ## 13. Phases and acceptance criteria
 
+What is already built, before the phases below: both TFTs, the joystick, the
+OLED, the piezo, and amplified audio through the PAM8403 at 10-bit / 130 kHz
+with a 4k7+1k2 divider. The phases are therefore about **integration**, not
+bring-up.
+
 | Phase | Work | Done when |
 | --- | --- | --- |
 | P0 | Link v2 + HELLO, link health on OLED | **code complete (46 checks)** — bench gate: 10 min at 921600, zero CRC errors |
@@ -380,7 +390,99 @@ micro-Lipo, add the MOSFET load-share pair or only charge with the toy off.
 | P5 | Mini-games on Pico, scores/history on S3 | Snake playable at 60 fps, high score persists |
 | P6 | Optional ILI9341 dashboard + Nokia stamp | 10–20 fps dashboard, no frame drops in games |
 
-## 14. Open decisions
+## 14. What is next, in order
+
+Six milestones, each with a bench test that either passes or does not. Nothing
+here needs a purchase until M5.
+
+### M1 - the link (3 wires, one evening)
+
+| Wire | Pico | S3 |
+| --- | --- | --- |
+| data to S3 | GP0 (pin 1, TX) | GPIO12 (RX) |
+| data to Pico | GP1 (pin 2, RX) | GPIO11 (TX) |
+| reference | GND (pin 3) | GND |
+
+Both boards 3.3 V, so no shifting. Cross the data pair - TX to RX both ways -
+and connect the ground **first**, since a floating ground with the data lines
+attached is what damages UART pins.
+
+Start at **115200**, not 921600: jumper wires and a breadboard are the worst
+case for a long line, and the protocol does not care about the rate. Raise it
+only after the soak test is clean.
+
+The protocol already exists in [include/protocol.h](../include/protocol.h) and is
+covered by a host test. The first frames to send are `HELLO` and `PING`; the
+acceptance test is:
+
+1. Pico prints a counter, S3 prints what it received - 1000 frames.
+2. Zero CRC errors, zero resyncs, in ten minutes.
+3. Unplug the data wire mid-run: the receiving side notices within a second and
+   the OLED says `link lost`, rather than the firmware hanging.
+4. Plug it back in: it recovers without a reset.
+
+Do not put audio over this link. At 460800 baud it carries 8-bit 22 kHz at
+best - which is what the Pico already plays locally. The link carries **events
+and state**, not samples.
+
+### M2 - the pet lives on the Pico
+
+The screens, the joystick and the speaker are all on the Pico, so the pet goes
+there and the S3 becomes the radio: time, weather, persistence, alerting.
+
+- Port `src/main.cpp`'s pet loop to the Pico, drawing to TFT A.
+- `PET_STATE` travels one way (Pico to S3) for the HUD; `TIME`, `WEATHER` and
+  `BUTTON` travel the other way.
+- The S3 keeps the OLED as the status HUD, so a problem with the link is
+  visible without a serial console.
+
+Done when: the pet runs on the TFT at 30 fps, the joystick moves it, the OLED
+shows age and mood, and pulling the link only stops the time syncing.
+
+### M3 - SD card under the Pico (GP12/13)
+
+Two wires that have been reserved since the beginning: `MISO` on GP12, `CS` on
+GP13, sharing the TFT's SPI bus.
+
+- Saves: the pet's stats outlive a power cycle without wearing the flash.
+- Music: minutes instead of seconds, chosen at runtime instead of compiled in.
+- The card must be 3.3 V - no module with its own regulator, no level shifter.
+
+Done when: the pet is fed, powered off, powered on, and is still fed; and a
+2-minute track plays from the card while the screens keep running.
+
+### M4 - fold the audio engine into the product
+
+Right now the good audio is a test env (`pico_audio_amp_div`), not the pet's
+firmware. Bring the tested pieces across: 10-bit at 130 kHz, the 4k7/222/1k2
+divider, the fades that start from the last sample, and the rounded duty.
+
+Done when: every sound effect fades in and out with no click, the carrier is
+inaudible at idle, and the two TFTs keep their frame rate while a sound plays.
+
+### M5 - power it properly (the first purchase)
+
+LiPo, boost to 5 V, Schottky into the S3, battery sense on an ADC pin. The
+budget: two backlights ~160 mA, both boards ~80 mA, the amp up to 250 mA on
+peaks - a 1 A boost covers it.
+
+Done when: it runs two hours unplugged, the HUD shows a believable percentage,
+and plugging USB does not fight the battery.
+
+### M6 - the case
+
+Bezel for the TFT, a cap on the joystick, a grille over the 3 W speaker, and a
+port the USB reaches. This is where the project stops feeling like a bench.
+
+### Small things worth doing on the way
+
+- Measure the speaker's DC resistance (3-4 ohm or 6-7 ohm) - it decides how much
+  power is actually available.
+- Mark the PAM8403's own pot position with a dot of paint once it sounds right.
+- A second `222` in parallel halves the filter corner to 7.7 kHz and takes
+  another 6 dB off the carrier - only if hiss is still audible in silence.
+
+## 15. Open decisions
 
 1. **Screen assignment** — default is TFT on Pico, OLED on S3 (both are then
    continuously rendering). Swap only if you want the big dashboard on the S3
