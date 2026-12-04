@@ -15,9 +15,9 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | 1.8" TFT A + B | both wired, `pico_dual_screen` verified live |
 | Joystick | centred at 2062/2066, `kInvertY` set |
 | Speaker on GP6/GP7 | plays, quiet - about 4 mW, that is the pin's ceiling |
-| Amp path, `pico_audio_amp` | flashed and verified: `drive +/-245 of 2048` = 12 % |
-| **PAM8403 module** | **dead - output stage shorted, must be replaced** |
-| Sound through an amp | blocked on hardware |
+| **Amp path** | **works.** `pico_audio_amp`: 10-bit, 130 kHz carrier, 12 %, `4k7` + `222` + `105K` into `L`, 3 W speaker across `L+`/`L-` |
+| PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
+| Sound through the amp | **works**, load is a 3 W speaker |
 
 ### What was learned (the expensive bits)
 
@@ -44,6 +44,18 @@ modulation, not the 3.3 V 32 kHz square, so the carrier arrives at the amp at
 full amplitude whatever the volume setting. The filter is the only fix, and it
 is the capacitor half of the pair that matters.
 
+**The amp worked once the carrier was moved, not because a part was wrong.** The
+PWM square is 3.3 V at any volume, so its carrier fundamental is 2.1 V peak -
+louder than full-scale audio at 1.65 V peak. With a 15 kHz filter, a 32 kHz
+carrier arrives at the amp 13 dB *above* the music, and the amp amplifies the
+carrier: heard as noise with no music, with every component correct. At 130 kHz
+the same RC takes 19 dB off and the music comes through. Verified on the board
+by reading the PWM registers back: 130.0 kHz.
+
+Doing it again, the cleaner build is `pico_audio_amp_div` with a `1k` shunt after
+the `4k7`: the divider sets the level in hardware, the samples stay at full
+scale, and the music lands 16 dB above the carrier instead of 2 dB under it.
+
 **Parts on the bench:** the ceramics are `222` (2.2 nF - the only usable filter
 cap), `105K` (1 uF - the series DC block), and `221`/`471`/`47` (all far too
 small). `221` vs `222` is one digit and a factor of ten. The candidate series
@@ -69,10 +81,10 @@ moving the speaker and giving up every spare pin. See [screens.md](screens.md).
 - **Software volume is now a build choice, not a code edit.** `pico_audio` stays
   at full scale for the bare pin; `pico_audio_amp` is the same player at 12 %,
   which is what an amplifier needs. Both print `[vol] N % of full scale` at
-  boot and the per-second status line ends in `drive +/-N of 2048`, so 245 is
-  the amp build and 2047 the bare-pin one. Still open: whether 12 % is the right
-  trim by ear, and whether the carrier that survives the single RC needs a
-  second stage.
+  boot and the per-second status line ends in `drive +/-N of 2048` plus the
+  carrier read back from the PWM registers. 2024 is the bare-pin build; the amp
+  build reports `+/-61 of 512` at 130.0 kHz. Open: whether the optional `1k`
+  shunt (and `pico_audio_amp_div` at full scale) is worth the extra part.
 - **Which side of the replacement module is alive** - measure before wiring.
 - **Speaker impedance never measured.** 3-4 ohm is a 4 ohm unit, 6-7 ohm is an
   8 ohm unit; it changes the power available.
