@@ -708,20 +708,21 @@ share the amplifier, but only if they are summed in the right place.
 Sum **after** each source has its own DC block, and through a resistor:
 
 ```
-Pico GP6 --[4k7]--+--[1uF]--[4k7]--+
-                  |                |
-                [222]              |
-                  |                |
-                [1k2]              +==== L  (PAM8403)
-                  |                |
-                 GND               |
-                                   |
-S3 GPIO7 --[4k7]--+--[1uF]--[4k7]--+
+Pico GP6 --[4k7]--+--+--[1uF]--[4k7]--+
+                  |  |                 |
+                [222][1k2]             |
+                  |  |                 |
+                 GND GND               +=== L  (PAM8403)
+                                       |
+S3 GPIO7 --[4k7]--+--[1uF]--[4k7]------+
                   |
                 [222]
                   |
                  GND
 ```
+
+The 222 and the 1k2 are two separate shunts to ground, not a chain: the 222 is
+the filter, the 1k2 sets the divider.
 
 The two 4k7 resistors closest to `L` are the mixers. They exist so that neither
 source sees the other's divider as its load.
