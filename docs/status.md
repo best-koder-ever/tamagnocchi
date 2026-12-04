@@ -65,10 +65,12 @@ moving the speaker and giving up every spare pin. See [screens.md](screens.md).
   pair, ~4 mW. A single NPN stage (BC547 / 2N2222 / BC337) is the no-purchase
   stopgap at about +12 dB, not drawn yet because no transistor has been
   confirmed in the box.
-- **Software volume is still at full scale.** For the amp build it needs to come
-  down to ~10 % (`scaled >> 4` becomes `scaled / 40` in
-  [src/tests/pico_audio/main.cpp](../src/tests/pico_audio/main.cpp)). Left alone
-  on purpose: it would drop the verified bare-pin level by 20 dB.
+- **Software volume is now a build choice, not a code edit.** `pico_audio` stays
+  at full scale for the bare pin; `pico_audio_amp` is the same player at 12 %,
+  which is what an amplifier needs. Both print `[vol] N % of full scale` at
+  boot so the console says which is flashed. Still open: confirming 12 % is the
+  right trim by ear, and whether the carrier that survives the single RC needs a
+  second stage.
 - **Which side of the replacement module is alive** - measure before wiring.
 - **Speaker impedance never measured.** 3-4 ohm is a 4 ohm unit, 6-7 ohm is an
   8 ohm unit; it changes the power available.
@@ -88,6 +90,6 @@ moving the speaker and giving up every spare pin. See [screens.md](screens.md).
 
 - Five host suites compile and pass (`g++` per the README): tamagotchi, games,
   protocol, hello_card, audio - re-run on this date.
-- `pio run -e pico_audio` builds clean.
+- `pio run -e pico_audio` and `pio run -e pico_audio_amp` both build clean.
 - No firmware source changed today - every commit since the PAM work touches
   `docs/`, `README.md` and the sheets only.

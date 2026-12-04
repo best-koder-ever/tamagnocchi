@@ -390,13 +390,21 @@ ESP32-only and silently does nothing here, so
 (flash) and appends it to the link line - 441 KB, about 23 % of the Pico's 2 MB.
 
 ```
-pio run -e pico_audio -t upload
+pio run -e pico_audio -t upload        # bare pin, full scale
+pio run -e pico_audio_amp -t upload    # through an amplifier, 12 %
 pio device monitor -b 115200
 ```
 
+Both play the same track and both print `[vol] N % of full scale` at boot, so
+the console tells you which one is flashed. `pico_audio` is for the anti-phase
+pair on GP6/GP7; `pico_audio_amp` is for anything with gain after it, because
+24 dB of gain turns a full-scale signal into 40 V peak-to-peak worth of demand
+on a 5 V rail - all clipping, heard as buzz.
+
 It plays once on boot; the stick button replays or stops it. Expect about 74 dB
 of range from 12-bit PWM at a 32 kHz carrier - the ESP32's 8-bit PWM is around
-50 dB - but do not expect it to be loud.
+50 dB - but do not expect it to be loud on the bare pin. At 12 % the range is
+about 22 dB lower, which is the price of not clipping.
 
 ### It sounds like garbage through the amplifier
 
@@ -418,9 +426,10 @@ Isolate it like this:
 1. Unplug the wire into the amp's `L` and listen. It should be near-silent. If
    it is still noisy with nothing on the input, the fault is the amp or the
    supply, not the signal.
-2. Reconnect and turn the **software volume down to about 10 %**. Music becomes
-   clean and recognisable: it was clipping. Still harsh and buzzy: the carrier
-   is getting through, so check the capacitor before anything else.
+2. Reconnect and flash `pio run -e pico_audio_amp -t upload` (12 % of full
+   scale). Music becomes clean and recognisable: it was clipping. Still harsh
+   and buzzy: the carrier is getting through, so check the capacitor before
+   anything else.
 3. With the power off and the meter: the resistor should read 4.4-5.0k, and the
    capacitor should be marked `222`. The `222` goes from the node **after** the
    resistor to GND, not on the Pico side of it.

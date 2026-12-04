@@ -25,6 +25,15 @@ constexpr uint16_t kRange = 4095;         // 12-bit
 constexpr uint16_t kMid = 2048;           // 50 % duty: 0 V across the speaker
 constexpr float kFadeSec = 0.020f;        // 20 ms ramps kill start/stop pops
 
+// Through an amplifier the signal must arrive small: a PAM8403 has 24 dB of
+// gain, so a full-scale 3.3 V input asks for 40 V peak-to-peak out of a 5 V
+// rail and the whole track clips into a buzz. 12 % is the 1/5.5 pad that a
+// bare pin does not need. Set with -DAUDIO_VOLUME_PERCENT in the env.
+#ifndef AUDIO_VOLUME_PERCENT
+#define AUDIO_VOLUME_PERCENT 100
+#endif
+constexpr float kVolume = AUDIO_VOLUME_PERCENT / 100.0f;
+
 const uint8_t* gPcm = nullptr;
 size_t gSamples = 0;
 volatile size_t gPos = 0;
@@ -70,7 +79,7 @@ bool onSample(repeating_timer_t*) {
   }
   if (gGain < 1.0f) gGain += gGainStep;        // fade in
   const int16_t s = reinterpret_cast<const int16_t*>(gPcm)[gPos];
-  const int32_t scaled = static_cast<int32_t>(s * gGain);
+  const int32_t scaled = static_cast<int32_t>(s * gGain * kVolume);
   writePins(static_cast<uint16_t>(kMid + (scaled >> 4)));
   if (++gPos >= gSamples) {
     gPlaying = false;
@@ -104,6 +113,8 @@ void setup() {
   writePins(kMid);                       // mid before anything else happens
   gGainStep = 1.0f / (kFadeSec * 22050.0f);
   add_repeating_timer_us(-1000000L / 22050, onSample, nullptr, &gTimer);
+  Serial.printf("[vol] %u %% of full scale%s\n", static_cast<unsigned>(AUDIO_VOLUME_PERCENT),
+                AUDIO_VOLUME_PERCENT == 100 ? " - bare pin" : " - amplifier build");
   Serial.println("[run] press the stick button to play / stop");
   gPos = 0; gGain = 0.0f; gPlaying = true;   // play once as soon as we boot
   Serial.println("[play] auto-start");
