@@ -8,6 +8,8 @@
 // Driving the pair in anti-phase puts 6.6 V peak-to-peak across the coil and
 // keeps 0 V DC on it, which is why no blocking capacitor is needed.
 #include <Arduino.h>
+#include <hardware/clocks.h>
+#include <hardware/pwm.h>
 #include <pico/time.h>
 
 extern "C" {
@@ -20,9 +22,22 @@ namespace {
 constexpr uint8_t kPinA = 6, kPinB = 7;   // PWM slice 3, channels A and B
 constexpr uint8_t kPinButton = 22;
 constexpr uint8_t kPinLed = 25;
-constexpr uint32_t kCarrierHz = 32000;    // as high as 12-bit PWM allows
-constexpr uint16_t kRange = 4095;         // 12-bit
-constexpr uint16_t kMid = 2048;           // 50 % duty: 0 V across the speaker
+// Resolution and carrier trade against each other: at 133 MHz the carrier is
+// sysclk / (range + 1), so 12-bit is stuck at 32 kHz and 10-bit reaches 130 kHz.
+// That matters because the PWM square is 3.3 V whatever the volume: its 32 kHz
+// fundamental (2.1 V peak) is LOUDER than full-scale audio (1.65 V peak), and a
+// 15 kHz RC only takes 7 dB off it. The amp then amplifies the carrier, not the
+// music. At 130 kHz the same RC takes 18 dB off, which is the point.
+#ifndef AUDIO_PWM_BITS
+#define AUDIO_PWM_BITS 12
+#endif
+#ifndef AUDIO_CARRIER_HZ
+#define AUDIO_CARRIER_HZ 32000
+#endif
+constexpr uint32_t kCarrierHz = AUDIO_CARRIER_HZ;
+constexpr uint16_t kRange = (1u << AUDIO_PWM_BITS) - 1;
+constexpr uint16_t kMid = (1u << (AUDIO_PWM_BITS - 1));   // 50 % duty
+constexpr int kShift = 16 - AUDIO_PWM_BITS;               // int16 -> duty
 constexpr float kFadeSec = 0.020f;        // 20 ms ramps kill start/stop pops
 
 // Through an amplifier the signal must arrive small: a PAM8403 has 24 dB of
@@ -80,7 +95,7 @@ bool onSample(repeating_timer_t*) {
   if (gGain < 1.0f) gGain += gGainStep;        // fade in
   const int16_t s = reinterpret_cast<const int16_t*>(gPcm)[gPos];
   const int32_t scaled = static_cast<int32_t>(s * gGain * kVolume);
-  writePins(static_cast<uint16_t>(kMid + (scaled >> 4)));
+  writePins(static_cast<uint16_t>(kMid + (scaled >> kShift)));
   if (++gPos >= gSamples) {
     gPlaying = false;
     gPos = 0;
@@ -146,9 +161,16 @@ void loop() {
     const int16_t peak = reinterpret_cast<const int16_t*>(gPcm)[gPos];
     // Peak duty this build can reach: the number that says whether the PWM is
     // swinging the whole range or a small slice of it.
-    const int drive = static_cast<int>((32767.0f * kVolume) / 16.0f);
-    Serial.printf("[play] %lu ms, sample %d, drive +/-%d of %u\n",
+    const int drive = static_cast<int>(32767.0f * kVolume) >> kShift;
+    const uint32_t divreg = pwm_hw->slice[kPinA / 2].div;
+    const uint32_t top = pwm_hw->slice[kPinA / 2].top;
+    // read back what the hardware actually got, not what we asked for
+    const float div = static_cast<float>(divreg >> 4) + (divreg & 0xF) / 16.0f;
+    const float hz = static_cast<float>(clock_get_hz(clk_sys)) / (div * (top + 1));
+    Serial.printf("[play] %lu ms, sample %d, drive +/-%d of %u, %d.%d kHz\n",
                   static_cast<unsigned long>(gPos * 1000UL / 22050UL), peak,
-                  drive, static_cast<unsigned>(kMid));
+                  drive, static_cast<unsigned>(kMid),
+                  static_cast<int>(hz / 1000.0f),
+                  static_cast<int>(hz / 100.0f) % 10);
   }
 }

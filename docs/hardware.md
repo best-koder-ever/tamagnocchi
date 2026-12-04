@@ -414,10 +414,37 @@ about 22 dB lower, which is the price of not clipping.
 Two faults produce the same complaint - harsh, buzzy, "high tones, no music" -
 and they are told apart in about a minute.
 
-**1. The carrier is reaching the amp.** 2.1 V of 32 kHz into 24 dB of gain. The
-filter is what removes it, so a missing filter, a `221` used where the `222`
-belongs (220 pF instead of 2.2 nF: no filtering at all), or the capacitor fitted
-on the **GP6 side** of the resistor instead of the amp side all give this.
+**1. The carrier is reaching the amp.** Do the arithmetic before blaming the
+parts, because correct parts are not enough on their own. The PWM output is a
+3.3 V square whatever the volume setting, so its fundamental at the carrier
+frequency is **2.1 V peak** - *louder than full-scale audio at 1.65 V peak*. A
+`4k7` + `222` filter is 15.4 kHz, which takes only:
+
+| carrier | filter loss | carrier left | audio at 12 % | music vs carrier |
+| --- | --- | --- | --- | --- |
+| 32 kHz (12-bit PWM) | -7 dB | 0.91 V | 0.20 V | **-13 dB, buried** |
+| 130 kHz (10-bit) | -19 dB | 0.25 V | 0.20 V | -2 dB, still losing |
+| 130 kHz, audio at 100 % | -19 dB | 0.25 V | 1.65 V | **+16 dB, music wins** |
+
+So two things have to be true at once: a carrier well above the filter corner,
+**and** the samples near full scale rather than turned down in software. The way
+to have both is a `1k` shunt after the `4k7`, which sets the level in hardware so
+the software can stay at 100 %:
+
+```
+GP6 ----[ 4k7 ]----+----[ 1uF ]---- L
+                   |
+              [ 222 ]   [ 1k ]
+                   |       |
+                  GND ---- GND        <- 5.7:1, and the 222 still filters
+```
+
+`pio run -e pico_audio_amp_div -t upload` is that build. Use `pico_audio_amp`
+(12 %, no shunt) only while the shunt is not fitted.
+
+A missing filter, a `221` where the `222` belongs (220 pF: no filtering at all),
+or the capacitor on the **GP6 side** of the resistor still give the same
+symptom, so check those first.
 
 **2. The amp is clipping.** A full-scale 3.3 V signal into 24 dB of gain wants
 40 V peak-to-peak; the amp has 5 V. The output becomes a square, which is
