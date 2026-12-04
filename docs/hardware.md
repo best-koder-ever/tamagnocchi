@@ -616,6 +616,13 @@ So: the input ground must be grounded (it usually already is, through the power
 ground), and the output must not be. "Do not ground it" applies to the speaker
 terminals only.
 
+**And that ground must be the Pico's ground** - not a separate one. The amp is
+powered from `VBUS`, so its ground is the Pico's ground by construction, and the
+input `GND` pin is the same copper node. One ground, shared. A single-ended
+input with no shared reference does not have a return path, and what you hear is
+hum and carrier - which is the failure that looks like a wiring mistake but is
+really a missing reference.
+
 Either way the middle input pin is **one shared signal ground for both
 channels**, not a ground per channel. `L` is single-ended and references that
 one pin.
