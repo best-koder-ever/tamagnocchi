@@ -445,6 +445,30 @@ Then add an entry to `kClips` in `src/audio.cpp` and a matching id to
 `enum class Sfx` in `include/audio.h`. Keep the ids stable — they travel over
 the link.
 
+## Playing a track you already have
+
+The player is not tied to `data/music_10s.wav`. Anything you are entitled to use
+can be dropped in its place:
+
+```bash
+# 22.05 kHz, mono, 16-bit - what the timer in pico_audio expects
+ffmpeg -i yours.wav -ac 1 -ar 22050 -c:a pcm_s16le data/music_10s.wav
+
+pio run -e pico_audio_amp -t upload     # rebuild embeds the new file
+```
+
+Keep the filename: [tools/embed_wav.py](../tools/embed_wav.py) looks for exactly
+that path, and the 10 s track is 441 KB of the Pico's 2 MB. A 30 s clip at this
+rate is 1.3 MB and still fits; watch the link, not the filesystem - the samples
+live in flash next to the code.
+
+If the track is longer than you need, trim it rather than lowering the rate: the
+timer, the fade and the filter are all set for 22.05 kHz, and a mismatched rate
+plays it at the wrong pitch and speed.
+
+Commercial game music is somebody's composition - use a file you own or one
+that is licensed for reuse.
+
 ## Flash or SD card?
 
 The board has 4 MB flash. With `default.csv` that is split into two 1.25 MB app
