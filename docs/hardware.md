@@ -897,3 +897,33 @@ Verified working output:
 hello tamagnocchi #110  up=56210 ms
 hello tamagnocchi #111  up=56710 ms
 ```
+
+## The Pico's USB dies with the main loop, taking the 1200-baud reset with it
+
+Confirmed on the bench (RP2040, arduino-pico core, while chasing the SD socket):
+
+- In this core **every** USB service call is `tud_task()`, and it is only reached
+  from inside `Serial` methods (`cores/rp2040/SerialUSB.cpp:92-193` and
+  `USB.cpp:424`). There is no separate USB interrupt doing the work.
+- So a main loop blocked inside a library call stops answering USB **control**
+  requests, not just data. Diagnosis is misleading: `lsusb` still shows
+  `2e8a:000a`, `/dev/ttyACM0` still opens, and `tcgetattr` still succeeds, so
+  the board looks alive. But `tcsetattr`, and even the `TIOCMBIS` that raises
+  DTR, hang instead of failing, and not one byte ever arrives.
+- The part that costs an evening: the **1200-baud touch cannot fire**, because
+  `checkSerialReset()` is called from `tud_cdc_line_coding_cb` and
+  `tud_cdc_line_state_cb` - i.e. from inside `tud_task()`. A sketch that hangs
+  is therefore unrecoverable in software. Only BOOTSEL + replug brings it back,
+  and it will hang again on the next power-up until it is reflashed.
+- What hung it here: `SD.begin()` against a TFT socket whose wiring was not yet
+  known.
+
+Three rules follow, and they apply to every hardware test in this repo:
+
+1. **Probe before trusting a library.** Ask the device a question whose reply is
+   bounded - for an SD card, a hand-written `CMD0` polled for at most 16 bytes -
+   and only call the library once the device has answered.
+2. **Arm the watchdog** with `rp2040.wdt_begin(ms)` and feed it from the loop, so
+   a hang reboots the board instead of stranding it.
+3. **Print and `Serial.flush()` before every call that might block.** The last
+   line on the terminal is then the last thing that actually ran.

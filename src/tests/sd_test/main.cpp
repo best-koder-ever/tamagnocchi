@@ -36,6 +36,18 @@ SPIClassRP2040 &busFor(const Wiring &w) { return w.dedicated ? SPI1 : SPI; }
 
 void line() { Serial.println(F("--------------------------------------------------------------")); }
 
+// Print and push it out of the USB buffer before a call that might block.
+void say(const __FlashStringHelper *msg) {
+  Serial.println(msg);
+  Serial.flush();
+}
+
+void say2(const __FlashStringHelper *a, const char *b) {
+  Serial.print(a);
+  Serial.println(b);
+  Serial.flush();
+}
+
 // Serial.print has no 64-bit overload worth trusting here; print the digits.
 void printU64(uint64_t v) {
   char buf[21];
@@ -150,32 +162,73 @@ bool writeReadDelete() {
   return ok;
 }
 
+// Ask the card for its reset answer (CMD0) with a hand-written frame instead of
+// SD.begin(). Every loop here is capped, so a wrong pin or a missing card costs
+// 16 bytes and nothing else - which SD.begin() cannot promise, and on this board
+// it hung outright and took the USB stack down with it.
+bool rawProbe(SPIClassRP2040 &bus, uint8_t cs) {
+  pinMode(cs, OUTPUT);
+  digitalWrite(cs, HIGH);
+  bus.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+  for (int i = 0; i < 10; i++) bus.transfer(0xFF);  // 80 clocks, card deselected
+  digitalWrite(cs, LOW);
+  const uint8_t cmd0[6] = {0x40, 0x00, 0x00, 0x00, 0x00, 0x95};
+  for (uint8_t b : cmd0) bus.transfer(b);
+  uint8_t r1 = 0xFF, tries = 0;
+  while (r1 == 0xFF && tries < 16) {
+    r1 = bus.transfer(0xFF);
+    tries++;
+  }
+  digitalWrite(cs, HIGH);
+  bus.transfer(0xFF);
+  bus.endTransaction();
+
+  Serial.print(F("[sd]   CMD0 -> 0x"));
+  if (r1 < 0x10) Serial.print('0');
+  Serial.print(r1, HEX);
+  Serial.print(F(" after "));
+  Serial.print(tries);
+  Serial.println(F(" bytes"));
+  Serial.flush();
+  return r1 != 0xFF && (r1 & 0x80) == 0;  // a valid R1 has the top bit clear
+}
+
 void tryCard(const Wiring &w) {
   line();
   Serial.print(F("[sd] try: "));
   Serial.println(w.name);
 
+  say(F("[sd]   step 1: map the SPI pins"));
   SPIClassRP2040 &bus = busFor(w);
   bus.setRX(w.miso);
   bus.setCS(kPinSdCs);
   bus.setSCK(w.sck);
   bus.setTX(w.mosi);
   bus.begin();
+  say(F("[sd]   step 2: CMD0 probe (capped - cannot hang)"));
+
+  // Only hand over to the library once the card has proved it is there. This is
+  // what stops a wrong pin or an absent card from wedging the board.
+  if (!rawProbe(bus, kPinSdCs)) {
+    say(F("[sd] FAIL - nothing answered CMD0 on this wiring"));
+    return;
+  }
+  say(F("[sd]   step 3: card answered, mounting at 400 kHz"));
 
   // Slow first: a card that is not quite compatible still mounts at 400 kHz.
   if (!SD.begin(kPinSdCs, 400000, bus)) {
-    Serial.println(F("[sd] FAIL - no card answered at 400 kHz"));
+    Serial.println(F("[sd] FAIL - answered CMD0 but would not mount at 400 kHz"));
     SD.end(false);
     return;
   }
-  Serial.println(F("[sd] mounted at 400 kHz"));
+  say(F("[sd]   step 4: mounted at 400 kHz, retrying at 20 MHz"));
   SD.end(false);  // keep the bus alive for the fast attempt
 
   if (!SD.begin(kPinSdCs, 20000000, bus)) {
     Serial.println(F("[sd] FAIL - mounted slow but not at 20 MHz"));
     return;
   }
-  Serial.println(F("[sd] mounted at 20 MHz"));
+  say(F("[sd]   step 5: mounted at 20 MHz, asking for geometry"));
 
   const uint8_t type = SD.type();
   const char *typeName = "unknown";
@@ -241,7 +294,21 @@ void setup() {
   Serial.println(F("FILE, not per card. Titles larger than that are split."));
   line();
 
+  // A watchdog, so a card that hangs the bus cannot strand the board: it reboots
+  // in 8 s and this code comes back with USB alive instead of dead.
+  rp2040.wdt_begin(15000);
+
+  say(F("[sd] send any character to start (nothing happens until you do)"));
+  while (!Serial.available()) {
+    rp2040.wdt_reset();
+    delay(20);
+  }
+  while (Serial.available()) Serial.read();
+  say(F("[sd] starting"));
+  rp2040.wdt_reset();
+
   for (const Wiring &w : kWirings) {
+    rp2040.wdt_reset();
     tryCard(w);
     SD.end(false);
     delay(200);
@@ -254,4 +321,12 @@ void setup() {
   line();
 }
 
-void loop() { delay(1000); }
+void loop() {
+  rp2040.wdt_reset();
+  static uint32_t last = 0;
+  if (millis() - last > 2000) {
+    last = millis();
+    Serial.print(F("[alive] "));
+    Serial.println(millis() / 1000);
+  }
+}

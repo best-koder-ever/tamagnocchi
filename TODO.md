@@ -16,7 +16,9 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms
       measured over five minutes with both panels animating and audio playing.
-- [ ] **M3 - SD card on GP12/13.** Saves that survive power-off, and music chosen
+- [ ] **M3 - SD card on GP12/13.** Blocked once: `SD.begin()` on the unknown
+      socket wiring hung the RP2040 and killed USB with it. The test now probes
+      with a capped `CMD0` first and arms the watchdog (docs/hardware.md). Saves that survive power-off, and music chosen
       at runtime instead of compiled in.
 - [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
       4k7 + 222 + 1k2 divider, fades, rounded duty. Gate: no click on any
