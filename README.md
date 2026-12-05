@@ -53,6 +53,7 @@ them in.
 
 | Sheet | Wires |
 | --- | --- |
+| [Raspberry Pi Pico pinout, top view, all 40 pins](docs/wiring/wiring-pico-pinout.svg) ([png](docs/wiring/wiring-pico-pinout.png)) | 40 pins |
 | [Screen: 1.8" KMR-1.8 TFT to the Pico](docs/wiring/wiring-pico-tft.svg) ([png](docs/wiring/wiring-pico-tft.png)) | 9 |
 | [Second screen: TFT B on the same bus](docs/wiring/wiring-pico-tft-b.svg) ([png](docs/wiring/wiring-pico-tft-b.png)) | 9 |
 | [Speaker: 8 ohm straight onto the Pico](docs/wiring/wiring-pico-speaker.svg) ([png](docs/wiring/wiring-pico-speaker.png)) | 2 |
@@ -200,6 +201,8 @@ docs/wiring/wiring-pico-gp6-filter.svg  GP6 filter with 4k7 + the 222 (vector)
 docs/wiring/wiring-pico-amp-quality.svg  divider + volume table for the amp (vector)
 docs/wiring/wiring-pico-s3-audio-sum.svg  Pico + S3 summed into the amp's L (vector)
 docs/wiring/wiring-pico-s3-audio-sum.png  same diagram, raster
+docs/wiring/wiring-pico-pinout.svg  Pico top view, all 40 pins (vector)
+docs/wiring/wiring-pico-pinout.png  same diagram, raster
 docs/wiring/wiring-pico-sd-module.svg  SD card module to the Pico on SPI1 (vector)
 docs/wiring/wiring-pico-sd-module.png  same diagram, raster
 docs/wiring/wiring-pico-gp6-filter.png  same diagram, raster
