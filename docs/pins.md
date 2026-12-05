@@ -10,9 +10,10 @@ is free.
 | --- | --- | --- | --- |
 | GP6 | 9 | speaker + / PAM `LIN` | PWM slice 3 channel A. Bare speaker: pair with GP7. Through the PAM: this pin only, GP7 free |
 | GP7 | 10 | speaker - | PWM slice 3 channel B, inverted: no DC across the coil. Unused once an amplifier is in place |
-| GP12 | 16 | SD `MISO` | planned, shares the TFT SPI bus |
-| GP13 | 17 | SD `CS` | planned |
-| GP15 | 20 | test source | `pico_screen` drives it 3.3 V as a bench supply |
+| GP12 | 16 | SD `MISO` | **SPI1** RX - the card's own bus, never shared with the TFTs |
+| GP13 | 17 | SD `CS` | any GPIO; chip select |
+| GP14 | 19 | SD `SCK` | SPI1 clock |
+| GP15 | 20 | SD `MOSI` | SPI1 TX. Was the `pico_screen` bench supply |
 | GP16 | 21 | TFT A+B `A0`/DC | shared by both panels |
 | GP17 | 22 | TFT A `CS` | |
 | GP18 | 24 | TFT A+B `SCK` | SPI0 clock, shared by both panels and the SD |
@@ -27,7 +28,12 @@ is free.
 | 3V3 | 36 | both TFTs `VCC`/`LED+`, stick `+5V`, SD `VCC` | never 5 V |
 | GND | 38 | all grounds | |
 
-Free on the Pico: GP0–GP5, GP8–GP11, GP14, GP23, GP24.
+Free on the Pico: GP0–GP5, GP8–GP11, GP23, GP24.
+
+The card lives on **SPI1** (GP12-GP15) so a card read can never stall a
+pixel. If a module ever turns out to wire its socket to the display
+internally, the fallback is `MISO` on GP0 (SPI0's read pin) with `CS` on
+GP13 - and GP0/GP1 are only taken if the S3 link comes back.
 
 ## ESP32-S3 SuperMini — the network and time board
 
