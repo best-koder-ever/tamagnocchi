@@ -927,3 +927,7 @@ Three rules follow, and they apply to every hardware test in this repo:
    a hang reboots the board instead of stranding it.
 3. **Print and `Serial.flush()` before every call that might block.** The last
    line on the terminal is then the last thing that actually ran.
+
+`tools/flash-and-watch.sh [env]` does the whole round trip: it waits for the
+bootloader drive, copies the UF2, then opens the port, raises DTR and sends a
+newline to release the keypress gate that the SD test starts behind.
