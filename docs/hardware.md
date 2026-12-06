@@ -994,7 +994,32 @@ retries. It does not help: `cardBegin` succeeds every time - it reads the CSD
 and CID, so the card is answering - and the very next CMD18 still comes back
 R1 `0x04`. Nine attempts per sector, every sector, two passes.
 
-### The one thing that did correlate: a cold power cycle
+### Confirmed: it is a cold power cycle
+
+Cold start, same card, same wiring, same firmware:
+
+```
+stress: 100 reads of LBA 2048, 0 failed (0 retries and 0 card re-inits used)
+mounted. volume FAT type 32, cluster 4096 bytes, 785664 clusters
+wrote 64 KiB in 3133 ms, read back in 1580 ms, verified 65536 bytes
+PASS - the card is readable and writable
+```
+
+28 of 28 sweep reads and 100 of 100 stress reads passed with no retries, the
+volume mounted on the first attempt, and the directory listed (it is a 3D printer
+card: `CE3E3V2_3DBenchy.gcode` and friends). Measured throughput at the ~490 kHz
+floor is **39.7 kB/s read, 20.9 kB/s write** - comfortably more than the 8 kB/s
+that 8 kHz 8-bit audio needs.
+
+So the socket, the four wires and the cards are all fine. What breaks is only
+this: **after an RP2040 reset without a power cycle, the card answers CMD0, CSD
+and CID but refuses CMD17 and CMD18 with R1 `0x04`.** Every real power-on is a
+cold start, so for the device itself this is not a problem - it only bites during
+development, when a reflash restarts the MCU while the card stays powered. Add a
+power cycle (or a MOSFET on the socket's VCC that the firmware can toggle) if
+that becomes annoying.
+
+### The earlier correlation
 
 The two runs that worked both happened **within seconds of the card being
 physically plugged in**. Every run after that, driven only by an MCU reset,

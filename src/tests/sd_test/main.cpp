@@ -314,7 +314,8 @@ void stressRead(uint32_t lba, int count) {
   Serial.print(F(" card re-inits used), "));
   Serial.print(us / 1000u);
   Serial.print(F(" ms total, "));
-  Serial.print(uint32_t((uint64_t(count) * 512 * 1000) / (us ? us : 1)));
+  // bytes * 1e6 / microseconds, kept in 64 bits so it cannot overflow
+  Serial.print(uint32_t((uint64_t(count) * 512 * 1000000u) / (us ? us : 1)));
   Serial.println(F(" B/s"));
   Serial.flush();
 }
