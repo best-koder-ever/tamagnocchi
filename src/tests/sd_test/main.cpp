@@ -295,11 +295,16 @@ void setup() {
   line();
 
   // A watchdog, so a card that hangs the bus cannot strand the board: it reboots
-  // in 8 s and this code comes back with USB alive instead of dead.
+  // in 15 s and this code comes back with USB alive instead of dead.
   rp2040.wdt_begin(15000);
 
-  say(F("[sd] send any character to start (nothing happens until you do)"));
-  while (!Serial.available()) {
+  // Hold off until something is listening. Output written before the host opens
+  // the port sits in the CDC FIFO, and if the main loop then blocks in a library
+  // it is never sent - which is exactly how the first run lost its whole log.
+  // DTR goes up when the host opens the port; a character also releases it, and
+  // 20 s of silence is treated as "nobody is watching, carry on anyway".
+  const uint32_t gateStart = millis();
+  while (!Serial.available() && !Serial.dtr() && millis() - gateStart < 20000) {
     rp2040.wdt_reset();
     delay(20);
   }
