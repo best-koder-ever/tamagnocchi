@@ -209,6 +209,8 @@ docs/wiring/wiring-pico-gp6-filter.png  same diagram, raster
 docs/screens.md        multi-display plan and pin map
 docs/dual-board.md     Pico + S3 architecture, wiring and protocol
 docs/architecture.md   full dual-board plan: workload split, pins, power
+docs/case.md           the case: FreeCAD + build123d, and how to generate it
+tools/case/enclosure.py  parametric case generator, writes base.stl + lid.stl
 ```
 
 ## Roadmap
