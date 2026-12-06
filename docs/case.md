@@ -10,6 +10,27 @@ installed without root:
 
 `trimesh` lives in the same venv, only to check that the meshes are watertight.
 
+## Update: SOMA is now the primary tool
+
+The CAD work moved to **SOMA 1.1.0** (`~/Applications/SOMA`), a desktop app
+where an agent writes CadQuery and SOMA builds, shows and exports it. It brings
+its own Python, CadQuery, CalculiX and Git, has an MCP server so an agent can
+drive it, and can verify printability with numbers:
+
+```
+soma analyze thickness   Body: 1.99 mm to 71.32 mm, nothing below 1.20 mm
+soma analyze overhang    Body: 0.0 deg, nothing above 45.0 deg
+```
+
+The project lives in `~/tamagotchi-cad`, with the workflow written down in
+`docs/WORKFLOW.md` there.
+
+That makes the FreeCAD + build123d pair below the *second* opinion rather than
+the main tool. It is still worth keeping for one job: re-measuring SOMA's
+exports from outside. Reading a SOMA-built STEP back with build123d is how the
+parameter change from 60 to 63 mm was confirmed as 63.00 x 40.00 x 27.00 mm -
+an independent check that the export really carries the geometry.
+
 ## Why this pair
 
 FreeCAD 26.3 is the current release (checked against the GitHub releases API, not
