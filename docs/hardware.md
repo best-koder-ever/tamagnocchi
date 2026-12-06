@@ -973,6 +973,19 @@ it is the longer transfers that break, and R1 "illegal command" means the
 problem on the socket's wiring, and it varies between power cycles: the same
 build mounted the FAT32 partition on one run and failed every read on the next.
 
+### Tried, and ruled out: single-block reads (CMD17)
+
+With `ENABLE_DEDICATED_SPI` on - the default - `SdSpiCard::readSector()` does not
+issue CMD17 at all; it forwards to `readSectors(..., 1)`, which uses CMD18. So
+the obvious theory was "the card hates CMD18, force single-block". Building with
+`-DENABLE_DEDICATED_SPI=0` switches that path to CMD17, and the card refused it
+identically: `sdError 0x0B` (CMD17) with the same R1 `0x04`, illegal command, on
+every one of 100 reads.
+
+That is worth remembering, because it rules out the command itself: the card
+accepts CMD0, CMD9 and CMD10 and refuses whichever read command it is sent. The
+build flag was reverted since it changed nothing except making reads slower.
+
 ### The clock is not the knob to reach for
 
 The RP2040's SPI prescaler is 8 bits, so with the 125 MHz peripheral clock the
