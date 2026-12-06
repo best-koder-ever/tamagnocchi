@@ -1045,3 +1045,65 @@ it" was wrong; the difference was the card reseating, not the clock.
 3. **100 nF across the socket's VCC and GND**, right at the socket.
 4. Confirm the socket's VCC pad is on **3V3, not 5 V**.
 5. Keep SCK, MOSI and MISO short, and run a ground return alongside SCK.
+
+## The AI-Thinker ESP32-CAM (a spare board, not part of the pet)
+
+An original AI-Thinker ESP32-CAM, confirmed by the silkscreen. Worth writing
+down because it is the only thing on the bench that can *see*, and the Pico
+never will.
+
+|  |  |
+| --- | --- |
+| Chip | ESP32 (ESP32-D0WDQ6), dual-core Xtensa LX6, 240 MHz |
+| Memory | 520 KB SRAM, **no PSRAM**; 4 MB SPI flash |
+| Radio | Wi-Fi 802.11 b/g/n 2.4 GHz, Bluetooth 4.2 (BR/EDR + BLE) |
+| Camera | OV2640, 2 MP, hardware **JPEG** - no encoding needed at either end |
+| Storage | microSD socket, 1-bit SD mode (its own driver, unrelated to ours) |
+| Power | 5 V in, ~180-310 mA with camera and Wi-Fi bursts |
+| USB | **none** - needs a USB-TTL adapter; IO0 to GND plus a power cycle to flash |
+
+### Why it can only ever be a satellite
+
+The camera and the SD socket between them take almost every pin:
+
+- camera: 0, 5, 18, 19, 21, 22, 23, 25, 26, 27, 32, 34, 35, 36, 39
+- SD: 2, 4, 12, 13, 14, 15
+- lights: flash LED on 4, red LED on 33
+- **left for the user: 1 (TX), 3 (RX), 16**
+
+Three pins, and two of them are the UART. So it cannot share the Pico's SPI
+buses; it talks over a serial line and sends conclusions, not pictures.
+
+### Four wires to the Pico
+
+Use UART1 on GP8/GP9 so GP4/GP5 stay free for the OLED's I2C. Both boards are
+3.3 V logic, so the data lines are direct - no level shifter.
+
+```
+        Pico                     AI-Thinker ESP32-CAM
+        ----                     --------------------
+        GP8  (UART1 TX)  ------> GPIO3  (RX)
+        GP9  (UART1 RX)  <------ GPIO1  (TX)
+        VBUS (5 V)       ------> 5V
+        GND              ------> GND
+                                  [100 uF across 5V and GND, at the board]
+```
+
+Do **not** power it from the Pico's `3V3` pin. The camera plus a Wi-Fi transmit
+burst pulls about 310 mA, and sagging that rail is the classic ESP32-CAM failure:
+boot loops, or JPEGs with torn bottoms.
+
+### What it is for: feeding the pet with tags
+
+The one job the Pico cannot do. The camera recognises a QR code or an AprilTag
+and sends a single short line at 115200 baud:
+
+```
+TAG:apple       the pet is fed an apple
+TAG:ball        the pet plays
+TAG:            nothing in view
+```
+
+One line per event, no acknowledgement: if the Pico misses one, the next frame
+repeats it. The Pico needs no parser beyond splitting on `:` and newline, and
+the pet keeps running even if the camera board is unplugged.

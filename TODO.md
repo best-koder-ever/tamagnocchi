@@ -60,6 +60,10 @@ Ordered by fun per hour of work. Costs are rough and all small.
       Unlocks: a battery percentage that is actually true.
 - [ ] **NFC reader** (RC522 or PN532) - *maybe, much later, if at all*.
       Unlocks: feed the pet with cards or tags.
+- [ ] **Tag feeding with the spare AI-Thinker ESP32-CAM.** Already on the bench,
+      no purchase needed: QR/AprilTag recognition on the camera, one
+      `TAG:apple` line over UART1 to GP8/GP9. Cheaper than NFC and it reads a
+      printed card rather than a fob. See docs/hardware.md.
 
 ## Power and case
 
