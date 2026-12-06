@@ -30,6 +30,7 @@ constexpr uint8_t kMosi = 15;
 constexpr uint32_t kSlowHz = 400000;
 constexpr int kReadTries = 8;
 uint32_t gRetries = 0;
+uint32_t gReinits = 0;
 
 SdFs sd;
 
@@ -139,6 +140,19 @@ bool readSector(uint32_t lba, uint8_t *buf) {
       return true;
     }
     gRetries++;
+    rp2040.wdt_reset();
+  }
+
+  // Every retry failed. A card left mid-transfer refuses read commands with R1
+  // 0x04 (illegal command) until it is reset, so run the whole init again and
+  // give it one more chance. If this never helps, the fault is not the card's
+  // state and it has to be the wiring.
+  SdSpiConfig cfg(kCs, DEDICATED_SPI, kSlowHz, &SPI1);
+  if (!sd.cardBegin(cfg)) return false;
+  gReinits++;
+  rp2040.wdt_reset();
+  for (int i = 0; i < kReadTries; i++) {
+    if (sd.card()->readSector(lba, buf)) return true;
     rp2040.wdt_reset();
   }
   return false;
@@ -295,7 +309,9 @@ void stressRead(uint32_t lba, int count) {
   Serial.print(bad);
   Serial.print(F(" failed ("));
   Serial.print(gRetries);
-  Serial.print(F(" retries used), "));
+  Serial.print(F(" retries and "));
+  Serial.print(gReinits);
+  Serial.print(F(" card re-inits used), "));
   Serial.print(us / 1000u);
   Serial.print(F(" ms total, "));
   Serial.print(uint32_t((uint64_t(count) * 512 * 1000) / (us ? us : 1)));

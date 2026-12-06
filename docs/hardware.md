@@ -986,6 +986,22 @@ That is worth remembering, because it rules out the command itself: the card
 accepts CMD0, CMD9 and CMD10 and refuses whichever read command it is sent. The
 build flag was reverted since it changed nothing except making reads slower.
 
+### Tried, and ruled out: re-initialising the card on failure
+
+If the card were merely latched mid-transfer, running CMD0/ACMD41 again would
+recover it. The test now re-runs the whole `cardBegin` after a read fails and
+retries. It does not help: `cardBegin` succeeds every time - it reads the CSD
+and CID, so the card is answering - and the very next CMD18 still comes back
+R1 `0x04`. Nine attempts per sector, every sector, two passes.
+
+### The one thing that did correlate: a cold power cycle
+
+The two runs that worked both happened **within seconds of the card being
+physically plugged in**. Every run after that, driven only by an MCU reset,
+failed identically. A reset of the RP2040 does not power-cycle the card; a
+replug does. So the next thing to test is a cold start: unplug the Pico, plug it
+back in, and watch the first run.
+
 ### The clock is not the knob to reach for
 
 The RP2040's SPI prescaler is 8 bits, so with the 125 MHz peripheral clock the
