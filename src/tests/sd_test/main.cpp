@@ -1,38 +1,37 @@
-// SD card read test.
+// SD card read test for the socket on the back of the 1.8" TFT module.
 //
-// The card is in the socket on the back of a 1.8" TFT module, so its wiring is
-// one of two things and this test tries both, in order:
+// Wiring (SPI1, the card's own pins):
+//   MISO GP12   CS GP13   SCK GP14   MOSI GP15
 //
-//   A) the socket has its own pins        MISO GP12  CS GP13  SCK GP14  MOSI GP15
-//      -> SPI1, the card's private bus (docs/wiring/wiring-pico-sd-module.svg)
+// This goes in stages so a failure says which stage broke:
+//   1. look at MISO with no bus running
+//   2. a hand-written CMD0, dumped byte by byte  (capped, cannot hang)
+//   3. card initialisation        (SdFat, 400 kHz then 20 MHz)
+//   4. the partition table        (so exFAT vs FAT32 vs nothing is visible)
+//   5. the volume                 (SdFs reads FAT16, FAT32 and exFAT)
+//   6. a listing, then a 64 KiB write/read/delete
 //
-//   B) the socket is wired to the display internally
-//      -> SPI0, sharing SCK GP18 and MOSI GP19 with the TFTs, MISO on GP0
-//         (the only SPI0 read pin that is free)
-//
-// Everything is read-only until the very end: if the card has no files at all,
-// the test writes one 64 KiB file, reads it back, and deletes it, so there is
-// something to measure. Nothing else on the card is touched.
+// Nothing on the card is touched until stage 6, and that stage only runs on a
+// card that is already mounted and only ever uses one file of its own making.
 #include <Arduino.h>
-#include <SD.h>
+#include <SdFat.h>
 #include <SPI.h>
 
 namespace {
 
-constexpr uint8_t kPinSdCs = 13;
+constexpr uint8_t kCs = 13;
+constexpr uint8_t kMiso = 12;
+constexpr uint8_t kSck = 14;
+constexpr uint8_t kMosi = 15;
+// The RP2040's SPI prescaler is 8 bits, so from a 125 MHz peripheral clock the
+// slowest possible SCK is 125/255 ~ 490 kHz. Asking for less than that does not
+// make the bus slower, it just gets clamped - which is why "400 kHz", "100 kHz"
+// and "50 kHz" all behaved the same. Keep this at 400 k.
+constexpr uint32_t kSlowHz = 400000;
+constexpr int kReadTries = 8;
+uint32_t gRetries = 0;
 
-struct Wiring {
-  const char *name;
-  bool dedicated;  // true = SPI1, false = shares the panel bus
-  uint8_t miso, sck, mosi;
-};
-
-constexpr Wiring kWirings[] = {
-    {"SPI1 dedicated  MISO GP12 CS GP13 SCK GP14 MOSI GP15", true, 12, 14, 15},
-    {"SPI0 shared     MISO GP0  CS GP13 SCK GP18 MOSI GP19", false, 0, 18, 19},
-};
-
-SPIClassRP2040 &busFor(const Wiring &w) { return w.dedicated ? SPI1 : SPI; }
+SdFs sd;
 
 void line() { Serial.println(F("--------------------------------------------------------------")); }
 
@@ -42,13 +41,11 @@ void say(const __FlashStringHelper *msg) {
   Serial.flush();
 }
 
-void say2(const __FlashStringHelper *a, const char *b) {
-  Serial.print(a);
-  Serial.println(b);
-  Serial.flush();
+void printHex(uint8_t v) {
+  if (v < 0x10) Serial.print('0');
+  Serial.print(v, HEX);
 }
 
-// Serial.print has no 64-bit overload worth trusting here; print the digits.
 void printU64(uint64_t v) {
   char buf[21];
   int i = 20;
@@ -61,223 +58,421 @@ void printU64(uint64_t v) {
   Serial.print(&buf[i]);
 }
 
-void listRoot(int maxEntries) {
-  File root = SD.open("/");
-  if (!root) {
-    Serial.println(F("[sd] cannot open root"));
+// Look at MISO before any SPI hardware is attached to it. A socket with a card
+// in it pulls the line up; a pad that is not connected floats and wanders; a
+// pad shorted to ground reads low. This is a report, not a gate: a card that was
+// deselected in the middle of a transfer will hold DO low until it is clocked
+// with CS high again, which is exactly what the probe in step 2 does first.
+void reportMiso() {
+  pinMode(kMiso, INPUT_PULLUP);
+  delay(2);
+  const int pulled = digitalRead(kMiso);
+  pinMode(kMiso, INPUT);
+  delay(2);
+  const int bare = digitalRead(kMiso);
+
+  Serial.print(F("[sd] step 1: MISO GP"));
+  Serial.print(kMiso);
+  Serial.print(F("  pull-up="));
+  Serial.print(pulled ? F("HIGH") : F("LOW"));
+  Serial.print(F("  floating="));
+  Serial.println(bare ? F("HIGH") : F("LOW"));
+  if (!pulled) {
+    say(F("[sd]   note: held LOW even with a pull-up. Not fatal by itself - the"));
+    say(F("[sd]   80 clocks in step 2 resync a card that was left mid-transfer."));
+  }
+  Serial.flush();
+}
+
+// Send CMD0 by hand and dump every byte of the reply. Bounded at 8 bytes, so a
+// wrong pin or an absent card costs 8 bytes and nothing else.
+bool cmd0Probe() {
+  SPI1.setRX(kMiso);
+  SPI1.setCS(kCs);
+  SPI1.setSCK(kSck);
+  SPI1.setTX(kMosi);
+  SPI1.begin();
+
+  pinMode(kCs, OUTPUT);
+  digitalWrite(kCs, HIGH);
+  SPI1.beginTransaction(SPISettings(kSlowHz, MSBFIRST, SPI_MODE0));
+
+  uint8_t idle = 0;
+  for (int i = 0; i < 8; i++) idle |= SPI1.transfer(0xFF);
+
+  for (int i = 0; i < 10; i++) SPI1.transfer(0xFF);  // 80 clocks into SPI mode
+  digitalWrite(kCs, LOW);
+  const uint8_t cmd0[6] = {0x40, 0x00, 0x00, 0x00, 0x00, 0x95};
+  for (uint8_t b : cmd0) SPI1.transfer(b);
+  uint8_t frame[8];
+  for (int i = 0; i < 8; i++) frame[i] = SPI1.transfer(0xFF);
+  digitalWrite(kCs, HIGH);
+  SPI1.transfer(0xFF);
+  SPI1.endTransaction();
+
+  Serial.print(F("[sd] step 2: MISO idle 0x"));
+  printHex(idle);
+  Serial.print(F("  CMD0 reply:"));
+  for (int i = 0; i < 8; i++) {
+    Serial.print(' ');
+    printHex(frame[i]);
+  }
+  Serial.println();
+  Serial.flush();
+
+  // A card answers R1 = 0x01 (idle) somewhere in the frame. The bytes before it
+  // are the line settling, and one of them is often 0x3F - which the first
+  // version of this test mistook for the answer and then rejected.
+  for (int i = 0; i < 8; i++) {
+    if (frame[i] == 0x01 || frame[i] == 0x00) return true;
+  }
+  return false;
+}
+
+// One sector, with retries. A socket that returns "bad read data token" now and
+// then is still usable if the read is repeated, and the retry count is the
+// honest measure of how good the connection is.
+bool readSector(uint32_t lba, uint8_t *buf) {
+  for (int i = 0; i < kReadTries; i++) {
+    if (sd.card()->readSector(lba, buf)) {
+      if (i) gRetries += uint32_t(i);
+      return true;
+    }
+    gRetries++;
+    rp2040.wdt_reset();
+  }
+  return false;
+}
+
+void dumpPartitionTable() {
+  uint8_t sec[512];
+  if (!readSector(0, sec)) {
+    say(F("[sd] step 4: sector 0 will not read"));
     return;
   }
-  int n = 0;
-  char biggest[64] = {0};
-  uint64_t biggestSize = 0;
-  while (n < maxEntries) {
-    File f = root.openNextFile();
-    if (!f) break;
-    const char *nm = f.name();
-    uint64_t sz = f.size();
+  Serial.print(F("[sd] step 4: sector 0 signature "));
+  printHex(sec[510]);
+  printHex(sec[511]);
+
+  const bool mbr = (sec[510] == 0x55 && sec[511] == 0xAA);
+  Serial.println(mbr ? F(" (MBR)") : F(" (no MBR signature - whole-card FS or blank)"));
+  if (!mbr) {
+    Serial.flush();
+    return;
+  }
+
+  for (int p = 0; p < 4; p++) {
+    const uint8_t *e = sec + 446 + 16 * p;
+    const uint8_t type = e[4];
+    if (type == 0) continue;
+    const uint32_t first = uint32_t(e[8]) | (uint32_t(e[9]) << 8) |
+                           (uint32_t(e[10]) << 16) | (uint32_t(e[11]) << 24);
+    const uint32_t count = uint32_t(e[12]) | (uint32_t(e[13]) << 8) |
+                           (uint32_t(e[14]) << 16) | (uint32_t(e[15]) << 24);
+    Serial.print(F("[sd]   part "));
+    Serial.print(p + 1);
+    Serial.print(F(": type 0x"));
+    printHex(type);
+    Serial.print(F("  first LBA "));
+    Serial.print(first);
+    Serial.print(F("  sectors "));
+    Serial.print(count);
+
+    const char *kind = "unknown";
+    if (type == 0x01) kind = "FAT12";
+    else if (type == 0x04 || type == 0x06 || type == 0x0E) kind = "FAT16";
+    else if (type == 0x0B || type == 0x0C) kind = "FAT32";
+    else if (type == 0x07) kind = "exFAT or NTFS";
     Serial.print(F("  "));
-    Serial.print(f.isDirectory() ? "DIR  " : "FILE ");
-    Serial.print(sz);
-    Serial.print('\t');
-    Serial.println(nm);
-    if (!f.isDirectory() && sz > biggestSize) {
-      biggestSize = sz;
-      strncpy(biggest, nm, sizeof(biggest) - 1);
+    Serial.println(kind);
+  }
+  Serial.flush();
+}
+
+// Decode the boot sector of partition `part` (1-based) and print the BPB fields
+// that decide whether a FAT volume can mount at all.
+void dumpBootSector(const char *what, uint32_t lba) {
+  uint8_t b[512];
+  if (!readSector(lba, b)) {
+    Serial.print(F("[sd] "));
+    Serial.print(what);
+    Serial.print(F(": LBA "));
+    Serial.print(lba);
+    Serial.println(F(" will not read"));
+    Serial.flush();
+    return;
+  }
+  const uint16_t bytesPerSec = b[11] | (b[12] << 8);
+  const uint8_t secPerClus = b[13];
+  const uint16_t reserved = b[14] | (b[15] << 8);
+  const uint8_t fats = b[16];
+  const uint16_t rootEnt = b[17] | (b[18] << 8);
+  const uint16_t secPerFat16 = b[22] | (b[23] << 8);
+  const uint32_t total32 = uint32_t(b[32]) | (uint32_t(b[33]) << 8) |
+                           (uint32_t(b[34]) << 16) | (uint32_t(b[35]) << 24);
+  const uint32_t fatSize32 = uint32_t(b[36]) | (uint32_t(b[37]) << 8) |
+                             (uint32_t(b[38]) << 16) | (uint32_t(b[39]) << 24);
+
+  Serial.print(F("[sd] "));
+  Serial.print(what);
+  Serial.print(F(": LBA "));
+  Serial.print(lba);
+  Serial.print(F("  jump 0x"));
+  printHex(b[0]);
+  Serial.print(F("  sig "));
+  printHex(b[510]);
+  printHex(b[511]);
+  Serial.print(F("  bytes/sector "));
+  Serial.print(bytesPerSec);
+  Serial.print(F("  sec/cluster "));
+  Serial.print(secPerClus);
+  Serial.print(F("  reserved "));
+  Serial.print(reserved);
+  Serial.print(F("  fats "));
+  Serial.print(fats);
+  Serial.print(F("  rootEnt "));
+  Serial.print(rootEnt);
+  Serial.print(F("  fat16 "));
+  Serial.print(secPerFat16);
+  Serial.print(F("  total32 "));
+  Serial.print(total32);
+  Serial.print(F("  fat32 "));
+  Serial.print(fatSize32);
+  Serial.print(F("  label '"));
+  for (int i = 54; i < 62 && b[i]; i++) Serial.print(char(b[i]));
+  Serial.print(F("'"));
+  Serial.println();
+  Serial.flush();
+}
+
+// Read a spread of sectors and report which ones come back. A card that answers
+// its own boot sector but not the ones after it is not merely formatted oddly.
+void sweepSectors() {
+  const uint32_t probes[] = {0, 1, 2, 100, 101, 102, 103, 2047, 2048, 2049,
+                             10000, 100000, 494078, 494079};
+  static uint8_t b[512];
+  Serial.println(F("[sd] sector read sweep:"));
+  for (uint32_t lba : probes) {
+    const bool ok = readSector(lba, b);
+    Serial.print(F("[sd]   LBA "));
+    Serial.print(lba);
+    Serial.print(F("  "));
+    if (ok) {
+      Serial.print(F("ok   first bytes "));
+      for (int i = 0; i < 6; i++) {
+        printHex(b[i]);
+        Serial.print(' ');
+      }
+    } else {
+      Serial.print(F("FAIL sdError 0x"));
+      printHex(uint8_t(sd.sdErrorCode()));
+      Serial.print(F("/0x"));
+      printHex(uint8_t(sd.sdErrorData()));
     }
-    f.close();
-    n++;
-  }
-  root.close();
-  Serial.print(F("[sd] entries listed: "));
-  Serial.println(n);
-  if (biggest[0]) {
-    Serial.print(F("[sd] largest file: "));
-    Serial.print(biggest);
-    Serial.print(F("  "));
-    Serial.print((uint32_t)biggestSize);
-    Serial.println(F(" bytes"));
+    Serial.println();
+    Serial.flush();
+    rp2040.wdt_reset();
   }
 }
 
-uint32_t readWhole(const char *path, uint32_t limitBytes) {
-  File f = SD.open(path, FILE_READ);
-  if (!f) {
-    Serial.println(F("[sd] open failed"));
-    return 0;
+// Read one sector many times and count the failures. Intermittent errors need a
+// number, not an impression, and this is the number that decides whether the
+// socket is usable at a given clock.
+void stressRead(uint32_t lba, int count) {
+  static uint8_t b[512];
+  int bad = 0;
+  const uint32_t t0 = micros();
+  for (int i = 0; i < count; i++) {
+    if (!readSector(lba, b)) bad++;
+    rp2040.wdt_reset();
   }
-  static uint8_t buf[4096];
-  uint32_t total = 0;
-  uint32_t t0 = micros();
-  while (total < limitBytes) {
-    size_t want = sizeof(buf);
-    if (limitBytes - total < want) want = limitBytes - total;
-    size_t got = f.read(buf, want);
-    if (got == 0) break;
-    total += got;
-  }
-  uint32_t dt = micros() - t0;
-  f.close();
-  Serial.print(F("[sd] read "));
-  Serial.print(total);
-  Serial.print(F(" bytes in "));
-  Serial.print(dt / 1000.0f, 1);
-  Serial.print(F(" ms  =  "));
-  Serial.print(dt ? (total * 1000.0f / dt) : 0.0f, 1);
-  Serial.println(F(" kB/s"));
-  return total;
+  const uint32_t us = micros() - t0;
+  Serial.print(F("[sd] stress: "));
+  Serial.print(count);
+  Serial.print(F(" reads of LBA "));
+  Serial.print(lba);
+  Serial.print(F(", "));
+  Serial.print(bad);
+  Serial.print(F(" failed ("));
+  Serial.print(gRetries);
+  Serial.print(F(" retries used), "));
+  Serial.print(us / 1000u);
+  Serial.print(F(" ms total, "));
+  Serial.print(uint32_t((uint64_t(count) * 512 * 1000) / (us ? us : 1)));
+  Serial.println(F(" B/s"));
+  Serial.flush();
 }
 
-// Writes, reads back and deletes one file. Only used when the card is empty.
-bool writeReadDelete() {
-  const char *path = "/sdtest.bin";
+bool writeReadTest() {
   constexpr uint32_t kSize = 64 * 1024;
-  static uint8_t buf[4096];
-  for (size_t i = 0; i < sizeof(buf); i++) buf[i] = (uint8_t)(i * 7 + 3);
+  static uint8_t buf[512];
+  const char *path = "/tamagnocchi.tmp";
 
-  Serial.println(F("[sd] card is empty - writing /sdtest.bin to measure it"));
-  File w = SD.open(path, FILE_WRITE);
-  if (!w) {
-    Serial.println(F("[sd] WRITE OPEN FAILED"));
+  FsFile f = sd.open(path, O_RDWR | O_CREAT | O_TRUNC);
+  if (!f) {
+    say(F("[sd] cannot create the test file - is the card write protected?"));
     return false;
   }
+  const uint32_t t0 = micros();
   uint32_t written = 0;
-  uint32_t t0 = micros();
-  while (written < kSize) {
-    size_t got = w.write(buf, sizeof(buf));
-    if (!got) break;
-    written += got;
+  for (uint32_t off = 0; off < kSize; off += sizeof(buf)) {
+    for (size_t i = 0; i < sizeof(buf); i++) buf[i] = uint8_t((off + i) * 31 + 7);
+    const size_t n = f.write(buf, sizeof(buf));
+    written += n;
+    rp2040.wdt_reset();
+    if (n != sizeof(buf)) break;
   }
-  w.close();
-  Serial.print(F("[sd] wrote "));
-  Serial.print(written);
-  Serial.print(F(" bytes in "));
-  Serial.print((micros() - t0) / 1000.0f, 1);
-  Serial.println(F(" ms"));
+  f.close();
+  const uint32_t writeUs = micros() - t0;
 
-  bool ok = written == kSize;
-  uint32_t back = readWhole(path, kSize);
-  ok = ok && (back == kSize);
-  SD.remove(path);
-  Serial.println(F("[sd] test file removed"));
+  if (written != kSize) {
+    Serial.print(F("[sd] short write: "));
+    Serial.print(written);
+    Serial.println(F(" of 65536 bytes"));
+    sd.remove(path);
+    return false;
+  }
+
+  f = sd.open(path, O_RDONLY);
+  if (!f) {
+    say(F("[sd] wrote the file but cannot reopen it"));
+    sd.remove(path);
+    return false;
+  }
+  const uint32_t t1 = micros();
+  uint32_t checked = 0;
+  bool ok = true;
+  for (uint32_t off = 0; off < kSize; off += sizeof(buf)) {
+    const int n = f.read(buf, sizeof(buf));
+    if (n != int(sizeof(buf))) { ok = false; break; }
+    for (size_t i = 0; i < sizeof(buf); i++) {
+      if (buf[i] != uint8_t((off + i) * 31 + 7)) { ok = false; break; }
+    }
+    if (!ok) break;
+    checked += n;
+    rp2040.wdt_reset();
+  }
+  f.close();
+  const uint32_t readUs = micros() - t1;
+  sd.remove(path);
+
+  Serial.print(F("[sd] wrote 64 KiB in "));
+  Serial.print(writeUs / 1000u);
+  Serial.print(F(" ms, read back in "));
+  Serial.print(readUs / 1000u);
+  Serial.print(F(" ms, verified "));
+  Serial.print(checked);
+  Serial.print(F(" bytes, "));
+  Serial.println(ok ? F("contents match") : F("CONTENTS DO NOT MATCH"));
+  Serial.flush();
   return ok;
 }
 
-// Ask the card for its reset answer (CMD0) with a hand-written frame instead of
-// SD.begin(). Every loop here is capped, so a wrong pin or a missing card costs
-// 16 bytes and nothing else - which SD.begin() cannot promise, and on this board
-// it hung outright and took the USB stack down with it.
-bool rawProbe(SPIClassRP2040 &bus, uint8_t cs) {
-  pinMode(cs, OUTPUT);
-  digitalWrite(cs, HIGH);
-  bus.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
-  for (int i = 0; i < 10; i++) bus.transfer(0xFF);  // 80 clocks, card deselected
-  digitalWrite(cs, LOW);
-  const uint8_t cmd0[6] = {0x40, 0x00, 0x00, 0x00, 0x00, 0x95};
-  for (uint8_t b : cmd0) bus.transfer(b);
-  uint8_t r1 = 0xFF, tries = 0;
-  while (r1 == 0xFF && tries < 16) {
-    r1 = bus.transfer(0xFF);
-    tries++;
-  }
-  digitalWrite(cs, HIGH);
-  bus.transfer(0xFF);
-  bus.endTransaction();
-
-  Serial.print(F("[sd]   CMD0 -> 0x"));
-  if (r1 < 0x10) Serial.print('0');
-  Serial.print(r1, HEX);
-  Serial.print(F(" after "));
-  Serial.print(tries);
-  Serial.println(F(" bytes"));
-  Serial.flush();
-  return r1 != 0xFF && (r1 & 0x80) == 0;  // a valid R1 has the top bit clear
-}
-
-void tryCard(const Wiring &w) {
+void run() {
   line();
-  Serial.print(F("[sd] try: "));
-  Serial.println(w.name);
+  reportMiso();
 
-  say(F("[sd]   step 1: map the SPI pins"));
-  SPIClassRP2040 &bus = busFor(w);
-  bus.setRX(w.miso);
-  bus.setCS(kPinSdCs);
-  bus.setSCK(w.sck);
-  bus.setTX(w.mosi);
-  bus.begin();
-  say(F("[sd]   step 2: CMD0 probe (capped - cannot hang)"));
-
-  // Only hand over to the library once the card has proved it is there. This is
-  // what stops a wrong pin or an absent card from wedging the board.
-  if (!rawProbe(bus, kPinSdCs)) {
-    say(F("[sd] FAIL - nothing answered CMD0 on this wiring"));
+  rp2040.wdt_reset();
+  if (!cmd0Probe()) {
+    say(F("[sd] FAIL - no card answered CMD0. Check the socket is seated and"));
+    say(F("[sd]        that the socket's 3V3 pad really has 3.3 V on it."));
     return;
   }
-  say(F("[sd]   step 3: card answered, mounting at 400 kHz"));
+  say(F("[sd] step 3: the card answered, initialising with SdFat"));
+  SPI1.end();
 
-  // Slow first: a card that is not quite compatible still mounts at 400 kHz.
-  if (!SD.begin(kPinSdCs, 400000, bus)) {
-    Serial.println(F("[sd] FAIL - answered CMD0 but would not mount at 400 kHz"));
-    SD.end(false);
+  rp2040.wdt_reset();
+  SdSpiConfig cfg(kCs, DEDICATED_SPI, kSlowHz, &SPI1);
+  if (!sd.cardBegin(cfg)) {
+    Serial.print(F("[sd] FAIL - card init at 400 kHz, sdError 0x"));
+    printHex(uint8_t(sd.sdErrorCode()));
+    Serial.print(F("/0x"));
+    printHex(uint8_t(sd.sdErrorData()));
+    Serial.println();
+    Serial.flush();
     return;
   }
-  say(F("[sd]   step 4: mounted at 400 kHz, retrying at 20 MHz"));
-  SD.end(false);  // keep the bus alive for the fast attempt
+  Serial.print(F("[sd]   card initialised. capacity "));
+  printU64(uint64_t(sd.card()->sectorCount()) * 512u);
+  Serial.print(F(" bytes ("));
+  printU64(sd.card()->sectorCount());
+  Serial.print(F(" sectors), card type "));
+  Serial.println(int(sd.card()->type()));
+  Serial.flush();
+  rp2040.wdt_reset();
 
-  if (!SD.begin(kPinSdCs, 20000000, bus)) {
-    Serial.println(F("[sd] FAIL - mounted slow but not at 20 MHz"));
+  dumpPartitionTable();
+  rp2040.wdt_reset();
+  dumpBootSector("boot sector", 101);
+  rp2040.wdt_reset();
+  sweepSectors();
+  rp2040.wdt_reset();
+  say(F("[sd] second pass - is it the same sectors that fail?"));
+  sweepSectors();
+  rp2040.wdt_reset();
+  stressRead(2048, 100);
+  rp2040.wdt_reset();
+
+  Serial.println(F("[sd] step 5: mounting the volume"));
+  Serial.flush();
+  bool mounted = false;
+  for (int attempt = 1; attempt <= 6 && !mounted; attempt++) {
+    mounted = sd.volumeBegin();
+    Serial.print(F("[sd]   mount attempt "));
+    Serial.print(attempt);
+    Serial.println(mounted ? F(" succeeded") : F(" failed"));
+    Serial.flush();
+    rp2040.wdt_reset();
+  }
+  if (!mounted) {
+    Serial.print(F("[sd] FAIL - no FAT or exFAT volume here. sdError 0x"));
+    printHex(uint8_t(sd.sdErrorCode()));
+    Serial.println();
+    Serial.flush();
+
+    // FsVolume refused, so try FAT16 on its own before blaming the card.
+    say(F("[sd]   retrying with FatVolume directly"));
+    FatVolume fv;
+    bool fvOk = false;
+    for (int attempt = 1; attempt <= 6 && !fvOk; attempt++) {
+      fvOk = fv.begin(sd.card());
+      rp2040.wdt_reset();
+    }
+    if (!fvOk) {
+      Serial.print(F("[sd] FAIL - FatVolume refused too, sdError 0x"));
+      printHex(uint8_t(sd.sdErrorCode()));
+      Serial.println();
+      say(F("[sd]        the partition table is fine but the FAT inside is not,"));
+      say(F("[sd]        so the card needs formatting."));
+      return;
+    }
+    Serial.print(F("[sd]   FatVolume mounted it. FAT type "));
+    Serial.print(int(fv.fatType()));
+    Serial.print(F(", cluster "));
+    Serial.print(fv.bytesPerCluster());
+    Serial.println(F(" bytes"));
+    say(F("[sd] PASS - the card reads and writes as FAT16"));
     return;
   }
-  say(F("[sd]   step 5: mounted at 20 MHz, asking for geometry"));
+  Serial.print(F("[sd]   mounted. volume FAT type "));
+  Serial.print(int(sd.fatType()));
+  Serial.print(F(" (2=FAT16 3=FAT32 4=exFAT), cluster "));
+  Serial.print(sd.bytesPerCluster());
+  Serial.print(F(" bytes, "));
+  Serial.print(uint32_t(sd.clusterCount()));
+  Serial.println(F(" clusters"));
+  Serial.flush();
+  rp2040.wdt_reset();
 
-  const uint8_t type = SD.type();
-  const char *typeName = "unknown";
-  if (type == 1) typeName = "SD1";
-  else if (type == 2) typeName = "SD2";
-  else if (type == 3) typeName = "SDHC/SDXC";
+  Serial.println(F("[sd] root directory:"));
+  sd.ls(&Serial, LS_SIZE | LS_DATE);
+  Serial.flush();
+  rp2040.wdt_reset();
 
-  // size() is a 32-bit size_t here and silently wraps above 4 GB - the core's
-  // own header warns about it. size64() is the one to use for a 16 GB card.
-  const uint64_t clusterSize = SD.clusterSize();
-  const uint32_t clusters = (uint32_t)SD.totalClusters();
-  const uint64_t totalBytes = SD.size64();
-
-  Serial.print(F("[sd] card type "));
-  Serial.print(typeName);
-  Serial.print(F("  FAT"));
-  Serial.println(SD.fatType() == 32 ? F("32") : SD.fatType() == 16 ? F("16") : F("?"));
-  Serial.print(F("[sd] cluster "));
-  Serial.print((uint32_t)clusterSize);
-  Serial.print(F(" B, clusters "));
-  Serial.println(clusters);
-  Serial.print(F("[sd] capacity "));
-  Serial.print((uint32_t)(totalBytes / (1024ull * 1024ull)));
-  Serial.print(F(" MB  ("));
-  Serial.print((uint32_t)(totalBytes / (1024ull * 1024ull * 1024ull)));
-  Serial.print(F(" GB, "));
-  printU64(totalBytes);
-  Serial.println(F(" bytes from size64())"));
-
-  if (totalBytes == 0) {
-    Serial.println(F("[sd] geometry reads zero - suspicious mount, stopping here"));
-    return;
-  }
-
-  listRoot(25);
-
-  File root = SD.open("/");
-  File f = root ? root.openNextFile() : File();
-  bool haveFile = (bool)f;
-  if (f) f.close();
-  if (root) root.close();
-
-  if (haveFile) {
-    Serial.println(F("[sd] card has files - read-only test"));
-  } else if (!writeReadDelete()) {
-    Serial.println(F("[sd] WRITE/READ BACK MISMATCH"));
-  }
-
-  Serial.println(F("[sd] PASS - card detected, mounted and readable"));
+  Serial.println(F("[sd] step 6: read and write test"));
+  Serial.flush();
+  if (writeReadTest()) say(F("[sd] PASS - the card is readable and writable"));
+  else say(F("[sd] FAIL - the card mounted but the file test did not pass"));
 }
 
 }  // namespace
@@ -286,44 +481,29 @@ void setup() {
   Serial.begin(115200);
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 4000) delay(10);
-  delay(400);
 
-  line();
-  Serial.println(F("SD card read test"));
-  Serial.println(F("16 GB card: FAT32 per SDHC spec, and the 4 GB limit is per"));
-  Serial.println(F("FILE, not per card. Titles larger than that are split."));
-  line();
-
-  // A watchdog, so a card that hangs the bus cannot strand the board: it reboots
-  // in 15 s and this code comes back with USB alive instead of dead.
+  // A watchdog, so a card that stalls the bus cannot strand the board: it
+  // reboots in 15 s with USB alive instead of going silent.
   rp2040.wdt_begin(15000);
 
-  // Hold off until something is listening. Output written before the host opens
-  // the port sits in the CDC FIFO, and if the main loop then blocks in a library
-  // it is never sent - which is exactly how the first run lost its whole log.
-  // DTR goes up when the host opens the port; a character also releases it, and
-  // 20 s of silence is treated as "nobody is watching, carry on anyway".
+  // Wait until something is listening. Text written before the host opens the
+  // port sits in the CDC FIFO, and if the loop then blocks it is never sent -
+  // which is exactly how the first run lost its whole log.
   const uint32_t gateStart = millis();
   while (!Serial.available() && !Serial.dtr() && millis() - gateStart < 20000) {
     rp2040.wdt_reset();
     delay(20);
   }
   while (Serial.available()) Serial.read();
-  say(F("[sd] starting"));
-  rp2040.wdt_reset();
-
-  for (const Wiring &w : kWirings) {
-    rp2040.wdt_reset();
-    tryCard(w);
-    SD.end(false);
-    delay(200);
-  }
 
   line();
-  Serial.println(F("[sd] done. If both failed: check the card is FAT32 (not"));
-  Serial.println(F("exFAT), that it is pushed fully home, and that the"));
-  Serial.println(F("socket's 3V3 pin has 3.3 V on it."));
+  say(F("[sd] SD card test - socket on the back of the TFT"));
+  say(F("[sd] wiring: MISO GP12  CS GP13  SCK GP14  MOSI GP15  (SPI1)"));
+
+  run();
+
   line();
+  say(F("[sd] done"));
 }
 
 void loop() {

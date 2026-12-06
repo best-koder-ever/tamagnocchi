@@ -938,3 +938,56 @@ print of any test.
 `tools/flash-and-watch.sh [env]` does the whole round trip: it waits for the
 bootloader drive, copies the UF2, then opens the port, raises DTR and sends a
 newline to release the keypress gate that the SD test starts behind.
+
+## The SD socket on the 1.8" TFT module
+
+Measured on the bench with `src/tests/sd_test` (wiring MISO GP12, CS GP13,
+SCK GP14, MOSI GP15 on SPI1). Three cards were tried, and the socket answered
+all of them, so the wiring is right - but it is not yet reliable.
+
+What was read off a card:
+
+- 8 GB SDHC, **7,861,174,272 bytes, 15,353,856 sectors**, card type 3. Three
+  partitions: type `0x0C` FAT32 at LBA 2048 (3.0 GB), type `0x07` exFAT/NTFS at
+  LBA 6305792 (3.3 GB), type `0x83` Linux at LBA 13256704 (1 GB). That is a
+  Raspberry Pi card image, which is why it looked like a strange format.
+  The FAT32 partition mounted and listed its root directory.
+- A 256 MB SDSC card with FAT16 and 16 KB clusters, MBR at LBA 0, partition at
+  **LBA 101** whose boot sector reads `EB 00 90 "MSWIN4.1"` and whose FAT starts
+  `F8 FF FF FF`. It mounted and listed `.wav` and `.AFM`/`.BFM`/`.BHM`/`.BHS`
+  sample banks.
+
+### Why it is not reliable yet
+
+Block reads fail intermittently:
+
+| Symptom | Meaning |
+|---|---|
+| `sdError 0x19` | `SD_CARD_ERROR_READ_TOKEN`, the `0xFE` data token never arrived |
+| `sdError 0x0C` with data `0x04` | `SD_CARD_ERROR_CMD18`, and `0x04` is R1 **illegal command** |
+| `sdError 0x0C` with data `0x40` | a mangled response byte |
+
+CMD0, CMD9 (CSD) and CMD10 (CID) succeed, so the card is alive and in SPI mode;
+it is the longer transfers that break, and R1 "illegal command" means the
+*command bytes themselves* arrived corrupted. That is a signal-integrity
+problem on the socket's wiring, and it varies between power cycles: the same
+build mounted the FAT32 partition on one run and failed every read on the next.
+
+### The clock is not the knob to reach for
+
+The RP2040's SPI prescaler is 8 bits, so with the 125 MHz peripheral clock the
+**slowest possible SCK is 125/255 ~ 490 kHz**. Requesting 400 kHz, 100 kHz or
+50 kHz all produce the same ~490 kHz bus - verified by the identical results at
+all three settings. An earlier claim in this file's history that "100 kHz fixed
+it" was wrong; the difference was the card reseating, not the clock.
+
+### What to try on the bench
+
+1. Reseat the card and look at the socket contacts - the modules are cheap and
+   the springs are the usual culprit.
+2. A **10 kOhm pull-up from MISO to 3V3**. The line has read LOW with an
+   internal pull-up on some power-ups, which it should never do with a card
+   inserted and idle.
+3. **100 nF across the socket's VCC and GND**, right at the socket.
+4. Confirm the socket's VCC pad is on **3V3, not 5 V**.
+5. Keep SCK, MOSI and MISO short, and run a ground return alongside SCK.
