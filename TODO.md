@@ -20,8 +20,9 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       all work: 100/100 reads, FAT32 mount, 64 KiB write verified, 39.7 kB/s
       read / 20.9 kB/s write. Caveat: after an RP2040 reset without a power
       cycle the card refuses CMD17/CMD18 with R1 0x04, so a reflash needs a
-      replug. See docs/hardware.md, "The SD socket on the 1.8\" TFT module". Saves that survive power-off, and music chosen
-      at runtime instead of compiled in.
+      replug. See docs/hardware.md, "The SD socket on the 1.8\" TFT module".
+      Gives saves that survive power-off, and music chosen at runtime instead of
+      compiled in.
 - [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
       4k7 + 222 + 1k2 divider, fades, rounded duty. Gate: no click on any
       transition, no carrier audible at idle.
