@@ -231,6 +231,74 @@ void tSave(SdFs& sd, bool mounted) {
 }
 
 // --- 8. hammer the pet rules with random input -----------------------------
+// The promise that matters most: a power cut mid-write must not cost the save.
+// Two files, alternating, and then tear the newest one exactly as a dying
+// battery would - the older copy has to still be chosen.
+void tPowerLoss(SdFs& sd, bool mounted) {
+  if (!mounted) { report("power_loss", false, "skipped, no card"); return; }
+
+  const char* pathA = "/tama/.pl_a";
+  const char* pathB = "/tama/.pl_b";
+  uint8_t a[tama::save::kRecordSize] = {0};
+  uint8_t b[tama::save::kRecordSize] = {0};
+
+  auto write = [&](const char* path, const tama::save::Record& rec, uint8_t* out) {
+    tama::save::encode(rec, out);
+    FsFile f;
+    if (!f.open(path, O_WRONLY | O_CREAT | O_TRUNC)) return false;
+    const bool ok = f.write(out, tama::save::kRecordSize) == static_cast<int>(tama::save::kRecordSize);
+    f.close();
+    return ok;
+  };
+
+  tama::Pet pet;
+  tama::save::Record first;
+  first.pet = pet.snapshot();
+  first.wallet.coins = 11;
+  first.sequence = 1;
+  first.slot = 0;
+
+  tama::save::Record second = first;
+  second.wallet.coins = 22;
+  second.sequence = 2;
+  second.slot = 1;
+
+  bool ok = write(pathA, first, a) && write(pathB, second, b);
+
+  tama::save::Record picked;
+  bool usedB = false;
+  ok = ok && tama::save::chooseNewest(a, b, picked, usedB);
+  const bool newestWins = ok && picked.wallet.coins == 22 && usedB;
+
+  // Tear the newest record: a half-written block, which is what a dying battery
+  // leaves behind.
+  uint8_t torn[tama::save::kRecordSize];
+  memcpy(torn, b, sizeof torn);
+  torn[tama::save::kRecordSize / 2] ^= 0xFF;
+
+  tama::save::Record recovered;
+  bool usedB2 = true;
+  const bool recoveredOk = tama::save::chooseNewest(a, torn, recovered, usedB2);
+  const bool fellBack = recoveredOk && recovered.wallet.coins == 11 && !usedB2;
+
+  // And if the older one is also torn, the caller is told there is no save
+  // rather than being handed nonsense.
+  uint8_t tornA[tama::save::kRecordSize];
+  memcpy(tornA, a, sizeof tornA);
+  tornA[4] = 0xEE;   // an impossible version
+  tama::save::Record none;
+  bool usedB3 = false;
+  const bool bothTorn = !tama::save::chooseNewest(tornA, torn, none, usedB3);
+
+  sd.remove(pathA);
+  sd.remove(pathB);
+
+  char buf[96];
+  snprintf(buf, sizeof buf, "newest=%d fellback=%d bothTorn=%d", newestWins ? 1 : 0,
+           fellBack ? 1 : 0, bothTorn ? 1 : 0);
+  report("power_loss", newestWins && fellBack && bothTorn, buf);
+}
+
 void tPetFuzz() {
   tama::Pet pet;
   int faults = 0;
@@ -519,6 +587,7 @@ void setup() {
   tAudio();
   tStorage(sd, mounted);
   tSave(sd, mounted);
+  tPowerLoss(sd, mounted);
   tPetFuzz();
   tSimDays(sd, mounted);
   tGameAutoplay();

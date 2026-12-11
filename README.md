@@ -4,7 +4,7 @@ A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
 1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
 > **Status:** the game rules, the economy, the save format and the interface are
-> written and tested — **288 host checks, 14 on-board hardware checks**. The
+> written and tested — **288 host checks, 15 on-board hardware checks**. The
 > product firmware (`src/product/`) runs on the real board: home, menu, shop,
 > stats, two minigames, coins, and saves that survive a power cut.
 >
@@ -32,7 +32,8 @@ wants two panels rather than one bigger one.
   medicine, and an item that would do nothing is never consumed.
 - **Saves that cannot be lost:** two alternating slots, magic + version + CRC32,
   and the day's takings stored too, so pulling the cable is not a way to farm
-  coins.
+  coins. Tested against real files with a deliberately torn record, which is what
+  a dying battery actually leaves behind.
 - **Two displays at 15 fps**, a rat drawn from vector primitives so expressions
   cost nothing, and a 3×5 font.
 - **Nine sound effects** as note tables rather than sampled clips — a few dozen
