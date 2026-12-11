@@ -109,6 +109,12 @@ void App::begin(uint32_t seed) {
 
 void App::setDay(uint32_t day) { session_.setDay(day); }
 
+Sfx App::takeSfx() {
+  const Sfx s = sfx_;
+  sfx_ = Sfx::Count;
+  return s;
+}
+
 bool App::consumeDirty() {
   const bool was = dirty_;
   dirty_ = false;
@@ -158,6 +164,7 @@ void App::startGame(uint8_t orderIndex) {
   if (game_ == nullptr) return;
   // A different seed every run, so the field is never the same twice.
   game_->reset(seed_ + static_cast<uint32_t>(anim_ * 60.0f) * 2654435761u);
+  sfx_ = Sfx::Play;
   back_ = Screen::Menu;
   screen_ = Screen::Game;
 }
@@ -168,14 +175,24 @@ void App::activate() {
       back_ = Screen::Home;
       screen_ = Screen::Menu;
       sel_ = 0;
+      sfx_ = Sfx::Blip;
       break;
 
     case Screen::Menu:
       switch (sel_) {
-        case 0: note(pet_.feed() ? "yum!" : "not now"); dirty_ = true; break;
+        case 0:
+          if (pet_.feed()) { note("yum!"); sfx_ = Sfx::Eat; } else { note("not now"); sfx_ = Sfx::No; }
+          dirty_ = true;
+          break;
         case 1: startGame(0); break;
-        case 2: note(pet_.clean() ? "so clean" : "not now"); dirty_ = true; break;
-        case 3: note(pet_.pet() ? "brrrp" : "not now"); dirty_ = true; break;
+        case 2:
+          if (pet_.clean()) { note("so clean"); sfx_ = Sfx::Yes; } else { note("not now"); sfx_ = Sfx::No; }
+          dirty_ = true;
+          break;
+        case 3:
+          if (pet_.pet()) { note("brrrp"); sfx_ = Sfx::Yes; } else { note("not now"); sfx_ = Sfx::No; }
+          dirty_ = true;
+          break;
         case 4: back_ = Screen::Menu; screen_ = Screen::Shop; sel_ = 0; break;
         case 5: back_ = Screen::Menu; screen_ = Screen::Stats; sel_ = 0; break;
         default: break;
@@ -187,15 +204,18 @@ void App::activate() {
       if (item == nullptr) break;
       if (wallet_.owns(item->id) && item->maxStack == 0) {
         note("already have it");
+        sfx_ = Sfx::No;
         break;
       }
       Wallet next;
       if (tryBuy(wallet_, item->id, next)) {
         wallet_ = next;
         note("bought!");
+        sfx_ = Sfx::Coin;
         dirty_ = true;
       } else {
         note("not enough coins");
+        sfx_ = Sfx::No;
       }
       break;
     }
@@ -228,6 +248,8 @@ void App::tickGame(float dt, const Input& in) {
 
   lastScore_ = game_->score();
   award_ = session_.award(gameSlot_, game_->score(), pet_, wallet_);
+  // A run that paid nothing gets the sad noise; anything else is a win.
+  sfx_ = award_.coins > 0 ? Sfx::Win : Sfx::Lose;
   // Coins, joy and the day's takings all moved, so this is worth a save.
   dirty_ = true;
   screen_ = Screen::Result;

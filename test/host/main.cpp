@@ -14,6 +14,7 @@
 
 #include "core/pet.h"
 #include "core/session.h"
+#include "core/sfx.h"
 #include "app/app.h"
 #include "gfx/font.h"
 #include "gfx/sprite.h"
@@ -626,6 +627,55 @@ void settle(tama::app::App& app, int frames = 2) {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// The sound effects: data, so they can be checked without a speaker.
+// ---------------------------------------------------------------------------
+namespace {
+uint32_t totalMsOf(tama::Sfx s) {
+  uint8_t count = 0;
+  const tama::Note* notes = tama::sfxNotes(s, count);
+  return tama::durationMs(notes, count);
+}
+}  // namespace
+
+void testSfx() {
+  section("sfx: melodies that cannot be silent or shrill");
+
+  int silent = 0;
+  for (uint8_t i = 0; i < static_cast<uint8_t>(tama::Sfx::Count); ++i) {
+    uint8_t count = 0;
+    const tama::Note* notes = tama::sfxNotes(static_cast<tama::Sfx>(i), count);
+    if (notes == nullptr || count == 0) {
+      ++silent;
+      continue;
+    }
+    const uint32_t total = tama::durationMs(notes, count);
+    check(total > 0 && total < 1200, "every effect is short enough not to annoy");
+    // A pet with a speaker next to your hands must not shriek or rumble.
+    bool inRange = true;
+    for (uint8_t n = 0; n < count; ++n) {
+      if (notes[n].hz != 0 && (notes[n].hz < 120 || notes[n].hz > 4200)) inRange = false;
+    }
+    check(inRange, "every note is inside a pleasant range");
+  }
+  check(silent == 0, "every effect has at least one note");
+
+  // The sequencer walks the table and stops at the end.
+  uint8_t count = 0;
+  const tama::Note* notes = tama::sfxNotes(tama::Sfx::Yes, count);
+  check(tama::frequencyAt(notes, count, 0) == notes[0].hz, "the first note plays at once");
+  check(tama::frequencyAt(notes, count, totalMsOf(tama::Sfx::Yes) + 1) == 0,
+        "and it falls silent after the last");
+  check(tama::frequencyAt(notes, count, notes[0].ms - 1) == notes[0].hz,
+        "a note holds for its whole duration");
+  check(tama::frequencyAt(notes, count, notes[0].ms) == notes[1].hz,
+        "and the next begins exactly on time");
+
+  uint8_t bad = 0;
+  check(tama::sfxNotes(tama::Sfx::Count, bad) == nullptr && bad == 0,
+        "an out-of-range effect is refused");
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -983,6 +1033,7 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testSfx();
   testAppNavigation();
   testAppActions();
   testAppShop();

@@ -19,6 +19,7 @@
 
 #include "core/pet.h"
 #include "app/app.h"
+#include "hal/audio.h"
 #include "core/minigame.h"
 #include "core/save.h"
 #include "core/session.h"
@@ -307,6 +308,38 @@ void tSimDays(SdFs& sd, bool mounted) {
 // The whole product, on the device: drive the real App through real screens with
 // the joystick it will actually be given, and time a real UI frame while doing
 // it. This is the check that would catch a UI that crashes or crawls.
+// Every effect, through the real HAL. What this proves is that the sequencer
+// terminates, that the pin is released, and that the durations are what the
+// tables claim - the things that hang a device or leave it buzzing.
+void tSfx() {
+  tama::hal::Buzzer bz;
+  bz.begin(6);
+
+  uint32_t expected = 0;
+  uint32_t measured = 0;
+  bool allStopped = true;
+  for (uint8_t i = 0; i < static_cast<uint8_t>(tama::Sfx::Count); ++i) {
+    const tama::Sfx s = static_cast<tama::Sfx>(i);
+    uint8_t count = 0;
+    const tama::Note* notes = tama::sfxNotes(s, count);
+    expected += tama::durationMs(notes, count);
+
+    bz.play(s);
+    const uint32_t t0 = millis();
+    while (bz.busy() && millis() - t0 < 3000) bz.tick(micros());
+    measured += millis() - t0;
+    if (bz.busy()) allStopped = false;
+  }
+
+  char buf[96];
+  snprintf(buf, sizeof buf, "effects=%u expected=%lums measured=%lums stopped=%d",
+           static_cast<unsigned>(tama::Sfx::Count), static_cast<unsigned long>(expected),
+           static_cast<unsigned long>(measured), allStopped ? 1 : 0);
+  // Within 25% of the table, and never left running.
+  report("sfx_playback", allStopped && measured + 40 >= expected && measured <= expected * 5 / 4,
+         buf);
+}
+
 void tApp() {
   tama::app::App a;
   a.begin(4321);
@@ -457,6 +490,7 @@ void setup() {
   tSave(sd, mounted);
   tPetFuzz();
   tSimDays(sd, mounted);
+  tSfx();
   tApp();
   tSession();
   tFrameBudget();

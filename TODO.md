@@ -45,6 +45,11 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       replug. See docs/hardware.md, "The SD socket on the 1.8\" TFT module".
       Gives saves that survive power-off, and music chosen at runtime instead of
       compiled in.
+- [x] **M4a - sound effects in the product.** `core/sfx` holds each effect as a
+      note table (a few dozen bytes, no SD read), `hal/audio` only turns a
+      frequency into `tone()`. The board runs all nine in 1996 ms against 1996 ms
+      predicted and releases the pin. What this does *not* prove is that they
+      sound nice - that needs ears, like `display_visual` needs eyes.
 - [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
       4k7 + 222 + 1k2 divider, fades, rounded duty. Gate: no click on any
       transition, no carrier audible at idle.

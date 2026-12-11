@@ -4,7 +4,7 @@ A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
 1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
 > **Status:** the game rules, the economy, the save format and the interface are
-> written and tested — **220 host checks, 12 on-board hardware checks**. The
+> written and tested — **244 host checks, 13 on-board hardware checks**. The
 > product firmware (`src/product/`) runs on the real board: home, menu, shop,
 > stats, two minigames, coins, and saves that survive a power cut.
 >
@@ -31,6 +31,9 @@ wants two panels rather than one bigger one.
   coins.
 - **Two displays at 15 fps**, a rat drawn from vector primitives so expressions
   cost nothing, and a 3×5 font.
+- **Nine sound effects** as note tables rather than sampled clips — a few dozen
+  bytes each, no SD read on the hot path, and the sequencer is asserted against
+  its own durations on the board (`expected=1996ms measured=1996ms`).
 - **Nothing invented:** every pin, timing and capacity in these docs was measured
   on the real board. Where a number was guessed, it says so.
 
@@ -145,6 +148,7 @@ is how the screens were verified without looking at them:
 | --- | --- |
 | `s` | print one `STATE ...` line: screen, stage, mood, hearts, coins, day, frame time |
 | `b` | inject a button press |
+| `0`–`5` | play a sound effect (blip, eat, coin, win, lose, faint) |
 | `u` / `d` | inject joystick up / down |
 | `l` / `r` | inject joystick left / right |
 

@@ -14,6 +14,7 @@
 #include "app/app.h"
 #include "core/save.h"
 #include "gfx/canvas.h"
+#include "hal/audio.h"
 #include "hal/display.h"
 
 namespace {
@@ -30,6 +31,7 @@ constexpr uint8_t kSdCs = 13;
 constexpr uint8_t kJoyX = 26;
 constexpr uint8_t kJoyY = 27;
 constexpr uint8_t kJoySw = 22;
+constexpr uint8_t kSpeaker = 6;
 constexpr uint8_t kLed = 25;
 
 // --- save files: two alternating slots, never one ---
@@ -42,6 +44,7 @@ constexpr uint32_t kFrameUs = 66000;
 constexpr uint32_t kSaveIntervalMs = 3000;
 
 tama::hal::DualPanel panels;
+tama::hal::Buzzer buzzer;
 SdFs sd;
 tama::app::App app;
 
@@ -195,6 +198,13 @@ bool handleSerial(tama::Input& in) {
     case 'd': in.y = -100; return true;
     case 'l': in.x = -100; return true;
     case 'r': in.x = 100; return true;
+    // A quick way to hear every effect without playing the game.
+    case '0': buzzer.play(tama::Sfx::Blip); return true;
+    case '1': buzzer.play(tama::Sfx::Eat); return true;
+    case '2': buzzer.play(tama::Sfx::Coin); return true;
+    case '3': buzzer.play(tama::Sfx::Win); return true;
+    case '4': buzzer.play(tama::Sfx::Lose); return true;
+    case '5': buzzer.play(tama::Sfx::Faint); return true;
     default: break;
   }
   return false;
@@ -212,6 +222,7 @@ void setup() {
   SPI.setSCK(kTftSck);
   SPI.setTX(kTftMosi);
   panels.begin();
+  buzzer.begin(kSpeaker);
 
   g_mounted = mountCard();
   app.begin(micros());
@@ -245,6 +256,11 @@ void loop() {
   lastTickUs = nowUs;
   if (dt > 0.25f) dt = 0.25f;   // a stall must not fast-forward the pet
   app.tick(dt, in);
+
+  // The app only names a sound; this is the only place that touches the pin.
+  const tama::Sfx wanted = app.takeSfx();
+  if (wanted != tama::Sfx::Count) buzzer.play(wanted);
+  buzzer.tick(nowUs);
 
   app.drawTop(g_canvasA);
   app.drawMain(g_canvasB);

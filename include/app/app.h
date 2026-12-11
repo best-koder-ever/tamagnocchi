@@ -15,6 +15,7 @@
 #include "core/minigame.h"
 #include "core/pet.h"
 #include "core/save.h"
+#include "core/sfx.h"
 #include "core/session.h"
 #include "core/shop.h"
 #include "gfx/canvas.h"
@@ -48,6 +49,10 @@ class App {
   uint8_t selection() const { return sel_; }
   const char* menuLabel(uint8_t i) const;
   const char* toast() const { return toast_; }
+
+  // The last sound the app wanted, cleared as it is read. The app never touches
+  // a pin, so this is how it stays testable.
+  Sfx takeSfx();
 
   // --- saving ---
   void toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const;
@@ -86,6 +91,7 @@ class App {
   float blink_ = 0.0f;
   bool dirty_ = false;
   char toast_[28] = {0};
+  Sfx sfx_ = Sfx::Count;   // Count means "nothing requested"
 };
 
 }  // namespace app
