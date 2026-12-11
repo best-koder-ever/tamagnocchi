@@ -4,7 +4,7 @@ A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
 1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
 > **Status:** the game rules, the economy, the save format and the interface are
-> written and tested — **288 host checks, 15 on-board hardware checks**. The
+> written and tested — **327 host checks, 16 on-board hardware checks**. The
 > product firmware (`src/product/`) runs on the real board: home, menu, shop,
 > stats, two minigames, coins, and saves that survive a power cut.
 >
@@ -34,8 +34,10 @@ wants two panels rather than one bigger one.
   and the day's takings stored too, so pulling the cable is not a way to farm
   coins. Tested against real files with a deliberately torn record, which is what
   a dying battery actually leaves behind.
-- **Two displays at 15 fps**, a rat drawn from vector primitives so expressions
-  cost nothing, and a 3×5 font.
+- **Two displays that do not flicker**: panels are updated by dirty row runs, so
+  an unchanged frame costs no bus time at all (measured: 0 rows pushed) and a
+  typical animated frame is 13.8 ms. The rat is drawn from vector primitives, so
+  expressions cost nothing, on a 3×5 font that covers all of printable ASCII.
 - **Nine sound effects** as note tables rather than sampled clips — a few dozen
   bytes each, no SD read on the hot path, and the sequencer is asserted against
   its own durations on the board (`expected=1996ms measured=1996ms`).
@@ -67,7 +69,7 @@ images with `python3 tools/sim/golden.py`.
 | RP2040 "Pico" 40-pin clone | 264 kB RAM, 2 MB flash, no radio, no RTC |
 | 2× KMR-1.8 TFT, ST7735, 128×160 | shared SPI0, separate chip selects |
 | KY-023 joystick | analogue, read and **calibrated at boot** |
-| PAM8403 amplifier + 3 W speaker | driven from one PWM pin |
+| PAM8403 amplifier + 3 W speaker | driven from one PWM pin, one channel; volume in software (`+` / `-` over USB) |
 | microSD module | on **SPI1**, so a card read never stalls a pixel |
 
 Full pin table, the traps and the measured numbers: [docs/pins.md](docs/pins.md)
@@ -156,6 +158,7 @@ is how the screens were verified without looking at them:
 | `s` | print one `STATE ...` line: screen, stage, mood, hearts, coins, day, frame time |
 | `b` | inject a button press |
 | `0`–`5` | play a sound effect (blip, eat, coin, win, lose, faint) |
+| `+` / `-` | volume up / down (10% steps), because the amplifier is loud |
 | `u` / `d` | inject joystick up / down |
 | `l` / `r` | inject joystick left / right |
 

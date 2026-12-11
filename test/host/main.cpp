@@ -16,6 +16,7 @@
 #include "core/session.h"
 #include "core/sfx.h"
 #include "app/app.h"
+#include "app/rat.h"
 #include "gfx/font.h"
 #include "gfx/sprite.h"
 #include "core/save.h"
@@ -638,6 +639,61 @@ uint32_t totalMsOf(tama::Sfx s) {
 }
 }  // namespace
 
+namespace {
+// Draws the rat on a blank panel and reports the ink bounding box.
+bool ratInkBox(tama::Mood mood, int16_t& x0, int16_t& y0, int16_t& x1, int16_t& y1) {
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  c.fill(0);
+  tama::app::drawRat(c, mood, 0.0f, tama::gfx::rgb565(170, 160, 152),
+                     tama::gfx::rgb565(226, 218, 210));
+  x0 = 32767; y0 = 32767; x1 = -1; y1 = -1;
+  for (int16_t y = 0; y < tama::gfx::kPanelHeight; ++y) {
+    for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+      if (c.data()[y * tama::gfx::kPanelWidth + x] == 0) continue;
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  }
+  return x1 >= 0;
+}
+}  // namespace
+
+void testRatFitsPanel() {
+  section("rat: it has to actually fit the panel");
+
+  check(tama::app::ratFitsPanel(), "the design constants agree with the panel size");
+
+  const tama::Mood moods[] = {tama::Mood::Happy,  tama::Mood::Neutral, tama::Mood::Hungry,
+                              tama::Mood::Dirty,  tama::Mood::Bored,   tama::Mood::Sleepy,
+                              tama::Mood::Sick,   tama::Mood::Fainted, tama::Mood::Gone};
+  for (tama::Mood m : moods) {
+    int16_t x0, y0, x1, y1;
+    const bool drew = ratInkBox(m, x0, y0, x1, y1);
+    check(drew, "every mood draws something");
+    if (!drew) continue;
+    // Not clipped by the panel
+    check(x0 >= 0 && x1 < tama::gfx::kPanelWidth && y0 >= 0 && y1 < tama::gfx::kPanelHeight,
+          "and stays on the panel");
+    // Inside the box the layout was designed for, so it cannot creep into the
+    // hearts above or the mood bar below.
+    check(x0 >= tama::app::kRatBoxLeft && x1 <= tama::app::kRatBoxRight,
+          "and inside the horizontal box");
+    check(y0 >= tama::app::kRatBoxTop && y1 <= tama::app::kRatBoxBottom,
+          "and inside the vertical box");
+  }
+
+  // The bug that started this: feet drawn on top of the body. The lowest ink has
+  // to be feet *below* the body, which means the body's own bottom edge is above
+  // the bottom of the drawing.
+  int16_t x0, y0, x1, y1;
+  ratInkBox(tama::Mood::Neutral, x0, y0, x1, y1);
+  check(y1 > 128, "the figure reaches down to its feet");
+  check(y0 < 40, "and up to its ears");
+}
+
 void testSfx() {
   section("sfx: melodies that cannot be silent or shrill");
 
@@ -1161,6 +1217,7 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testRatFitsPanel();
   testSfx();
   testGamesAreWinnable();
   testAppNavigation();

@@ -16,9 +16,83 @@ constexpr uint8_t kPinRstB = 28;
 Panel::Panel(uint8_t cs, uint8_t dc, uint8_t rst) : tft_(cs, dc, rst) {}
 
 void Panel::begin(uint8_t rotation) {
+  // KMR-1.8 modules ship as GREENTAB or BLACKTAB; BLACKTAB is what ours reports.
+  // Setting the speed explicitly matters: left to the library default the bus
+  // runs faster than jumper wires can carry, which shows up as a flickering,
+  // unstable picture rather than an obvious failure.
   tft_.initR(INITR_BLACKTAB);
+  tft_.setSPISpeed(kSpiHz);
   tft_.setRotation(rotation);
   tft_.fillScreen(ST77XX_BLACK);
+  invalidate();
+}
+
+void Panel::invalidate() {
+  for (int16_t i = 0; i < gfx::kPanelHeight; ++i) rowHash_[i] = 0xFFFFFFFFu;
+  valid_ = false;
+}
+
+namespace {
+// Cheap per-row checksum. Collisions only cost a missed update on one row, and
+// this is orders of magnitude cheaper than comparing 256 bytes in a loop.
+uint32_t rowChecksum(const uint16_t* p, int16_t width) {
+  uint32_t h = 2166136261u;
+  for (int16_t i = 0; i < width; ++i) {
+    h ^= p[i];
+    h *= 16777619u;
+  }
+  return h;
+}
+}  // namespace
+
+uint16_t Panel::presentChanged(const gfx::Canvas& canvas) {
+  if (!valid_) {
+    for (int16_t y = 0; y < gfx::kPanelHeight; ++y) {
+      rowHash_[y] = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
+                               canvas.width());
+    }
+    valid_ = true;
+    writeRows(canvas, 0, gfx::kPanelHeight);
+    return gfx::kPanelHeight;
+  }
+
+  const uint32_t t0 = micros();
+  uint16_t pushed = 0;
+  int16_t y = 0;
+  while (y < gfx::kPanelHeight) {
+    const uint32_t h = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
+                                   canvas.width());
+    if (h == rowHash_[y]) {
+      ++y;
+      continue;
+    }
+    // Coalesce the whole run of changed rows into one address window: full-width
+    // rows are contiguous in memory, so this is a single writePixels call.
+    const int16_t start = y;
+    while (y < gfx::kPanelHeight) {
+      const uint32_t hh = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
+                                      canvas.width());
+      if (hh == rowHash_[y]) break;
+      rowHash_[y] = hh;
+      ++y;
+    }
+    writeRows(canvas, start, static_cast<int16_t>(y - start));
+    pushed = static_cast<uint16_t>(pushed + (y - start));
+  }
+  lastBlitUs_ = micros() - t0;
+  return pushed;
+}
+
+void Panel::writeRows(const gfx::Canvas& canvas, int16_t y, int16_t rows) {
+  if (rows <= 0) return;
+  const uint32_t t0 = micros();
+  tft_.startWrite();
+  tft_.setAddrWindow(0, y, canvas.width(), rows);
+  // Full-width rows are contiguous, so the whole run goes in one call.
+  tft_.writePixels(const_cast<uint16_t*>(canvas.data() + static_cast<int32_t>(y) * canvas.width()),
+                   static_cast<uint32_t>(canvas.width()) * rows);
+  tft_.endWrite();
+  lastBlitUs_ = micros() - t0;
 }
 
 void Panel::present(const gfx::Canvas& canvas) {
@@ -57,6 +131,13 @@ void DualPanel::begin() {
 }
 
 void DualPanel::presentBoth(const gfx::Canvas& a, const gfx::Canvas& b) {
+  a_.presentChanged(a);
+  b_.presentChanged(b);
+}
+
+void DualPanel::presentBothFull(const gfx::Canvas& a, const gfx::Canvas& b) {
+  a_.invalidate();
+  b_.invalidate();
   a_.present(a);
   b_.present(b);
 }

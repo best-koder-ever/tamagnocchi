@@ -13,26 +13,47 @@
 namespace tama {
 namespace hal {
 
+// Jumper wires on a breadboard, not a PCB. Above about 16 MHz the panels start
+// showing noise and tearing, so this is deliberately conservative: 40 960 bytes
+// per panel is ~27 ms of bus at 12 MHz, which still leaves 15 fps of headroom.
+constexpr uint32_t kSpiHz = 12000000;
+
 class Panel {
  public:
   Panel(uint8_t cs, uint8_t dc, uint8_t rst);
 
   void begin(uint8_t rotation = 0);
 
-  // Full-frame push.
+  // Full-frame push, ignoring the change tracking.
   void present(const gfx::Canvas& canvas);
 
   // Dirty-rect push. Keep the rect small: a full 128x160 frame is ~10.5 ms of
   // bus time (constitution 1.3), so partial updates are what makes 15 fps work.
   void present(const gfx::Canvas& canvas, int16_t x, int16_t y, int16_t w, int16_t h);
 
+  // Push only the rows that actually changed since the last call. A static
+  // screen costs no bus time at all, which is what stops the flicker: redrawing
+  // 40 kB every frame makes the panel visibly tear even at 15 fps.
+  //
+  // Returns the number of rows pushed.
+  uint16_t presentChanged(const gfx::Canvas& canvas);
+
+  // Forget what the panel is showing, so the next presentChanged pushes
+  // everything.
+  void invalidate();
+
   // Microseconds spent in the last present(), for the frame-budget readout.
   uint32_t lastBlitMicros() const { return lastBlitUs_; }
 
  private:
+  void writeRows(const gfx::Canvas& canvas, int16_t y, int16_t rows);
+
   Adafruit_ST7735 tft_;
   uint16_t line_[gfx::kPanelWidth];   // reused row buffer, no allocation
   uint32_t lastBlitUs_ = 0;
+  // One checksum per row: 640 bytes instead of a second 40 kB framebuffer.
+  uint32_t rowHash_[gfx::kPanelHeight];
+  bool valid_ = false;
 };
 
 // The two panels as a pair, matching the wiring in docs/pins.md:
@@ -45,8 +66,11 @@ class DualPanel {
   Panel& a() { return a_; }
   Panel& b() { return b_; }
 
-  // Present both canvases in one go (still two separate bus transactions).
+  // Present both canvases, pushing only what changed on each.
   void presentBoth(const gfx::Canvas& a, const gfx::Canvas& b);
+
+  // Present both canvases in full, ignoring change tracking.
+  void presentBothFull(const gfx::Canvas& a, const gfx::Canvas& b);
 
   uint32_t totalBlitMicros() const { return a_.lastBlitMicros() + b_.lastBlitMicros(); }
 

@@ -2,14 +2,26 @@
 
 namespace tama {
 namespace hal {
+namespace {
+constexpr int kDutyRange = 255;
+}  // namespace
+
 void Buzzer::begin(uint8_t pin) {
   pin_ = pin;
   pinMode(pin_, OUTPUT);
-  noTone(pin_);
+  // Fixed range and starting frequency; only the frequency and duty change
+  // afterwards, which keeps the PWM slice configuration stable between notes.
+  analogWriteRange(kDutyRange);
+  analogWriteFreq(1000);
+  analogWrite(pin_, 0);
+}
+
+void Buzzer::setVolume(uint8_t percent) {
+  volume_ = percent > 100 ? 100 : percent;
 }
 
 void Buzzer::stop() {
-  if (busy_) noTone(pin_);
+  if (busy_) analogWrite(pin_, 0);
   busy_ = false;
   hz_ = 0;
   notes_ = nullptr;
@@ -41,13 +53,14 @@ bool Buzzer::tick(uint32_t nowMicros) {
   const uint16_t hz = frequencyAt(notes_, count_, elapsed);
   if (hz != hz_) {
     hz_ = hz;
-    // tone() on the RP2040 core takes the pin over with a hardware PWM slice
-    // and, given no duration, returns immediately. Do not mix analogWrite into
-    // the same pin: the two fight for it.
     if (hz == 0) {
-      noTone(pin_);
+      analogWrite(pin_, 0);
     } else {
-      tone(pin_, hz);
+      // Half of the range is 50% duty, the loudest a square wave gets; below
+      // that the fundamental shrinks roughly as sin(pi * duty / range).
+      const int duty = (static_cast<int>(volume_) * (kDutyRange / 2)) / 100;
+      analogWriteFreq(hz);
+      analogWrite(pin_, duty);
     }
   }
   return true;

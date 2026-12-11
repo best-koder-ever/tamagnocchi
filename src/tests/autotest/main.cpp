@@ -122,6 +122,38 @@ void tDisplayBlit(tama::hal::DualPanel& panels) {
 }
 
 // --- 3. does the joystick read inside the rails -----------------------------
+// The flicker fix, measured. Redrawing a static screen used to push 40 kB per
+// panel every frame, which makes a TFT tear even at 15 fps. Now an unchanged
+// frame costs no bus time at all, and a two-row change costs two rows.
+void tDirty(tama::hal::DualPanel& panels) {
+  g_A.fill(tama::gfx::rgb565(30, 40, 60));
+  g_A.rect(10, 60, 60, 30, tama::gfx::rgb565(200, 120, 90));
+
+  panels.a().invalidate();
+  uint32_t t0 = micros();
+  const uint16_t first = panels.a().presentChanged(g_A);
+  const uint32_t firstUs = micros() - t0;
+
+  t0 = micros();
+  const uint16_t again = panels.a().presentChanged(g_A);
+  const uint32_t againUs = micros() - t0;
+
+  g_A.rect(0, 100, tama::gfx::kPanelWidth, 2, tama::gfx::kWhite);
+  t0 = micros();
+  const uint16_t changed = panels.a().presentChanged(g_A);
+  const uint32_t changedUs = micros() - t0;
+
+  char buf[120];
+  snprintf(buf, sizeof buf, "first=%u(%luus) same=%u(%luus) two=%u(%luus)", static_cast<unsigned>(first),
+           static_cast<unsigned long>(firstUs), static_cast<unsigned>(again),
+           static_cast<unsigned long>(againUs), static_cast<unsigned>(changed),
+           static_cast<unsigned long>(changedUs));
+  report("display_dirty",
+         first == tama::gfx::kPanelHeight && again == 0 && changed > 0 && changed <= 4 &&
+             againUs * 8 < firstUs,
+         buf);
+}
+
 void tInput() {
   const int x = analogRead(26);
   const int y = analogRead(27);
@@ -583,6 +615,7 @@ void setup() {
 
   tBoot();
   tDisplayBlit(panels);
+  tDirty(panels);
   tInput();
   tAudio();
   tStorage(sd, mounted);

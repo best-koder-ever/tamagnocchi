@@ -1020,6 +1020,16 @@ suspicion in the plan that 39.7 kB/s indicated a driver bug was wrong: the clock
 was the whole explanation. At 1.1 MB/s a 4 kB sprite atlas loads in 4 ms and a
 5 kB chiptune in 5 ms, so neither has to be streamed.
 
+### Why the SPI clock is 12 MHz and not faster
+
+The panels sit on jumper wires, and at the ~21 MHz the library picks by default
+the picture tears and shakes. `hal::display::kSpiHz` is therefore 12 MHz, which
+measures **31.8 ms per full panel**. That would be too slow to redraw every
+frame, so the driver tracks a checksum per row and pushes only the rows that
+changed: an unchanged frame pushes nothing, and a typical animated frame costs
+13.8 ms instead of 40.5 ms. If the wiring ever moves to a PCB, raising the clock
+is a one-line change.
+
 After formatting from the board (`pio run -e sdprep`) the volume reports
 **FAT32, 32 KiB clusters, 7497 MiB total, 7488 MiB free**. SdFat chose 32 KiB
 clusters for a volume this size; that is 8x more than the 4 KiB the card shipped

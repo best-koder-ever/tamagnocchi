@@ -206,6 +206,16 @@ bool handleSerial(tama::Input& in) {
     case '3': buzzer.play(tama::Sfx::Win); return true;
     case '4': buzzer.play(tama::Sfx::Lose); return true;
     case '5': buzzer.play(tama::Sfx::Faint); return true;
+    // Volume, because "too loud" is a matter of taste and of which channel of
+    // the amplifier is connected. + / - step it by 10.
+    case '+':
+      buzzer.setVolume(static_cast<uint8_t>(buzzer.volume() + 10));
+      Serial.printf("volume %u\n", static_cast<unsigned>(buzzer.volume()));
+      return false;
+    case '-':
+      buzzer.setVolume(static_cast<uint8_t>(buzzer.volume() < 10 ? 0 : buzzer.volume() - 10));
+      Serial.printf("volume %u\n", static_cast<unsigned>(buzzer.volume()));
+      return false;
     default: break;
   }
   return false;
@@ -224,6 +234,7 @@ void setup() {
   SPI.setTX(kTftMosi);
   panels.begin();
   buzzer.begin(kSpeaker);
+  buzzer.setVolume(50);   // the PAM8403 is loud; start well below full
 
   g_mounted = mountCard();
   app.begin(micros());
