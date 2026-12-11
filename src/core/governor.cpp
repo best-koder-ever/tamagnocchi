@@ -8,13 +8,18 @@ namespace {
 // between two levels.
 constexpr uint32_t kStepDownAfterUs = 500000;    // 0.5 s
 constexpr uint32_t kStepUpAfterUs = 10000000;    // 10 s
-// The recovery threshold, as a fraction of the budget. docs/architecture.md
-// says 20 ms, which was written for a 30 fps design whose p99 would be ~10 ms.
-// Measured on this build the steady state is a 13 ms median and a 23 ms p99 -
-// 69% of budget, entirely healthy - so a 20 ms threshold would leave the
-// governor engaged forever after any hiccup. 75% of budget keeps a real gap
-// below the 33.3 ms limit (1.33x) while still being reachable.
-constexpr uint32_t kComfortableUs = kFrameBudgetUs * 3 / 4;
+// The recovery threshold, as a fraction of the budget. It has been wrong twice,
+// both times by being too low for where the device actually sits:
+//   - 20 ms (the number in docs/architecture.md) was written for a 30 fps
+//     design whose p99 would be ~10 ms. It is below this build's steady state,
+//     so the governor would engage after any hiccup and never leave.
+//   - 75% (25 ms of a 33.3 ms budget) is *exactly* this board's steady p99 of
+//     24-25 ms, so a single 113 ms card write parked the device at 20 fps for
+//     ever: p99 sat in the dead band, neither slow enough to step down nor
+//     comfortable enough to step up.
+// 90% leaves 3.3 ms of headroom below the budget, which is still a real gap,
+// and the 0.5 s down / 10 s up asymmetry is what stops it hunting.
+constexpr uint32_t kComfortableUs = kFrameBudgetUs * 9 / 10;
 // The decision window is a count, not a duration: the last 128 frames. A
 // duration is worse here because at 15 fps a 2 s window holds only 30 frames,
 // and the 99th percentile of 30 samples IS the maximum - so every single hitch

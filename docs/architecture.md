@@ -685,16 +685,20 @@ Design budget, with 60 % of the slot deliberately unclaimed:
 | 3 | same, minimum cadence | 100 ms (10 fps) |
 
 Step down when p99 exceeds 33.3 ms for **0.5 s**; step back up only after **10 s
-below 75 % of the budget** (25 ms). The 1.3x gap is what stops it hunting
-between two levels.
+below 90 % of the budget** (30 ms). The asymmetry is what stops it hunting
+between two levels. The 10 s is counted in frame *work*, not wall time, so at
+30 fps it is about 20 s on the clock.
 
-Two deviations from the original design, both found by measuring rather than
+Three deviations from the original design, all found by measuring rather than
 reasoning:
 
-- **The recovery threshold is 75 % of budget, not a flat 20 ms.** The measured
-  steady state is p50 13 ms and p99 23 ms, so a 20 ms threshold is *below*
-  normal operation and the governor would never step back up after one bad
-  spell. Recovery has to be relative to the budget, not to an optimistic number.
+- **The recovery threshold is 90 % of budget.** It started at a flat 20 ms (the
+  original design), which is below normal operation (p50 13 ms, p99 23 ms) and
+  would have left the governor engaged for ever. It then went to 75 % (25 ms),
+  which is this board's steady p99 measured over USB serial - 24-25 ms - so p99
+  landed *inside* the dead band and a single 113 ms card write parked the device
+  at 20 fps until the next boot, silently. `testGovernorRecoversFromARealCardWrite`
+  pins the measured steady state so neither mistake can come back.
 - **The ladder changes the frame interval and animation only.** The design also
   listed "panel B to 10 fps" and "sprites 24x24". Those are not implemented,
   because they have not been needed: with the row budget doing the work, the

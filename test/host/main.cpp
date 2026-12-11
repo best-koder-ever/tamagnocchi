@@ -823,6 +823,35 @@ void testGovernorLadder() {
   check(r.level() < after, "but sixteen seconds is");
 }
 
+// The board is not the host: its steady state is a 15 ms median with a 24-25 ms
+// p99 - a 113 ms card write every so often pushes that over, the governor steps
+// down, and the recovery threshold has to be reachable from where the device
+// actually sits. It was not, so one card write cost 10 fps until the next boot.
+void testGovernorRecoversFromARealCardWrite() {
+  section("governor: recovers from a hitch at the measured steady state");
+
+  tama::FrameGovernor g;
+  g.reset();
+  g.setWarmup(0);
+
+  auto steadyFrame = [&g](int i) { g.addFrame(i % 8 == 0 ? 25000 : 15000); };
+
+  for (int i = 0; i < 200; ++i) steadyFrame(i);
+  check(g.level() == 0, "the measured steady state keeps the best quality");
+
+  // A save to the card. It is inside the frame on purpose - the player sees it.
+  g.addFrame(113000);
+  for (int i = 0; i < 100; ++i) steadyFrame(i);
+  check(g.level() > 0, "one long write is enough to step the ladder down");
+
+  // The step-up timer counts frame *work*, not wall time, so ten seconds of it
+  // is about six hundred and fifty frames here. Recovery must still happen.
+  for (int i = 0; i < 300; ++i) steadyFrame(i);
+  check(g.level() > 0, "four seconds of work is not yet enough to step back up");
+  for (int i = 0; i < 500; ++i) steadyFrame(i);
+  check(g.level() == 0, "but the same frames, for long enough, do");
+}
+
 // ---------------------------------------------------------------------------
 // The mixer. The point of it is that a note must never click, and a click is a
 // step in the waveform - so that is what gets measured, not listened for.
@@ -2212,6 +2241,7 @@ int main() {
   testGovernorWarmup();
   testGovernorSkipFrame();
   testGovernorLadder();
+  testGovernorRecoversFromARealCardWrite();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testEveryGameExplainsItself();
