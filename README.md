@@ -148,6 +148,27 @@ confirms, and **holding left goes back**.
 | Game | steer the rat | — | — |
 | Result | — | dismiss | back |
 
+### If one panel looks wrong
+
+The two modules are not guaranteed to be the same part, and either can be mounted
+the other way up. Fix it **on the device**, no laptop needed:
+
+1. Unplug, then **hold the joystick up** while plugging the USB cable back in.
+2. Both screens show a test pattern: a red **T O P** band, a blue **BOTTOM** band
+   and an arrow pointing up, so it is obvious what is wrong.
+3. **Left / right** picks which panel you are adjusting (A = upper, B = lower).
+   **Up** tries the next row offset, **down** flips that panel 180°.
+4. Stop touching it for 45 seconds. The setting is saved to
+   `/tama/display.txt` and the game comes back.
+
+| What you see | What it is | Key |
+| --- | --- | --- |
+| Everything upside down, letters included | 180° rotation | `down` |
+| Right way up, but the bottom of the picture is at the top (a rat's feet above its head) | row offset — an 80-row module quirk | `up` |
+
+To undo a bad setting, type `R` on the serial port, or hold the stick up and
+press `up` until the offset reads `y+0`.
+
 ### Driving it over USB
 
 The product firmware accepts single-character commands on the serial port, which

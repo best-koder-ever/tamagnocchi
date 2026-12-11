@@ -199,6 +199,11 @@ panel, `t` flips it 180°, `[` `]` `{` `}` nudge its image by a pixel, `p` print
 the current values — and the result is saved to `/tama/display.txt`, so a
 per-unit quirk is dialled in once and survives every reflash.
 
+All of it is reachable **without a serial monitor**: hold the joystick up while
+powering on and the device enters display tuning, showing the test pattern and
+taking left/right to pick a panel, up for the next row offset and down to flip it.
+Changes are saved immediately and it stops after 45 s idle.
+
 Two faults look similar and need different keys:
 
 - **Inverted** — the whole picture, text included, is upside down. That is a 180°

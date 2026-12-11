@@ -14,6 +14,7 @@
 #include "app/app.h"
 #include "core/save.h"
 #include "gfx/canvas.h"
+#include "gfx/sprite.h"
 #include "hal/audio.h"
 #include "hal/display.h"
 
@@ -65,6 +66,14 @@ uint32_t g_bootMs = 0;
 uint32_t g_day = 0;
 bool g_prevButton = false;
 bool g_tuningB = true;   // which panel the tuning keys affect
+bool g_diag = false;     // orientation test pattern on both panels
+bool g_tune = false;     // on-device display tuning, driven by the joystick
+uint32_t g_tuneIdleMs = 0;
+uint32_t g_tuneLastMs = 0;
+bool g_tunePrevUp = false;
+bool g_tunePrevDown = false;
+bool g_tunePrevLeft = false;
+bool g_tunePrevRight = false;
 int g_centreX = 2048;   // measured at boot, never assumed: these pots are not
 int g_centreY = 2048;   // centred on 2048 and a wrong centre reads as "held"
 
@@ -226,6 +235,18 @@ void printDisplayConfig() {
 // One press per plausible correction, because the offset that matters here is a
 // whole module quirk (80 rows) and nobody wants to press a key eighty times.
 // The list is ordered by how likely each value is, and it prints what it set.
+// Back to a known state. Worth having: the saved config outlives every reflash,
+// so a bad guess has to be undoable without hunting for the right value.
+void resetDisplayConfig() {
+  panels.a().setRotation(3);
+  panels.a().setOffset(0, 0);
+  panels.b().setRotation(3);
+  panels.b().setOffset(0, 0);
+  saveDisplayConfig();
+  Serial.println("display: reset to rot3 off(0,0) on both panels");
+  printDisplayConfig();
+}
+
 void cycleRowOffset() {
   static const int16_t kCandidates[] = {80, 0, -80, 2, 1, 160, -160, 3, -1};
   static uint8_t idx = 0;
@@ -277,6 +298,71 @@ void nudge(int16_t dx, int16_t dy) {
   saveDisplayConfig();
 }
 
+// An orientation pattern that cannot be misread: a labelled top, a labelled
+// bottom, an arrow pointing up, and row ticks with numbers. If a panel is
+// offset or flipped, this shows exactly how, instead of leaving you to guess
+// from a drawing of a rat.
+void drawDiagnostic(tama::gfx::Canvas& c, const char* name) {
+  c.fill(tama::gfx::rgb565(16, 16, 24));
+
+  // the top 16 rows: red band, white label
+  c.rect(0, 0, tama::gfx::kPanelWidth, 14, tama::gfx::rgb565(200, 40, 40));
+  tama::gfx::drawTextCentred(c, "T O P", 64, 4, tama::gfx::kWhite, 2);
+
+  // the bottom 16 rows: blue band
+  c.rect(0, tama::gfx::kPanelHeight - 14, tama::gfx::kPanelWidth, 14,
+         tama::gfx::rgb565(40, 70, 200));
+  tama::gfx::drawTextCentred(c, "BOTTOM", 64, tama::gfx::kPanelHeight - 11, tama::gfx::kWhite, 1);
+
+  // an arrow pointing at the top
+  c.triangle(64, 22, 50, 44, 78, 44, tama::gfx::rgb565(240, 200, 80));
+  c.rect(60, 44, 9, 16, tama::gfx::rgb565(240, 200, 80));
+
+  // row ticks with their numbers, so an offset is readable as a number
+  for (int y = 60; y < 140; y += 20) {
+    c.hLine(0, static_cast<int16_t>(y), 10, tama::gfx::rgb565(120, 200, 120));
+    char buf[8];
+    snprintf(buf, sizeof buf, "%d", y);
+    tama::gfx::drawText(c, buf, 14, static_cast<int16_t>(y - 2), tama::gfx::rgb565(120, 200, 120), 1);
+  }
+
+  // which panel this is: left third letter A, right third letter B
+  tama::gfx::drawTextCentred(c, name, 24, 118, tama::gfx::kWhite, 2);
+  tama::gfx::drawTextCentred(c, "left", 24, 136, tama::gfx::rgb565(140, 140, 160), 1);
+  tama::gfx::drawTextCentred(c, "right", 104, 136, tama::gfx::rgb565(140, 140, 160), 1);
+  c.rect(0, 100, 4, 30, tama::gfx::rgb565(200, 200, 60));    // left edge marker
+  c.rect(tama::gfx::kPanelWidth - 4, 100, 4, 30, tama::gfx::rgb565(200, 60, 200));  // right edge
+}
+
+// The same candidate list the serial key uses, exposed so the on-device tuner and
+// the serial key cannot drift apart.
+int16_t nextRowOffset(int16_t current) {
+  // 0 is last, so from a clean state the first press tries +80 - the whole-module
+  // quirk these panels are known for.
+  static const int16_t kValues[] = {80, -80, 2, 1, 160, -160, 3, -1, 0};
+  for (uint8_t i = 0; i < sizeof(kValues) / sizeof(kValues[0]); ++i) {
+    if (kValues[i] == current) {
+      return kValues[(i + 1) % (sizeof(kValues) / sizeof(kValues[0]))];
+    }
+  }
+  return kValues[0];
+}
+
+void drawTuneOverlay(tama::gfx::Canvas& c) {
+  const tama::hal::Panel& a = panels.a();
+  const tama::hal::Panel& b = panels.b();
+  c.rect(0, 46, tama::gfx::kPanelWidth, 52, tama::gfx::rgb565(10, 10, 16));
+  char buf[40];
+  snprintf(buf, sizeof buf, "A rot%u y%+d", static_cast<unsigned>(a.rotation()), a.offsetY());
+  tama::gfx::drawText(c, buf, 4, 50, g_tuningB ? tama::gfx::rgb565(120, 120, 140)
+                                                : tama::gfx::kWhite, 1);
+  snprintf(buf, sizeof buf, "B rot%u y%+d", static_cast<unsigned>(b.rotation()), b.offsetY());
+  tama::gfx::drawText(c, buf, 4, 62, g_tuningB ? tama::gfx::kWhite
+                                                : tama::gfx::rgb565(120, 120, 140), 1);
+  tama::gfx::drawText(c, "left/right panel", 4, 78, tama::gfx::rgb565(150, 200, 150), 1);
+  tama::gfx::drawText(c, "up/down offset", 4, 88, tama::gfx::rgb565(150, 200, 150), 1);
+}
+
 void printState() {
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u frame=%luus\n",
@@ -313,6 +399,14 @@ bool handleSerial(tama::Input& in) {
     case 'A': g_tuningB = false; printDisplayConfig(); return false;
     case 'B': g_tuningB = true; printDisplayConfig(); return false;
     case 't': cycleRotation(); return false;
+    case 'R': resetDisplayConfig(); return false;
+    case 'T':
+      g_tune = true;
+      g_tuneIdleMs = millis();
+      Serial.println("display tuning: left/right picks a panel, up cycles the row "
+                     "offset, down flips it 180. Stops after 45 s idle.");
+      return false;
+    case 'z': g_diag = !g_diag; Serial.printf("diagnostic %s\n", g_diag ? "on" : "off"); return false;
     case 'y': cycleRowOffset(); return false;   // whole-row corrections
     case 'x': cycleColOffset(); return false;
     case '[': nudge(0, -1); return false;
@@ -355,9 +449,76 @@ void setup() {
   app.begin(micros());
   loadSave();
 
+  // Hold the stick up while powering on to enter display tuning. Checked over a
+  // second so a stick resting slightly off-centre cannot trigger it.
+  {
+    uint32_t held = 0;
+    const uint32_t start = millis();
+    while (millis() - start < 1200) {
+      if (axis(analogRead(kJoyY), g_centreY) >= 60) {
+        held += 10;
+      } else if (held > 0) {
+        held = 0;
+      }
+      delay(10);
+      if (held >= 600) break;
+    }
+    if (held >= 600) {
+      g_tune = true;
+      g_tuneIdleMs = millis();
+      Serial.println("display tuning: left/right picks a panel, up cycles the row "
+                     "offset, down flips it 180. Stops after 45 s idle.");
+    }
+  }
+
   g_bootMs = millis();
   Serial.printf("tamagnocchi up: sd=%s free=%uB\n", g_mounted ? "yes" : "no",
                 static_cast<unsigned>(rp2040.getFreeHeap()));
+}
+
+// Reachable without a serial monitor, because a handheld with two screens and a
+// stick should not need a laptop to fix its own display.
+bool tuneStep(const tama::Input& in) {
+  const bool up = in.y >= 60;
+  const bool down = in.y <= -60;
+  const bool left = in.x <= -60;
+  const bool right = in.x >= 60;
+  bool changed = false;
+
+  if (left && !g_tunePrevLeft) { g_tuningB = false; changed = true; }
+  if (right && !g_tunePrevRight) { g_tuningB = true; changed = true; }
+  if (up && !g_tunePrevUp) {
+    tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
+    p.setOffset(p.offsetX(), nextRowOffset(p.offsetY()));
+    changed = true;
+  }
+  if (down && !g_tunePrevDown) {
+    tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
+    p.setRotation(p.rotation() == 3 ? 1 : 3);
+    changed = true;
+  }
+
+  // Any touch of the stick keeps the tuner alive: staring at the picture for a
+  // while is part of the job.
+  if (up || down || left || right) g_tuneIdleMs = millis();
+
+  g_tunePrevUp = up;
+  g_tunePrevDown = down;
+  g_tunePrevLeft = left;
+  g_tunePrevRight = right;
+
+  if (changed) {
+    g_tuneIdleMs = millis();
+    saveDisplayConfig();
+    printDisplayConfig();
+  }
+  // Forty-five seconds of not touching it means the tuning is finished.
+  if (millis() - g_tuneIdleMs > 45000) {
+    g_tune = false;
+    g_diag = false;
+    Serial.println("tuning done, saved");
+  }
+  return true;
 }
 
 void loop() {
@@ -371,6 +532,20 @@ void loop() {
 
   tama::Input in;
   readInput(in);
+  // Serial command injection also works inside the tuner, which is how the
+  // tuner itself can be tested without physically moving the stick.
+  handleSerial(in);
+
+  if (g_tune) {
+    tuneStep(in);
+    drawDiagnostic(g_canvasA, "A");
+    drawDiagnostic(g_canvasB, "B");
+    drawTuneOverlay(g_canvasB);
+    panels.presentBoth(g_canvasA, g_canvasB);
+    delayMicroseconds(kFrameUs);
+    return;
+  }
+
   if (handleSerial(in)) {
     // Inject exactly this frame, then continue as normal next time.
   }
@@ -389,8 +564,13 @@ void loop() {
   if (wanted != tama::Sfx::Count) buzzer.play(wanted);
   buzzer.tick(nowUs);
 
-  app.drawTop(g_canvasA);
-  app.drawMain(g_canvasB);
+  if (g_diag) {
+    drawDiagnostic(g_canvasA, "A");
+    drawDiagnostic(g_canvasB, "B");
+  } else {
+    app.drawTop(g_canvasA);
+    app.drawMain(g_canvasB);
+  }
   panels.presentBoth(g_canvasA, g_canvasB);
   g_lastFrameUs = micros() - nowUs;
 
