@@ -4,24 +4,20 @@ Working list. Pins for every planned item are reserved in
 [pins.md](docs/pins.md#planned-not-wired-yet), and the architecture behind the
 ordering is in [architecture.md](docs/architecture.md) section 14.
 
-## Paused here (11 Dec)
+## Where things stand
 
-Where things stand, so the next session does not start by guessing.
-
-- **Everything is committed**: `0c0e937` is the tip. Host suite 408 checks, board
-  suite 18 checks, both green. The board is running the product firmware at
-  30 fps with zero frames over the budget.
-- **The joystick scale bug is fixed** (10-bit ADC vs 12-bit maths, see
-  [hardware.md](docs/hardware.md) "If the screen stays black and the stick reads
-  near zero"). One thing is still unconfirmed by a human hand: that pushing the
-  physical stick moves the cursor. If it does not, send `j` over serial and the
-  raw counts plus the learned span say whether it is wiring or scaling.
-- **M4 audio is parked in a git stash**, not on main:
-  `git stash list` -> "M4 audio engine: mixer + PWM DAC + DMA (half done)".
-  It holds `core/mixer` (3 voices, click-free envelopes, sine table),
-  `core/wave.h`, per-effect waveforms in `sfx`, and a half-written
-  `hal/audio.cpp` that has not been compiled against a fixed `tick()`. Restore
-  with `git stash pop` when resuming; expect to fix it before it builds.
+- **Everything is committed**; `tools/check.sh` is the gate: 543 host checks, nine
+  golden images, the playable simulator, and the pico build. All green.
+- **The board is running the product firmware** at 30 fps, level 0, with the pet
+  on the home screen: `GOV p50=15000us p99=24000us over=1/1549 level=0` and a
+  peak of 80.5 ms, which is one card save.
+- **Six minigames**, all playable, all measured: `tools/play.sh --probe` reports
+  the score a slow hand gets against a perfect run, and
+  `testGamesArePlayableByAHand` fails the build under 80%.
+- **Still needs a human:** whether pushing the physical stick feels right
+  (`j` over serial shows the raw counts), and whether the audio sounds pleasant.
+  Nobody has listened to the mixer or the music player yet, and no measurement
+  can do it.
 
 ## Next up
 
@@ -173,7 +169,22 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] OTA updates once Wi-Fi is up: the toy can ship before it is finished.
 - [ ] Voice: record a phrase on the phone, store on the SD, play it through the
       PAM so the pet speaks in your voice.
-- [ ] More mini-games on the TFT; high scores on the S3.
+- [x] **Six mini-games, and a way to tell whether they work.**
+      Cheese Rush, Nuzzle, Tail Chase, Beat Drop, Simon Squeak and Whisker
+      Reflex. The autopilot in the tests proved they were winnable and said
+      nothing about whether they were playable - the dead joystick left every
+      one of them scoring zero while all the checks passed. So: a playable
+      terminal simulator (`tools/play.sh`), an instruction card at the start of
+      each run with the game paused under it, a two-model player in `--probe`
+      (slow hands = the gate, 300 ms eyes = a diagnostic), and
+      `testGamesArePlayableByAHand` to keep it that way. Details in
+      [minigames.md](docs/minigames.md) and
+      [DEV-LOOP.md](docs/DEV-LOOP.md).
+- [ ] More mini-games on the TFT; high scores on the S3. Next judged against
+      portrait: Maze Runner (the strongest of the three left), Snake, and a
+      comic reader.
+- [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
+      file, instead of in `Circle` calls.
 
 ## Small jobs that keep biting
 

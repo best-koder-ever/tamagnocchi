@@ -111,11 +111,12 @@ Two numbers per game, both asserted by the host tests:
 
 | Game | Genre | Played score | Animates | Note |
 | --- | --- | --- | --- | --- |
-| Cheese Rush | top-down collect | 1330 | 97% W × 87% H | was confined to rows 20–100 |
+| Cheese Rush | top-down collect | 1330 | 97% W × 88% H | was confined to rows 20–100 |
 | Nuzzle | analog stroke | 800 | 100% W × 82% H | was 16% H — the rat did not move at all |
-| Tail Chase | top-down chase | 999 | 98% W × 91% H | |
-| Beat Drop | timing bar | 1560 | 84% W × 69% H | a horizontal meter by design |
+| Tail Chase | top-down chase | 1045 | 98% W × 91% H | |
+| Beat Drop | timing bar | 1560 | 83% W × 74% H | a horizontal meter by design |
 | Simon Squeak | memory, 4 quadrants | 1400 | 89% W × 91% H | four notes, four quadrants; the phrase is heard as well as seen |
+| Whisker Reflex | reaction | 1740 | 89% W × 95% H | one glowing whisker, one push, 0.7 s to give it |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
@@ -126,7 +127,7 @@ counter.
 | Game | Genre | Verdict |
 | --- | --- | --- |
 | Simon Squeak | memory, 4 quadrants | done — and now it *squeaks*: the mixer gives each quadrant its own pitch (C5 E5 G5 C6) |
-| Whisker Reflex | reaction | fine — one signal, one press |
+| Whisker Reflex | reaction | done — 89% × 95%, no memory, no reading |
 | Maze Runner | top-down maze | **portrait is the better shape** — arcade heritage |
 | Snake | grid chase | fine — grid is orientation-agnostic; portrait gives 16×20 cells |
 | Tail Chase | chase | done, 98% × 91% |
@@ -136,6 +137,45 @@ Nothing on that list needs landscape. The rule for a new game: it must declare
 its expected animation coverage in `test/host/main.cpp`, so a game that ends up
 squeezed into a band — or one that looks frozen — fails the build instead of
 looking wrong on the device.
+
+## Every game says what to do when it starts
+
+Five games appeared with no words, and the honest report was "they didn't seem
+to really work". A game the player cannot understand is a game that does not
+work, so each one carries a one-line `hint()` and the app shows it for
+`kGameIntro` (2.5 s):
+
+- it is a card across the middle of the panel, not a strip over the bottom,
+  because a strip drew over the bottom 14 px of a field that was already moving;
+- **the game does not run while it is up.** Whatever the card hid would be
+  something the player never saw, and the clock starting late is invisible;
+- the hint must fit 118 px at scale 2, which is asserted: "waggle the stick"
+  (126 px) became "stroke the rat".
+
+`testEveryGameExplainsItself` holds both ends of it: a hint exists, it fits, and
+it goes away.
+
+## Two player models, and what each one is for
+
+`tools/sim/playtest --probe` plays every game with three models and prints the
+scores side by side:
+
+| Column | Model | Use it for |
+| --- | --- | --- |
+| `hands` | sees instantly, stick has weight (2–4 frames) | **the gate.** A game under 80% of `perfect` here is unfair to a slow hand |
+| `eyes` | as above plus 300 ms of reaction, no anticipation | a diagnostic only. Steering games cannot be judged by it: this model holds full deflection until it has arrived, so it overshoots for ever, where a person eases off as they close in. A reflex game is the one place it is the number that matters |
+| `perfect` | every frame optimal | the baseline |
+
+`testGamesArePlayableByAHand` asserts the `hands` model scores at least 80% of
+`perfect` for every game, so a change that quietly makes a game unplayable fails
+the build instead of the player finding out.
+
+## Beat Drop draws the bands it pays for
+
+The track drew a 16 px green patch while paying 30 points for ±0.05 of the
+track and 12 points for ±0.14. So it said "press on green" and then rewarded
+presses that were visibly off it. Both bands are now drawn where they score:
+the bright green is the ±0.05 band, the dim one ±0.14.
 
 ## Simon Squeak, and why it needed the mixer
 

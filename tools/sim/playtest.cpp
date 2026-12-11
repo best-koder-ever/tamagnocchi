@@ -213,7 +213,12 @@ void runScript(Harness& h, const char* script) {
   }
 }
 
-const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat", "simon"};
+// One short name per game. The count is taken from the array, not from
+// minigameCount(), because reading past the end of this table is a segfault in
+// a tool - and adding a sixth game did exactly that: "beat" matched before the
+// loop could run off the end, "--dump 'Beat Drop'" did not.
+const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat", "simon", "whisker"};
+constexpr uint8_t kShortCount = sizeof(kGameShort) / sizeof(kGameShort[0]);
 
 // How many pixels differ between two frames, counting only the play field - the
 // HUD has a clock ticking in it, which would make every frame look busy.
@@ -245,7 +250,13 @@ int humanHoldFrames(uint8_t game) {
   }
 }
 
-uint32_t playWithLag(Harness& h, int lag, int maxFrames) {
+// A person's reaction, in frames at 30 fps. The latch below models how long a
+// decision is *held*; this models how long it takes to make the first one, and
+// they are different mistakes. Without it a reflex game is measured with a
+// 0 ms nervous system and always looks perfect.
+constexpr int kReactionFrames = 9;   // 300 ms
+
+uint32_t playWithLag(Harness& h, int lag, int maxFrames, int reaction = kReactionFrames) {
   // A person does not re-decide every 33 ms: they look, decide, and hold the
   // stick until it is clearly wrong. So the model samples a decision every `lag`
   // frames and holds it in between, rather than delaying each frame's decision -
@@ -255,6 +266,9 @@ uint32_t playWithLag(Harness& h, int lag, int maxFrames) {
   bool pendingPress = false;
   int frames = 0;
   const int hold = lag > 0 ? lag : 1;
+  // The decisions still to arrive, oldest first: what the player *sees* now is
+  // what they answer `reaction` frames from now.
+  std::vector<tama::Input> inFlight;
   while (frames < maxFrames) {
     // Ask every frame, latch every `hold` frames. demoInput() keeps its own
     // frame counter (Nuzzle's autopilot counts calls to decide when to reverse),
@@ -262,6 +276,16 @@ uint32_t playWithLag(Harness& h, int lag, int maxFrames) {
     // and made Nuzzle look unwinnable when it was the model that was broken.
     tama::Input want;
     if (!h.app.gameInputForTest(want)) break;
+    inFlight.push_back(want);
+    if (static_cast<int>(inFlight.size()) <= reaction) {
+      h.frame(latched);   // nothing has arrived yet: the hand has not moved
+      ++frames;
+      if (h.app.gameOverForTest()) break;
+      continue;
+    }
+    const tama::Input seen = inFlight.front();
+    inFlight.erase(inFlight.begin());
+    want = seen;
     if (frames % hold == 0) {
       latched = want;
       // A press is an edge: deliver it once, on the next frame, so a latched
@@ -280,7 +304,7 @@ uint32_t playWithLag(Harness& h, int lag, int maxFrames) {
 
 int indexOfGame(const char* name) {
   if (name == nullptr) return -1;
-  for (uint8_t i = 0; i < tama::minigameCount() && i < 9; ++i) {
+  for (uint8_t i = 0; i < kShortCount; ++i) {
     if (std::strcmp(name, kGameShort[i]) == 0) return i;
   }
   // also accept the real name, lowercased comparison of the first word
@@ -295,6 +319,15 @@ int indexOfGame(const char* name) {
 
 int main(int argc, char** argv) {
   Harness h;
+
+  // A table that has drifted from the game list is a segfault waiting for the
+  // next game, so say so and stop instead.
+  if (kShortCount != tama::minigameCount()) {
+    std::fprintf(stderr, "kGameShort has %u names for %u games: add one\n",
+                 static_cast<unsigned>(kShortCount),
+                 static_cast<unsigned>(tama::minigameCount()));
+    return 3;
+  }
 
   const char* dumpGame = nullptr;
   const char* script = nullptr;
@@ -316,8 +349,8 @@ int main(int argc, char** argv) {
   }
 
   if (probe) {
-    std::printf("%-14s %-32s %s\n", "game", "field pixels moved by a push (idle removed)",
-                "score at 200ms");
+    std::printf("%-14s %-32s %5s %6s %6s\n", "game",
+                "field pixels moved by a push (idle removed)", "hands", "eyes", "perfect");
     for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
       // Past the instruction card first: the game is frozen while it is up, so
       // measuring before it clears reports that the stick moves nothing.
@@ -358,18 +391,29 @@ int main(int argc, char** argv) {
         moved[d] = fieldDiff(before, one.bufB) - idleMoved;
         if (moved[d] < 0) moved[d] = 0;
       }
-      // A slow player: the same knowledge, six frames late (200 ms at 30 fps).
+      // Two models, because they fail differently and only one of them is fair
+      // to every kind of game. "hands" is a person who sees instantly but whose
+      // stick has weight: fair to all five. "slow eyes" adds 300 ms of reaction
+      // with no anticipation, which is fatal for steering games no matter how
+      // well they are designed - so it is a diagnostic, not a gate. A reflex
+      // game is the one place it is the number that matters.
       Harness slow;
       slow.start(g, 4242);
-      const uint32_t lagScore = playWithLag(slow, humanHoldFrames(g), 60 * 30);
+      const uint32_t lagScore = playWithLag(slow, humanHoldFrames(g), 60 * 30, 0);
+      Harness slowEyes;
+      slowEyes.start(g, 4242);
+      const uint32_t reactionScore = playWithLag(slowEyes, humanHoldFrames(g), 60 * 30);
       char resp[80];
       std::snprintf(resp, sizeof resp, "l=%d r=%d u=%d d=%d idle=%d", moved[0], moved[1],
                     moved[2], moved[3], idleMoved);
       Harness fast;
       fast.start(g, 4242);
-      const uint32_t perfect = playWithLag(fast, 1, 60 * 30);
-      std::printf("%-14s %-32s %6u  (perfect %u)\n", tama::minigameName(g), resp,
-                  static_cast<unsigned>(lagScore), static_cast<unsigned>(perfect));
+      // Reaction 0: the baseline this is measured against is a perfect run,
+      // not a fast human one.
+      const uint32_t perfect = playWithLag(fast, 1, 60 * 30, 0);
+      std::printf("%-14s %-32s %5u %6u  %6u\n", tama::minigameName(g), resp,
+                  static_cast<unsigned>(lagScore), static_cast<unsigned>(reactionScore),
+                  static_cast<unsigned>(perfect));
     }
     return 0;
   }

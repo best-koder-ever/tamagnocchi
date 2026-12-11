@@ -42,6 +42,34 @@ Paired with a fake HAL (`FakeInput` playing a script, `FakeClock` stepping time,
 `MemSD` for storage), the *whole game* is playable on the desktop. Bugs in
 menus, economy and minigame logic are found here, not on the bench.
 
+**3. The playable simulator** (`tools/play.sh`, built by `tools/check.sh`). The
+real `App` and the real minigames, at the real 30 fps frame step, with the
+keyboard as the stick and the panel as ASCII (two pixels per character on a
+luminance ramp):
+
+```sh
+tools/play.sh                  # play: arrows/WASD, space, 1-6 pick a game, r, q
+tools/play.sh --dump cheese    # one frame of one game, as text
+tools/play.sh --script cheese "r:60 u:8 r:8"   # drive it, then dump
+tools/play.sh --probe          # three player models, see below
+tools/play.sh --list
+```
+
+This exists because the host tests played the games with a perfect autopilot and
+every one of them passed, while a person found that they "didn't seem to work".
+An autopilot proves a game is winnable in principle; it cannot tell you whether
+it *feels* like anything. `--probe` prints, for every game:
+
+| Column | Model | Use it for |
+| --- | --- | --- |
+| field pixels moved by a push | one push per direction, idle animation subtracted | all four non-zero means the stick is wired into the game — **this is the column that would have caught the dead joystick** |
+| `hands` | sees instantly, stick has weight (2-4 frames) | the fairness gate: under 80% of `perfect` means an ordinary hand cannot play it; asserted by `testGamesArePlayableByAHand` |
+| `eyes` | as above plus 300 ms of reaction, no anticipation | diagnostic only: this model holds full deflection until it arrives, so it overshoots a steering game for ever where a person eases off. For a reflex game it is the number that matters |
+| `perfect` | every frame optimal | the baseline |
+
+The probe measures after the instruction card clears, because the game is paused
+while it is up: measuring before that reports that a push moves nothing.
+
 ## T1 — Emulated device: the whole rig, no soldering
 
 ### Wokwi — the best fit

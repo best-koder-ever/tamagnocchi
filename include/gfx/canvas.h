@@ -91,6 +91,29 @@ class Canvas {
     for (int16_t i = 0; i < length; ++i) pixel(x, static_cast<int16_t>(y + i), colour);
   }
 
+  // Bresenham, on pixels so the dirty rows stay right. Used for the whiskers
+  // and anything else that is not axis-aligned.
+  void line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t colour) {
+    const int16_t dx = static_cast<int16_t>(x1 > x0 ? x1 - x0 : x0 - x1);
+    const int16_t dy = static_cast<int16_t>(y1 > y0 ? y0 - y1 : y1 - y0);
+    const int16_t sx = x0 < x1 ? 1 : -1;
+    const int16_t sy = y0 < y1 ? 1 : -1;
+    int16_t err = static_cast<int16_t>(dx + dy);
+    for (;;) {
+      pixel(x0, y0, colour);
+      if (x0 == x1 && y0 == y1) break;
+      const int16_t e2 = static_cast<int16_t>(2 * err);
+      if (e2 >= dy) {
+        err = static_cast<int16_t>(err + dy);
+        x0 = static_cast<int16_t>(x0 + sx);
+      }
+      if (e2 <= dx) {
+        err = static_cast<int16_t>(err + dx);
+        y0 = static_cast<int16_t>(y0 + sy);
+      }
+    }
+  }
+
   // Filled ellipse, used for the rat's body, ears and eyes.
   void ellipse(int16_t cx, int16_t cy, int16_t rx, int16_t ry, uint16_t colour) {
     if (rx <= 0 || ry <= 0) return;

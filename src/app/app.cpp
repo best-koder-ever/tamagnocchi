@@ -606,8 +606,16 @@ void App::drawMain(gfx::Canvas& c) const {
     case Screen::Games: {
       gfx::drawTextCentred(c, "pick a game", 64, 4, kAccent, kNoteScale);
       const uint8_t n = minigameCount();
-      for (uint8_t i = 0; i < n; ++i) {
-        const int16_t y = static_cast<int16_t>(26 + i * 24);
+      // Five rows fit between the title and the footer. The sixth game used to
+      // be drawn on top of "left = back", so the list scrolls a window around
+      // the cursor instead - the same way the shop does it.
+      int16_t first = static_cast<int16_t>(sel_) - 2;
+      if (first < 0) first = 0;
+      if (first > static_cast<int16_t>(n) - 5) first = static_cast<int16_t>(n) - 5;
+      if (first < 0) first = 0;
+      for (int16_t row = 0; row < 5 && first + row < static_cast<int16_t>(n); ++row) {
+        const uint8_t i = static_cast<uint8_t>(first + row);
+        const int16_t y = static_cast<int16_t>(26 + row * 24);
         const bool on = i == sel_;
         if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);

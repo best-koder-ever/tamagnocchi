@@ -1126,6 +1126,7 @@ void testGamesAnimateAcrossThePanel() {
       {"Cheese Rush", 90, 75}, {"Nuzzle", 90, 70}, {"Tail Chase", 90, 80}, {"Beat Drop", 75, 60},
       // Simon flashes whole quadrants, so it should light up most of the field.
       {"Simon Squeak", 88, 60},
+      {"Whisker Reflex", 85, 90},
   };
 
   for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
@@ -1260,6 +1261,47 @@ void testTextFitsEveryScreen() {
   snprintf(tMsg, sizeof tMsg, "stats fits (%u strings, widest %u '%s')",
            static_cast<unsigned>(tg.drawn), static_cast<unsigned>(tg.widest), tg.widestText);
   check(tg.clipped == 0, tMsg);
+}
+
+// A game draws its own HUD, so "no text off the panel" has to cover games too -
+// and the goldens only cover one of them. Whisker Reflex drew "right" two pixels
+// past the edge the first time it was written.
+void testEveryGameDrawsItsTextOnThePanel() {
+  section("minigames: no game draws text it cannot show");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    if (m == nullptr) continue;
+    m->reset(4242);
+    tama::app::App app;
+    app.begin(4242);
+    app.playGame(g);
+
+    tama::gfx::resetTextGuard();
+    // Sample across a whole run rather than one frame: the score, the clock and
+    // the count of hits all change length as they grow.
+    for (int i = 0; i < 40 * 30; ++i) {
+      tama::Input in;
+      app.tick(1.0f / 30.0f, in);
+      if (i % 7 == 0) {
+        app.drawTop(c);
+        app.drawMain(c);
+      }
+      if (app.gameOverForTest()) break;
+    }
+    app.drawTop(c);
+    app.drawMain(c);
+
+    const tama::gfx::TextGuard& guard = tama::gfx::textGuard();
+    char msg[110];
+    snprintf(msg, sizeof msg, "%s draws its text on the panel (%u strings, widest %u '%s')",
+             tama::minigameName(g), static_cast<unsigned>(guard.drawn),
+             static_cast<unsigned>(guard.widest), guard.widestText);
+    check(guard.clipped == 0, msg);
+  }
 }
 
 // The stick did nothing on the board while the button worked, and this is why:
@@ -2252,6 +2294,7 @@ int main() {
   testSimonSqueak();
   testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();
+  testEveryGameDrawsItsTextOnThePanel();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();
   testAppActions();

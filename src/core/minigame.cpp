@@ -275,8 +275,6 @@ class Nuzzle final : public Minigame {
     char buf[8];
     snprintf(buf, sizeof buf, "%d", secs);
     gfx::drawText(c, buf, gfx::kPanelWidth - 12, 4, gfx::kWhite);
-    gfx::drawTextCentred(c, "STROKE THE STICK", 64, gfx::kPanelHeight - 12,
-                         gfx::rgb565(170, 176, 190));
   }
 
   bool finished() const override { return finished_; }
@@ -492,10 +490,16 @@ class BeatDrop final : public Minigame {
   void draw(gfx::Canvas& c) const override {
     c.fill(gfx::rgb565(28, 26, 40));
 
-    // the track and the sweet spot
+    // The track, and the two scoring bands drawn exactly where they score: the
+    // bright green is the 30-point band (+-0.05), the dim one the 12-point band
+    // (+-0.14). It used to draw a 16 px green that matched neither, so the game
+    // asked the player to "press on green" and then paid them for missing it.
     const int16_t y = 96;
     c.rect(12, y, 104, 10, gfx::rgb565(52, 48, 70));
-    c.rect(56, y, 16, 10, gfx::rgb565(120, 210, 130));
+    c.rect(static_cast<int16_t>(12 + (0.5f - 0.14f) * 104.0f), y,
+           static_cast<int16_t>(0.28f * 104.0f), 10, gfx::rgb565(72, 96, 80));
+    c.rect(static_cast<int16_t>(12 + (0.5f - 0.05f) * 104.0f), y,
+           static_cast<int16_t>(0.10f * 104.0f), 10, gfx::rgb565(120, 210, 130));
 
     // the marker
     const int16_t mx = static_cast<int16_t>(12 + pos_ * 104.0f);
@@ -509,8 +513,7 @@ class BeatDrop final : public Minigame {
              static_cast<unsigned>(misses_));
     gfx::drawTextCentred(c, buf, 64, 44, gfx::rgb565(160, 156, 176), 1);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawTextCentred(c, buf, 64, 122, gfx::rgb565(160, 156, 176), 1);
-    gfx::drawTextCentred(c, "press on the green", 64, 140, gfx::rgb565(120, 210, 130), 1);
+    gfx::drawTextCentred(c, buf, 64, 130, gfx::rgb565(160, 156, 176), 1);
   }
 
   bool finished() const override { return finished_; }
@@ -761,7 +764,193 @@ class SimonSqueak final : public Minigame {
 
 SimonSqueak g_simon;
 
-Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop, &g_simon};
+// =============================================================================
+// Whisker Reflex - the rat's whiskers twitch, you answer with the stick. Twenty
+// seconds, one cue at a time: a direction glows and has to be pushed before the
+// window closes. Unlike Simon there is nothing to remember - it is a reaction
+// game, and the score is mostly how fast the answer came.
+// =============================================================================
+class WhiskerReflex final : public Minigame {
+ public:
+  const char* name() const override { return "Whisker Reflex"; }
+  const char* hint() const override { return "push the glow"; }
+
+  void reset(uint32_t seed) override {
+    rng_ = Rng(seed | 1u);
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    hits_ = 0;
+    misses_ = 0;
+    finished_ = false;
+    target_ = 0;
+    since_ = kFirstGap;
+    lastDir_ = 0;
+    flash_ = 0.0f;
+    hit_ = false;
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      target_ = 0;
+      return;
+    }
+    if (flash_ > 0.0f) flash_ -= dt;
+
+    if (target_ == 0) {   // between cues: let the hand come back to centre
+      since_ -= dt;
+      if (since_ <= 0.0f) nextCue();
+      return;
+    }
+
+    since_ += dt;
+    const int8_t dir = directionOf(in);
+    if (dir == 0) {
+      lastDir_ = 0;
+    } else if (dir != lastDir_) {
+      lastDir_ = dir;
+      if (dir == target_) {
+        // 20 for the answer, plus up to 10 for how quickly it came. A fast
+        // player answers about forty cues in twenty seconds, which is 1200 - the
+        // same order as Simon Squeak (1400) rather than dwarfing it. The first
+        // numbers here paid 60 a cue and scored 2900.
+        const float speed = 1.0f - since_ / kWindow;
+        score_ += 20 + static_cast<uint32_t>(10.0f * (speed < 0.0f ? 0.0f : speed));
+        ++hits_;
+        flash_ = 0.25f;
+        hit_ = true;
+      } else {
+        ++misses_;
+        flash_ = 0.25f;
+        hit_ = false;
+      }
+      endCue();
+      return;
+    }
+    if (since_ >= kWindow) {   // too slow: the whisker drops
+      ++misses_;
+      flash_ = 0.25f;
+      hit_ = false;
+      endCue();
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    const uint16_t ink = gfx::rgb565(226, 214, 208);
+    const uint16_t dim = gfx::rgb565(96, 86, 88);
+    const uint16_t lit = gfx::rgb565(250, 214, 130);
+    c.fill(gfx::rgb565(34, 28, 32));
+
+    // The face, so the whiskers belong to something.
+    c.circle(64, 80, 22, gfx::rgb565(198, 168, 148));
+    c.circle(56, 74, 4, gfx::rgb565(36, 30, 30));
+    c.circle(72, 74, 4, gfx::rgb565(36, 30, 30));
+    c.circle(64, 84, 3, gfx::rgb565(232, 158, 168));
+    c.circle(46, 68, 8, gfx::rgb565(178, 150, 132));
+    c.circle(82, 68, 8, gfx::rgb565(178, 150, 132));
+
+    // Four whiskers, one per direction. The glowing one is the cue.
+    const int16_t cx[4] = {64, 64, 20, 108};   // up, down, left, right
+    const int16_t cy[4] = {40, 120, 80, 80};
+    const char* const names[4] = {"up", "down", "left", "right"};
+    for (uint8_t i = 0; i < 4; ++i) {
+      const bool on = target_ == static_cast<int8_t>(i + 1);
+      const uint16_t col = on ? lit : dim;
+      c.line(64, 80, cx[i], cy[i], col);
+      c.circle(cx[i], cy[i], on ? 8 : 5, col);
+      if (on) c.circle(cx[i], cy[i], 3, gfx::rgb565(255, 250, 230));
+      // Labels go above the top bulb and below the other three. Beside them
+      // does not fit: "right" is 25 px wide and the bulb is 16 px from the edge,
+      // so it was drawn two pixels off the panel.
+      const int16_t ly = static_cast<int16_t>(i == 0 ? cy[i] - 16 : cy[i] + 11);
+      gfx::drawTextCentred(c, names[i], cx[i], ly, on ? lit : dim, 1);
+    }
+    (void)ink;
+
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawText(c, buf, 4, 2, gfx::rgb565(255, 250, 240), 2);
+    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(255, 250, 240), 1);
+    snprintf(buf, sizeof buf, "%u hit  %u miss", static_cast<unsigned>(hits_),
+             static_cast<unsigned>(misses_));
+    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10,
+                         flash_ > 0.0f ? (hit_ ? gfx::rgb565(170, 240, 170)
+                                               : gfx::rgb565(240, 150, 150))
+                                       : gfx::rgb565(150, 140, 140),
+                         1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return hits_ >= 10 ? Reaction::Cheering : (hits_ == 0 ? Reaction::Worried : Reaction::Neutral);
+  }
+
+  bool demoInput(Input& out) const override {
+    // Push on one frame and release on the next: the game counts a push as an
+    // edge, so holding a direction answers one cue and then sits there.
+    out.x = 0;
+    out.y = 0;
+    demoOdd_ = !demoOdd_;
+    if (!demoOdd_ || target_ == 0) return true;
+    out.x = target_ == 4 ? 100 : (target_ == 3 ? -100 : 0);
+    out.y = target_ == 1 ? 100 : (target_ == 2 ? -100 : 0);
+    return true;
+  }
+
+ private:
+  static constexpr float kSeconds = 20.0f;
+  static constexpr float kWindow = 0.70f;   // time to answer a cue
+  static constexpr float kGap = 0.30f;      // pause between cues
+  static constexpr float kFirstGap = 0.20f;
+
+  // 1 up, 2 down, 3 left, 4 right; 0 for nothing held.
+  static int8_t directionOf(const Input& in) {
+    constexpr int8_t kPush = 45;
+    const int ax = in.x > 0 ? in.x : -in.x;
+    const int ay = in.y > 0 ? in.y : -in.y;
+    if (ax < kPush && ay < kPush) return 0;
+    if (ax >= ay) return in.x > 0 ? 4 : 3;
+    return in.y > 0 ? 1 : 2;
+  }
+
+  void nextCue() {
+    int8_t next = static_cast<int8_t>(rng_.range(1, 4));
+    if (next == target_) next = static_cast<int8_t>(next % 4 + 1);
+    target_ = next;
+    since_ = 0.0f;
+    lastDir_ = 0;
+  }
+
+  void endCue() {
+    target_ = 0;
+    since_ = kGap;
+    lastDir_ = 0;
+  }
+
+  Rng rng_{1};
+  float timeLeft_ = kSeconds;
+  uint32_t score_ = 0;
+  uint16_t hits_ = 0;
+  uint16_t misses_ = 0;
+  bool finished_ = false;
+  int8_t target_ = 0;
+  float since_ = 0.0f;
+  float flash_ = 0.0f;
+  bool hit_ = false;
+  int8_t lastDir_ = 0;
+  mutable bool demoOdd_ = false;
+};
+
+WhiskerReflex g_whiskerReflex;
+
+Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop, &g_simon,
+                            &g_whiskerReflex};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace
