@@ -102,9 +102,23 @@ Where things stand, so the next session does not start by guessing.
       frequency into `tone()`. The board runs all nine in 1996 ms against 1996 ms
       predicted and releases the pin. What this does *not* prove is that they
       sound nice - that needs ears, like `display_visual` needs eyes.
-- [ ] **M4 - the audio engine into the product.** 10-bit / 130 kHz, the
-      4k7 + 222 + 1k2 divider, fades, rounded duty. Gate: no click on any
-      transition, no carrier audible at idle.
+- [x] **M4 - the audio engine into the product.** GP6 is a 10-bit PWM DAC: one
+      sample per PWM period, 133 MHz / 4 / 1024 = **32.47 kHz**, two DMA channels
+      ping-ponging so the buffer swap is gapless and the loop never touches
+      audio. Above it, `core/mixer` gives three voices, five waveforms and a
+      3 ms / 12 ms envelope so a note can only ever ramp from zero and back.
+      Gate met and measured on the board: **32 462 Hz** against 32 470
+      configured, PWM measured at 32 400 Hz, one refill costs 149 us (2 % CPU),
+      idle duty a constant 512 so there is nothing to hear at rest, and 30.0 fps
+      with **zero frames over budget** while effects played.
+      "No click" is an assertion rather than an opinion: the host tests reject a
+      release step bigger than the square wave's own edges, and require exact
+      zeros when idle. What this still cannot prove is that it *sounds* nice -
+      that needs ears, like `display_visual` needs eyes.
+      Four traps are written up in [audio.md](docs/audio.md): a chained DMA does
+      not reload its transfer count, `dma_channel_is_busy()` is not a liveness
+      test for ping-pong, a uint32 overflow faked a 3x rate error, and `delay()`
+      yields to USB and made a good engine look five times slow.
 
 ## Hardware to add
 

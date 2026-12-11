@@ -193,15 +193,68 @@ void tInput() {
   report("input_rails", plausible && mx == 0 && full >= 95, buf);
 }
 
-// --- 4. does the audio path return at all -----------------------------------
+// --- 4. the audio engine: is the DMA actually running, and is silence silent --
 void tAudio() {
-  const uint32_t t0 = millis();
-  tone(6, 880, 120);
-  delay(160);
-  noTone(6);
-  char buf[48];
-  snprintf(buf, sizeof buf, "%lums", static_cast<unsigned long>(millis() - t0));
-  report("audio_tone", (millis() - t0) < 2000, buf);
+  static tama::hal::AudioEngine eng;
+  eng.begin(6);
+  delay(40);
+
+  // The PWM paces the DMA, so counting refilled blocks over a known time is a
+  // direct measurement of the sample rate - the one number that says the audio
+  // clock is real rather than hoped for.
+  // Busy-wait, not delay(): delay() yields to the USB stack, and with the host
+  // not reading fast enough that took 2.5 s instead of 0.5 s, which made a
+  // perfectly good 32.4 kHz engine look like it ran at 6.5 kHz.
+  const uint32_t blocks0 = eng.blocksFilled();
+  const uint32_t t0 = micros();
+  while (micros() - t0 < 400000) {
+  }
+  const uint32_t elapsed = micros() - t0;
+  const uint32_t blocks = eng.blocksFilled() - blocks0;
+  // 64-bit on purpose: 50 blocks x 256 samples x 1e6 overflows uint32 and
+  // reported a healthy 32.4 kHz engine as 10.5 kHz.
+  const uint32_t rate =
+      blocks == 0 || elapsed == 0
+          ? 0
+          : static_cast<uint32_t>(static_cast<uint64_t>(blocks) * 256u * 1000000u / elapsed);
+
+  // Silence must be a constant level: an idle engine that toggles the pin makes
+  // the amplifier hum, which is the classic PWM-audio complaint.
+  uint16_t low = 0xFFFF, high = 0;
+  for (int i = 0; i < 4000; ++i) {
+    const uint16_t v = eng.level();
+    if (v < low) low = v;
+    if (v > high) high = v;
+  }
+
+  // Cost of one refill: the block duration is 256/rate, so anything near that
+  // means the interrupt cannot keep up and the DMA starves.
+  const uint32_t r0 = micros();
+  static uint32_t scratch[256];
+  for (int i = 0; i < 50; ++i) eng.refill(scratch, 256);
+  const uint32_t refillUs = (micros() - r0) / 50;
+
+  const uint32_t pwmHz = eng.measuredPwmHz(20000);
+
+  char desc[200];
+  eng.describe(desc, sizeof desc);
+
+  char buf[280];
+  snprintf(buf, sizeof buf, "rate=%lu want=%lu blocks=%lu isr=%lu spur=%lu idle=%u..%u run=%d refill=%luus pwmhz=%lu [%s]",
+           static_cast<unsigned long>(rate), static_cast<unsigned long>(eng.sampleRate()),
+           static_cast<unsigned long>(blocks), static_cast<unsigned long>(eng.isrCount()),
+           static_cast<unsigned long>(eng.spuriousIrqs()), static_cast<unsigned>(low),
+           static_cast<unsigned>(high), eng.running() ? 1 : 0,
+           static_cast<unsigned long>(refillUs), static_cast<unsigned long>(pwmHz), desc);
+  // 5 % of the configured rate, and an idle level that never moves off centre.
+  // Liveness is "blocks keep arriving", not dma_channel_is_busy(): in a ping-pong
+  // one channel is always idle waiting for its partner, so asking whether *this*
+  // channel is busy at this instant answers a different question.
+  const uint32_t want = eng.sampleRate();
+  report("audio_engine",
+         want > 20000 && rate + want / 20 >= want && rate <= want + want / 20 && low == high &&
+             blocks > 0 && pwmHz > want * 8 / 10,
+         buf);
 }
 
 // --- 5,6. storage: mount, then a real round-trip ----------------------------
@@ -469,8 +522,9 @@ void tGameAutoplay() {
 }
 
 void tSfx() {
-  tama::hal::Buzzer bz;
+  static tama::hal::AudioEngine bz;
   bz.begin(6);
+  delay(30);
 
   uint32_t expected = 0;
   uint32_t measured = 0;

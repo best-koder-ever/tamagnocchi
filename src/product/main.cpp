@@ -52,7 +52,7 @@ constexpr uint32_t kFrameUs = 33300;
 constexpr uint32_t kSaveIntervalMs = 3000;
 
 tama::hal::DualPanel panels;
-tama::hal::Buzzer buzzer;
+tama::hal::AudioEngine buzzer;
 SdFs sd;
 tama::app::App app;
 
@@ -392,6 +392,10 @@ void drawTuneOverlay(tama::gfx::Canvas& c) {
 
 void printState() {
   static const char* const kSectionName[] = {"none", "sd", "spiA", "spiB", "phys", "audio"};
+  Serial.printf("AUDIO blocks=%lu rate=%lu pwm=%lu\n",
+                static_cast<unsigned long>(buzzer.blocksFilled()),
+                static_cast<unsigned long>(buzzer.sampleRate()),
+                static_cast<unsigned long>(buzzer.measuredPwmHz(5000)));
   Serial.printf("GOV p50=%luus p99=%luus max=%luus over=%lu/%lu level=%u culprit=%s\n",
                 static_cast<unsigned long>(g_gov.p50Us()),
                 static_cast<unsigned long>(g_gov.p99Us()),

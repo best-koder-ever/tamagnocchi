@@ -1,46 +1,202 @@
 #include "hal/audio.h"
 
+#include "hardware/clocks.h"
+#include "hardware/dma.h"
+#include "hardware/irq.h"
+#include "hardware/pwm.h"
+
 namespace tama {
 namespace hal {
 namespace {
-constexpr int kDutyRange = 255;
+
+// One PWM period per sample. 133 MHz / (4 * 1024) = 32.47 kHz, which is both the
+// sample rate and the carrier: 10-bit samples at 32 kHz sound far better than a
+// 1 kHz square, and the carrier is high enough that the amplifier's input
+// coupling attenuates it away.
+constexpr uint32_t kPwmSteps = 1024;
+constexpr uint32_t kPwmDivider = 4;
+constexpr uint16_t kBlock = 256;                  // 7.9 ms per buffer
+constexpr uint16_t kCenter = kPwmSteps / 2;       // silence is a constant 50 %
+
+// The interrupt handlers are C functions, so they need a way back to the object.
+AudioEngine* g_engine = nullptr;
+int g_chA = -1;
+int g_chB = -1;
+uint32_t* g_bufA = nullptr;
+uint32_t* g_bufB = nullptr;
+
+volatile uint32_t g_isrCount = 0;
+volatile uint32_t g_spurious = 0;
+
+void dmaIsr() {
+  ++g_isrCount;
+  const uint32_t pending = dma_hw->ints0 & (0xFFFFFFFFu << 0);
+  bool did = false;
+  if (g_chA >= 0 && (pending & (1u << g_chA))) {
+    dma_hw->ints0 = 1u << g_chA;
+    if (g_engine) g_engine->refill(g_bufA, kBlock);
+    // A chain trigger does not necessarily reload TRANS_COUNT, so put the count
+    // and the read address back explicitly. Without this the channel restarts
+    // with whatever was left and the whole loop runs at a fraction of the PWM
+    // rate - which is exactly what the board reported: 6.5 kHz of a 32.5 kHz
+    // wrap, with the CPU busy in the interrupt.
+    dma_channel_set_trans_count(g_chA, kBlock, false);
+    dma_channel_set_read_addr(g_chA, g_bufA, false);
+    did = true;
+  }
+  if (g_chB >= 0 && (pending & (1u << g_chB))) {
+    dma_hw->ints0 = 1u << g_chB;
+    if (g_engine) g_engine->refill(g_bufB, kBlock);
+    dma_channel_set_trans_count(g_chB, kBlock, false);
+    dma_channel_set_read_addr(g_chB, g_bufB, false);
+    did = true;
+  }
+  if (!did) ++g_spurious;
+}
+
 }  // namespace
 
-void Buzzer::begin(uint8_t pin) {
+void AudioEngine::begin(uint8_t pin) {
   pin_ = pin;
-  pinMode(pin_, OUTPUT);
-  // Fixed range and starting frequency; only the frequency and duty change
-  // afterwards, which keeps the PWM slice configuration stable between notes.
-  analogWriteRange(kDutyRange);
-  analogWriteFreq(1000);
-  analogWrite(pin_, 0);
+  slice_ = pwm_gpio_to_slice_num(pin_);
+  channelB_ = pwm_gpio_to_channel(pin_) == PWM_CHAN_B;
+
+  const uint32_t sysHz = clock_get_hz(clk_sys);
+  const uint32_t rate = sysHz / (kPwmDivider * kPwmSteps);
+  mixer_.begin(rate);
+  mixer_.setVolume(50);
+
+  for (uint16_t i = 0; i < kBlock; ++i) samples_[i] = 0;
+
+  static uint32_t bufA[kBlock];
+  static uint32_t bufB[kBlock];
+  const uint32_t idle = channelB_ ? (uint32_t)kCenter << 16 : kCenter;
+  for (uint16_t i = 0; i < kBlock; ++i) {
+    bufA[i] = idle;
+    bufB[i] = idle;
+  }
+  g_bufA = bufA;
+  g_bufB = bufB;
+
+  gpio_set_function(pin_, GPIO_FUNC_PWM);
+  pwm_config cfg = pwm_get_default_config();
+  pwm_config_set_wrap(&cfg, kPwmSteps - 1);
+  pwm_config_set_clkdiv_int(&cfg, kPwmDivider);
+  pwm_init(slice_, &cfg, false);
+  pwm_set_chan_level(slice_, channelB_ ? PWM_CHAN_B : PWM_CHAN_A, kCenter);
+  pwm_set_enabled(slice_, true);
+
+  g_engine = this;
+  if (g_chA < 0) g_chA = dma_claim_unused_channel(true);
+  if (g_chB < 0) g_chB = dma_claim_unused_channel(true);
+
+  dma_channel_config ca = dma_channel_get_default_config(g_chA);
+  channel_config_set_transfer_data_size(&ca, DMA_SIZE_32);
+  channel_config_set_read_increment(&ca, true);
+  channel_config_set_write_increment(&ca, false);
+  channel_config_set_dreq(&ca, PWM_DREQ_NUM(slice_));
+  channel_config_set_chain_to(&ca, g_chB);
+
+  dma_channel_config cb = dma_channel_get_default_config(g_chB);
+  channel_config_set_transfer_data_size(&cb, DMA_SIZE_32);
+  channel_config_set_read_increment(&cb, true);
+  channel_config_set_write_increment(&cb, false);
+  channel_config_set_dreq(&cb, PWM_DREQ_NUM(slice_));
+  channel_config_set_chain_to(&cb, g_chA);
+
+  dma_channel_set_irq0_enabled(g_chA, true);
+  dma_channel_set_irq0_enabled(g_chB, true);
+  irq_set_exclusive_handler(DMA_IRQ_0, dmaIsr);
+  irq_set_enabled(DMA_IRQ_0, true);
+
+  dma_channel_configure(g_chA, &ca, &pwm_hw->slice[slice_].cc, bufA, kBlock, false);
+  dma_channel_configure(g_chB, &cb, &pwm_hw->slice[slice_].cc, bufB, kBlock, false);
+  dma_channel_start(g_chA);
 }
 
-void Buzzer::setVolume(uint8_t percent) {
-  volume_ = percent > 100 ? 100 : percent;
+void AudioEngine::setVolume(uint8_t percent) { mixer_.setVolume(percent); }
+
+uint16_t AudioEngine::level() const {
+  const uint32_t cc = pwm_hw->slice[slice_].cc;
+  return static_cast<uint16_t>(channelB_ ? (cc >> 16) & 0xFFFF : cc & 0xFFFF);
 }
 
-void Buzzer::stop() {
-  if (busy_) analogWrite(pin_, 0);
+// Watches the PWM counter roll over, which is the one true statement about the
+// speed it is running at. The configured divider and wrap are what we *asked*
+// for; this is what the hardware is doing.
+uint32_t AudioEngine::measuredPwmHz(uint32_t windowUs) const {
+  uint32_t wraps = 0;
+  uint32_t prev = pwm_hw->slice[slice_].ctr & 0xFFFF;
+  const uint32_t t0 = micros();
+  while (micros() - t0 < windowUs) {
+    const uint32_t now = pwm_hw->slice[slice_].ctr & 0xFFFF;
+    if (now < prev) ++wraps;
+    prev = now;
+  }
+  const uint32_t elapsed = micros() - t0;
+  return elapsed == 0 ? 0 : static_cast<uint32_t>((uint64_t)wraps * 1000000u / elapsed);
+}
+
+void AudioEngine::describe(char* out, size_t size) const {
+  const uint32_t sys = clock_get_hz(clk_sys);
+  const uint32_t div = pwm_hw->slice[slice_].div;
+  const uint32_t top = pwm_hw->slice[slice_].top;
+  const uint32_t csr = pwm_hw->slice[slice_].csr;
+  const uint32_t divi = div >> 4;
+  const uint32_t divf = div & 0xF;
+  snprintf(out, size, "slice=%u chan=%c sys=%lu div=%lu.%u top=%lu cc=%lu csr=%lu",
+           static_cast<unsigned>(slice_), channelB_ ? 'B' : 'A', static_cast<unsigned long>(sys),
+           static_cast<unsigned long>(divi), static_cast<unsigned>(divf),
+           static_cast<unsigned long>(top), static_cast<unsigned long>(level()),
+           static_cast<unsigned long>(csr));
+}
+
+bool AudioEngine::running() const {
+  return g_chA >= 0 && dma_channel_is_busy(g_chA);
+}
+
+void AudioEngine::refill(uint32_t* dest, uint32_t count) {
+  if (count > 256) count = 256;
+  mixer_.mix(samples_, count);
+  const uint32_t shift = channelB_ ? 16 : 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    // Silence must land exactly on the centre, so an idle engine writes a
+    // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
+    const int32_t level = kCenter + (samples_[i] >> 6);
+    dest[i] = static_cast<uint32_t>(level) << shift;
+  }
+  ++blocksFilled_;
+}
+
+uint32_t AudioEngine::isrCount() const { return g_isrCount; }
+uint32_t AudioEngine::spuriousIrqs() const { return g_spurious; }
+
+void AudioEngine::play(Sfx sfx) {
+  uint8_t count = 0;
+  const Note* notes = sfxNotes(sfx, count);
+  if (notes == nullptr || count == 0) return;
+  sfx_ = sfx;
+  notes_ = notes;
+  count_ = count;
+  durationMs_ = durationMs(notes, count);
+  startMs_ = millis();
+  busy_ = true;
+  hz_ = 0;   // force the first note on the next tick
+}
+
+void AudioEngine::stop() {
+  if (busy_) {
+    mixer_.noteOff(0);
+    mixer_.noteOff(1);
+    mixer_.noteOff(2);
+  }
   busy_ = false;
   hz_ = 0;
   notes_ = nullptr;
   count_ = 0;
 }
 
-void Buzzer::play(Sfx sfx) {
-  uint8_t count = 0;
-  const Note* notes = sfxNotes(sfx, count);
-  if (notes == nullptr || count == 0) return;
-  notes_ = notes;
-  count_ = count;
-  durationMs_ = durationMs(notes, count);
-  startMs_ = millis();
-  busy_ = true;
-  hz_ = 0;   // force the first note to be applied on the next tick
-}
-
-bool Buzzer::tick(uint32_t nowMicros) {
+bool AudioEngine::tick(uint32_t nowMicros) {
   (void)nowMicros;
   if (!busy_) return false;
 
@@ -49,18 +205,14 @@ bool Buzzer::tick(uint32_t nowMicros) {
     stop();
     return false;
   }
-
   const uint16_t hz = frequencyAt(notes_, count_, elapsed);
   if (hz != hz_) {
     hz_ = hz;
     if (hz == 0) {
-      analogWrite(pin_, 0);
+      mixer_.noteOff(0);
     } else {
-      // Half of the range is 50% duty, the loudest a square wave gets; below
-      // that the fundamental shrinks roughly as sin(pi * duty / range).
-      const int duty = (static_cast<int>(volume_) * (kDutyRange / 2)) / 100;
-      analogWriteFreq(hz);
-      analogWrite(pin_, duty);
+      const SfxStyle style = sfxStyle(sfx_);
+      mixer_.noteOn(0, hz, style.volume, style.wave);
     }
   }
   return true;

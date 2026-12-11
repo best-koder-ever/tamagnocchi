@@ -18,17 +18,28 @@ const Note kFaint[] = {{880, 90}, {660, 90}, {494, 110}, {330, 200}, {0, 20}};
 struct Entry {
   const Note* notes;
   uint8_t count;
+  SfxStyle style;
 };
 
 const Entry kTable[] = {
-    {kBlip, sizeof(kBlip) / sizeof(Note)},   {kYes, sizeof(kYes) / sizeof(Note)},
-    {kNo, sizeof(kNo) / sizeof(Note)},       {kEat, sizeof(kEat) / sizeof(Note)},
-    {kPlay, sizeof(kPlay) / sizeof(Note)},   {kCoin, sizeof(kCoin) / sizeof(Note)},
-    {kWin, sizeof(kWin) / sizeof(Note)},     {kLose, sizeof(kLose) / sizeof(Note)},
-    {kFaint, sizeof(kFaint) / sizeof(Note)},
+    {kBlip, sizeof(kBlip) / sizeof(Note), {Wave::Pulse, 90}},
+    {kYes, sizeof(kYes) / sizeof(Note), {Wave::Triangle, 150}},
+    {kNo, sizeof(kNo) / sizeof(Note), {Wave::Square, 120}},
+    {kEat, sizeof(kEat) / sizeof(Note), {Wave::Triangle, 150}},
+    {kPlay, sizeof(kPlay) / sizeof(Note), {Wave::Pulse, 130}},
+    {kCoin, sizeof(kCoin) / sizeof(Note), {Wave::Pulse, 150}},
+    {kWin, sizeof(kWin) / sizeof(Note), {Wave::Triangle, 170}},
+    {kLose, sizeof(kLose) / sizeof(Note), {Wave::Square, 140}},
+    {kFaint, sizeof(kFaint) / sizeof(Note), {Wave::Noise, 110}},
 };
 
 }  // namespace
+
+SfxStyle sfxStyle(Sfx sfx) {
+  const uint8_t i = static_cast<uint8_t>(sfx);
+  if (i >= static_cast<uint8_t>(Sfx::Count)) return {Wave::Square, 120};
+  return kTable[i].style;
+}
 
 const Note* sfxNotes(Sfx sfx, uint8_t& count) {
   const uint8_t i = static_cast<uint8_t>(sfx);

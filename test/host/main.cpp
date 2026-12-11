@@ -7,13 +7,16 @@
 //
 // A non-zero exit code means something regressed. This is the gate that stops
 // milestone N+1 from quietly breaking milestone N.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <vector>
 
 #include "core/pet.h"
 #include "core/governor.h"
+#include "core/mixer.h"
 #include "hal/stick.h"
 #include "core/session.h"
 #include "core/sfx.h"
@@ -817,6 +820,180 @@ void testGovernorLadder() {
   check(r.level() == after, "2.4 s of good frames is not enough to step back up");
   for (int i = 0; i < 2000; ++i) r.addFrame(8000);
   check(r.level() < after, "but sixteen seconds is");
+}
+
+// ---------------------------------------------------------------------------
+// The mixer. The point of it is that a note must never click, and a click is a
+// step in the waveform - so that is what gets measured, not listened for.
+// ---------------------------------------------------------------------------
+namespace {
+// Renders `ms` of one voice and returns the samples.
+std::vector<int16_t> render(tama::Mixer& m, int ms) {
+  const int n = static_cast<int>(m.rateHz() * ms / 1000);
+  std::vector<int16_t> out(static_cast<size_t>(n));
+  m.mix(out.data(), static_cast<uint32_t>(n));
+  return out;
+}
+
+int crossingCount(const std::vector<int16_t>& s) {
+  int n = 0;
+  for (size_t i = 1; i < s.size(); ++i) {
+    if ((s[i - 1] <= 0) != (s[i] <= 0)) ++n;
+  }
+  return n;
+}
+
+int peakStep(const std::vector<int16_t>& s, size_t from, size_t to) {
+  int worst = 0;
+  for (size_t i = from + 1; i < to && i < s.size(); ++i) {
+    const int d = std::abs(static_cast<int>(s[i]) - static_cast<int>(s[i - 1]));
+    if (d > worst) worst = d;
+  }
+  return worst;
+}
+
+int rms(const std::vector<int16_t>& s, size_t from, size_t to) {
+  if (to > s.size()) to = s.size();
+  if (from >= to) return 0;
+  long long acc = 0;
+  for (size_t i = from; i < to; ++i) acc += static_cast<long long>(s[i]) * s[i];
+  return static_cast<int>(std::sqrt(static_cast<double>(acc / static_cast<long long>(to - from))));
+}
+}  // namespace
+
+void testMixerBasics() {
+  section("mixer: silence, pitch and level");
+
+  tama::Mixer m;
+  m.begin(32470);
+  check(m.rateHz() == 32470, "it runs at the rate it was told");
+
+  // An idle mixer is exactly zero, every sample. Not "small": zero, so a silent
+  // engine cannot make the amplifier hum.
+  const std::vector<int16_t> quiet = render(m, 20);
+  int loudest = 0;
+  for (int16_t v : quiet) loudest = std::max(loudest, std::abs(static_cast<int>(v)));
+  check(loudest == 0, "an idle mixer outputs exact zeros");
+
+  // 440 Hz for one second: a square wave crosses zero twice per cycle.
+  m.noteOn(0, 440, 255, tama::Wave::Square);
+  const std::vector<int16_t> tone = render(m, 1000);
+  const int crossings = crossingCount(tone);
+  check(crossings >= 876 && crossings <= 884, "440 Hz produces about 880 zero crossings");
+  check(rms(tone, 3000, 20000) > 1000, "and it is audible");
+
+  // Pitch doubles, crossings double. This is what a wrong phase step breaks.
+  tama::Mixer m2;
+  m2.begin(32470);
+  m2.noteOn(0, 880, 255, tama::Wave::Square);
+  const std::vector<int16_t> high = render(m2, 1000);
+  check(crossingCount(high) >= 1755 && crossingCount(high) <= 1765, "880 Hz doubles it");
+
+  // Master volume scales, and zero means zero.
+  tama::Mixer m3;
+  m3.begin(32470);
+  m3.setVolume(100);
+  m3.noteOn(0, 440, 255, tama::Wave::Sine);
+  const int full = rms(render(m3, 200), 2000, 5000);
+  tama::Mixer m4;
+  m4.begin(32470);
+  m4.setVolume(50);
+  m4.noteOn(0, 440, 255, tama::Wave::Sine);
+  const int half = rms(render(m4, 200), 2000, 5000);
+  check(full > half * 3 / 2 && full < half * 5 / 2, "half volume is about half the level");
+
+  tama::Mixer m5;
+  m5.begin(32470);
+  m5.setVolume(0);
+  m5.noteOn(0, 440, 255, tama::Wave::Square);
+  const std::vector<int16_t> silent = render(m5, 100);
+  int rest = 0;
+  for (int16_t v : silent) rest = std::max(rest, std::abs(static_cast<int>(v)));
+  check(rest == 0, "volume zero is silent even while a voice is playing");
+  check(m5.soundingVoices() == 1, "and the voice is still sounding, just muted");
+}
+
+void testMixerNoClick() {
+  section("mixer: notes never click");
+
+  tama::Mixer m;
+  m.begin(32470);
+  m.noteOn(0, 1000, 255, tama::Wave::Square);
+  // 120 ms, because the steady window below has to be inside the buffer: asking
+  // for samples 4000..8000 of a 1948-sample buffer silently measured nothing and
+  // made every comparison against zero pass or fail at random.
+  const std::vector<int16_t> on = render(m, 120);
+
+  // The first sample is near zero: the envelope starts from silence rather than
+  // jumping to full amplitude on the first cycle.
+  check(std::abs(static_cast<int>(on[0])) < 400, "a note starts from near zero");
+
+  // A square wave's own edges are part of its sound, so the measure of a click
+  // is whether the *envelope* doubles the horizontal step - i.e. whether a step
+  // is bigger than the steady square swing itself.
+  const int steady = peakStep(on, 2000, 3500);
+  check(steady > 5000, "a square wave steps by its full swing at every edge");
+
+  // Now stop it and look at the release.
+  m.noteOff(0);
+  const std::vector<int16_t> off = render(m, 60);
+  const int release = peakStep(off, 0, 2400);   // the 12 ms release window
+  check(release <= steady + 200, "releasing a note adds no step beyond the waveform's own");
+
+  // And the level actually falls to nothing rather than dropping off a cliff.
+  const int early = rms(off, 0, 300);
+  const int late = rms(off, 300, 340);
+  check(late < early, "the release gets quieter over time");
+  check(rms(off, 500, 1000) == 0, "and reaches exact silence");
+
+  // After the release the voice is free again.
+  check(m.soundingVoices() == 0, "the voice is released");
+
+  // Retriggering a sounding voice must not reintroduce a step.
+  tama::Mixer r;
+  r.begin(32470);
+  r.noteOn(0, 1000, 255, tama::Wave::Square);
+  render(r, 30);
+  r.noteOn(0, 1500, 255, tama::Wave::Square);   // change pitch mid-note
+  const std::vector<int16_t> swap = render(r, 20);
+  check(peakStep(swap, 0, 200) <= steady + 200, "changing pitch mid-note adds no step");
+}
+
+void testMixerMixesAndClips() {
+  section("mixer: three voices, and a hard ceiling");
+
+  tama::Mixer m;
+  m.begin(32470);
+  m.setVolume(100);
+  for (uint8_t v = 0; v < tama::kVoices; ++v) m.noteOn(v, 440, 255, tama::Wave::Square);
+  check(m.soundingVoices() == tama::kVoices, "three voices sound at once");
+
+  const std::vector<int16_t> mix = render(m, 100);
+  int peak = 0;
+  for (int16_t v : mix) peak = std::max(peak, std::abs(static_cast<int>(v)));
+  check(peak <= 32767, "the sum never leaves the 16-bit range");
+  check(peak > 20000, "and three loud voices are loud");
+
+  // Each waveform produces something different, which is the whole reason for
+  // having more than one.
+  const tama::Wave waves[4] = {tama::Wave::Square, tama::Wave::Pulse, tama::Wave::Triangle,
+                               tama::Wave::Sine};
+  int seen[4] = {0, 0, 0, 0};
+  for (int w = 0; w < 4; ++w) {
+    tama::Mixer one;
+    one.begin(32470);
+    one.noteOn(0, 440, 255, waves[w]);
+    const std::vector<int16_t> s = render(one, 40);
+    seen[w] = rms(s, 1000, 3000);
+    check(seen[w] > 500, "every waveform makes a sound");
+  }
+  check(seen[0] > seen[2] && seen[3] > seen[2], "a square is louder than a triangle and a sine");
+
+  // Noise has no pitch: its crossings per second are far higher than a tone's.
+  tama::Mixer n;
+  n.begin(32470);
+  n.noteOn(0, 440, 255, tama::Wave::Noise);
+  check(crossingCount(render(n, 200)) > 2000, "noise crosses zero far more often than 440 Hz");
 }
 
 void testSfx() {
@@ -1631,6 +1808,9 @@ int main() {
   testNeglectIsSurvivable();
   testMinigames();
   testRatFitsPanel();
+  testMixerBasics();
+  testMixerNoClick();
+  testMixerMixesAndClips();
   testSfx();
   testGovernorPercentiles();
   testGovernorWarmup();

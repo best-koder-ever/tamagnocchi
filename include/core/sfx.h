@@ -10,6 +10,8 @@
 
 #include <stdint.h>
 
+#include "core/wave.h"
+
 namespace tama {
 
 enum class Sfx : uint8_t {
@@ -31,6 +33,15 @@ struct Note {
 };
 
 const Note* sfxNotes(Sfx sfx, uint8_t& count);
+
+// How an effect should sound, not just what pitch it is. A coin is a thin pulse,
+// a faint is a hiss; the mixer can make both, so the difference lives in data.
+struct SfxStyle {
+  Wave wave;
+  uint8_t volume;   // 0..255, before the master volume
+};
+
+SfxStyle sfxStyle(Sfx sfx);
 
 // The frequency to output `elapsedMs` into the clip, or 0 for silence. Returns 0
 // once the clip has finished, so the caller can stop.

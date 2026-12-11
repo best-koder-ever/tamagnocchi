@@ -640,3 +640,47 @@ output, 0 on the RP2040 stub) and its hardware-independent parts are covered by
 so the I²S configuration is unverified on real hardware. First thing to check
 when the amp arrives: `audio: i2s ready (BCLK=9 LRC=10 DIN=8)` on the serial
 log, then send a `Cmd 0x20` and confirm `audio: play 3 -> ok`.
+
+## The engine that is running now
+
+The RP2040 build does not use a tone generator any more. GP6 is a **10-bit PWM
+DAC**: one PWM period carries exactly one sample, so the carrier *is* the sample
+rate rather than a separate tone to be filtered out.
+
+| | Value | Why |
+|---|---|---|
+| PWM clock | 133 MHz ÷ 4 = 33.25 MHz | integer divider, no fractional fiddling |
+| Wrap | 1023 (10 bits) | 33.25 MHz ÷ 1024 = **32.47 kHz** sample rate |
+| Idle level | 512 (50 %) | a constant, so an idle engine cannot hum or step |
+| Buffer | 2 × 256 samples, ping-pong | gapless: the hardware swaps, the CPU only refills |
+| Refill cost | **149 µs** per block, 127 blocks/s | about 2 % of the CPU |
+| Measured rate | **32 462 Hz** against 32 470 configured | 0.02 % error, measured from the host clock |
+| Measured PWM | **32 400 Hz** | from watching the counter roll over |
+
+Two DMA channels alternate: when one finishes its buffer it triggers the other
+and interrupts, and the interrupt refills the buffer that was just read. Nothing
+in the main loop touches audio, so drawing, the card and USB cannot detune it —
+which was the whole point.
+
+Above the DAC sits `core/mixer`: three voices, five waveforms (square, 25 %
+pulse, triangle, sine, noise) and a per-voice envelope, 3 ms in and 12 ms out.
+The envelope is what stops the click: a note starts from zero and ramps back to
+zero, and retriggering a sounding voice ramps from wherever it is. The host
+tests measure that — a release may not add a step bigger than the square wave's
+own edges, and a muted engine must output exact zeros.
+
+Four things that cost real time here, all worth knowing before touching it:
+
+- **A chain trigger does not reload `TRANS_COUNT`.** Without re-arming the
+  channel explicitly on each interrupt, the ping-pong runs at a fifth of the PWM
+  rate and burns the CPU. The ISR now rewrites the count and the read address.
+- **`dma_channel_is_busy()` is not a liveness test** for ping-pong: one channel
+  is always idle waiting for its partner. Liveness is "blocks keep arriving".
+- **`uint32_t` overflow**: 50 blocks × 256 samples × 1 000 000 overflows and
+  reported a healthy 32.4 kHz engine as 10.5 kHz. The rate maths is 64-bit.
+- **`delay()` yields to USB.** In the on-board suite a `delay(500)` took 2.5 s
+  with the host not reading, which made the engine look 5× slow. Time-critical
+  measurements busy-wait on `micros()`.
+
+Volume is 0–100 in app terms (`+` and `-` over serial step it by ten); the mixer
+scales the samples, so the PWM stays a full 10 bits at every volume.
