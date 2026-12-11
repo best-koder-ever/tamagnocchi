@@ -12,6 +12,12 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude \
 ./build/host_test
 
 echo
+echo "== simulator + golden image =="
+g++ -std=c++17 -Wall -Wextra -Iinclude src/core/pet.cpp \
+    tools/sim/render_frame.cpp -o build/sim
+python3 tools/sim/golden.py
+
+echo
 echo "== pico build =="
 pio run -e pico >/dev/null
 echo "pico: OK"

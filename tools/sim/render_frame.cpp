@@ -12,10 +12,13 @@
 
 #include "core/pet.h"
 #include "gfx/canvas.h"
+#include "gfx/sprite.h"
 
 using tama::gfx::Canvas;
 using tama::gfx::rgb565;
 namespace g = tama::gfx;
+using tama::gfx::drawText;
+using tama::gfx::drawTextCentred;
 
 namespace {
 
@@ -93,6 +96,9 @@ void drawScene(Canvas& c, const tama::Pet& pet) {
 
   drawRat(c, pet.mood(), 58, 140);
 
+  drawTextCentred(c, tama::moodName(pet.mood()), 64, 6, rgb565(60, 70, 90));
+  drawTextCentred(c, "MY RAT", 64, 14, rgb565(40, 50, 70), 2);
+
   // a floating heart when the rat is happy
   if (pet.mood() == tama::Mood::Happy) {
     c.circle(92, 44, 4, rgb565(230, 96, 120));
@@ -116,30 +122,36 @@ void drawHud(Canvas& c, const tama::Pet& pet, uint32_t coins) {
                static_cast<int16_t>(hx + 4), 33, col);
   }
 
-  // stat bars
+  // stat bars, labelled
   const float vals[4] = {1.0f - pet.hunger() / 100.0f, pet.happiness() / 100.0f,
                          pet.energy() / 100.0f, pet.hygiene() / 100.0f};
+  const char* names[4] = {"FOOD", "HAPPY", "ENERGY", "CLEAN"};
   const uint16_t cols[4] = {rgb565(240, 170, 60), rgb565(120, 200, 120),
                             rgb565(110, 170, 230), rgb565(180, 150, 220)};
   for (int i = 0; i < 4; ++i) {
-    const int16_t y = static_cast<int16_t>(52 + i * 18);
-    c.frameRect(10, y, 108, 10, rgb565(70, 74, 86));
+    const int16_t y = static_cast<int16_t>(56 + i * 20);
+    drawText(c, names[i], 8, static_cast<int16_t>(y - 1), rgb565(150, 156, 170));
+    c.frameRect(10, static_cast<int16_t>(y + 7), 108, 8, rgb565(70, 74, 86));
     const int16_t w = static_cast<int16_t>((108 - 4) * vals[i]);
-    c.rect(12, static_cast<int16_t>(y + 2), w, 6, cols[i]);
+    c.rect(12, static_cast<int16_t>(y + 9), w, 4, cols[i]);
   }
 
-  // coins as a little stack
+  // coins
   for (int i = 0; i < 3; ++i) {
-    c.ellipse(24, static_cast<int16_t>(126 + i * 4), 9, 4, rgb565(226, 190, 70));
+    c.ellipse(18, static_cast<int16_t>(144 + i * 3), 7, 3, rgb565(226, 190, 70));
   }
-  const int digits = coins > 999 ? 3 : (coins > 99 ? 2 : (coins > 9 ? 1 : 0));
-  c.rect(40, 124, static_cast<int16_t>(12 + digits * 8), 16, rgb565(50, 54, 64));
+  char buf[16];
+  std::snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(coins));
+  drawText(c, buf, 30, 142, rgb565(240, 210, 100));
 
-  // stage pips along the bottom
+  // stage name, right aligned
+  drawText(c, tama::stageName(pet.stage()), 64, 142, rgb565(190, 196, 210));
+
+  // stage progress pips along the bottom
   const int stage = static_cast<int>(pet.stage());
   for (int i = 0; i < 5; ++i) {
     const uint16_t col = i <= stage ? rgb565(230, 200, 90) : rgb565(60, 64, 74);
-    c.circle(static_cast<int16_t>(20 + i * 22), 150, 3, col);
+    c.circle(static_cast<int16_t>(96 + i * 7), 150, 2, col);
   }
 }
 
