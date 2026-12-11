@@ -8,7 +8,7 @@
 // This can be played at a desk, and it can also dump a frame to text so the
 // layout and the motion can be looked at without a screen.
 //
-//   build/playtest                 # play: arrows/WASD, space, 1-5, r, q
+//   build/playtest                 # play: arrows/WASD, space, 1-8, r, q
 //   build/playtest --dump cheese   # one frame of a game, as text
 //   build/playtest --script cheese "r:60 u:8 r:8"   # drive it, then dump
 #include <cstdio>
@@ -485,7 +485,7 @@ int main(int argc, char** argv) {
     out += panel;
     char status[160];
     std::snprintf(status, sizeof status,
-                  "%s  score %lu  [1-5] game  [r] restart  [q] quit  arrows/WASD move  "
+                  "%s  score %lu  [1-8] game  [r] restart  [q] quit  arrows/WASD move  "
                   "space act\n",
                   tama::minigameName(h.game),
                   static_cast<unsigned long>(h.app.lastScore()));

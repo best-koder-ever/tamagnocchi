@@ -48,7 +48,7 @@ keyboard as the stick and the panel as ASCII (two pixels per character on a
 luminance ramp):
 
 ```sh
-tools/play.sh                  # play: arrows/WASD, space, 1-6 pick a game, r, q
+tools/play.sh                  # play: arrows/WASD, space, 1-8 pick a game, r, q
 tools/play.sh --dump cheese    # one frame of one game, as text
 tools/play.sh --script cheese "r:60 u:8 r:8"   # drive it, then dump
 tools/play.sh --probe          # three player models, see below
