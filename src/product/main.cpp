@@ -17,6 +17,7 @@
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
 #include "hal/audio.h"
+#include "hal/stick.h"
 #include "hal/display.h"
 
 namespace {
@@ -143,6 +144,10 @@ void writeSave() {
 // took as "go back" - so every screen exited as soon as it opened. Measure the
 // rest position instead.
 void calibrateStick() {
+  // Explicit, because the mapping's units depend on it and the core's default is
+  // 10 bits: a stick at rest reads 512 there, which looked like a centred stick
+  // and hid the scale error for months.
+  analogReadResolution(tama::hal::kStickAdcBits);
   constexpr int kSamples = 24;
   long sumX = 0, sumY = 0;
   for (int i = 0; i < kSamples; ++i) {
@@ -155,24 +160,29 @@ void calibrateStick() {
   // Swallow a button already held at power-on, so it is not mistaken for a
   // deliberate press on the first frame.
   g_prevButton = digitalRead(kJoySw) == LOW;
-  Serial.printf("stick centre x=%d y=%d button=%d\n", g_centreX, g_centreY,
-                g_prevButton ? 1 : 0);
+  Serial.printf("stick centre x=%d y=%d (%d-bit adc) button=%d\n", g_centreX, g_centreY,
+                tama::hal::kStickAdcBits, g_prevButton ? 1 : 0);
 }
 
-int8_t axis(int raw, int centre) {
-  // Full deflection is roughly +-1800 counts from the rest position; scale to
-  // the -100..100 the app expects and drop a deadzone so a resting stick is 0.
-  int v = (raw - centre) * 100 / 1800;
-  if (v > 100) v = 100;
-  if (v < -100) v = -100;
-  if (v > -14 && v < 14) v = 0;
-  return static_cast<int8_t>(v);
-}
+// The mapping is hal::stickAxis, so it can be tested from both ends of the range.
+// It used to divide by a hardcoded 1800 counts, which is a 12-bit figure: with
+// the core's default 10-bit ADC a full push became 28 units, under the app's 55
+// deadzone, and the stick did nothing at all.
+tama::hal::StickRange g_rangeX;
+tama::hal::StickRange g_rangeY;
+
+int8_t axis(int raw, int centre) { return tama::hal::stickAxis(raw, centre); }
 
 // Joystick -> the app's -100..100 normalised input.
 void readInput(tama::Input& in) {
-  in.x = axis(analogRead(kJoyX), g_centreX);
-  in.y = axis(analogRead(kJoyY), g_centreY);
+  const int rawX = analogRead(kJoyX);
+  const int rawY = analogRead(kJoyY);
+  // Learn how far this stick actually travels, so "pushed all the way" is 100
+  // whatever the module's swing turns out to be.
+  g_rangeX.observe(rawX, g_centreX);
+  g_rangeY.observe(rawY, g_centreY);
+  in.x = g_rangeX.map(rawX, g_centreX);
+  in.y = g_rangeY.map(rawY, g_centreY);
 
   const bool down = digitalRead(kJoySw) == LOW;
   in.pressed = down && !g_prevButton;
@@ -407,6 +417,22 @@ bool handleSerial(tama::Input& in) {
   const int c = Serial.read();
   switch (c) {
     case 's': printState(); break;
+    // 'j' watches the stick for a couple of seconds: raw counts and what the app
+    // would see. This is how a range or wiring fault gets diagnosed without a
+    // multimeter, and how "the stick does nothing" stops being a guess.
+    case 'j': {
+      Serial.println("stick: move it now (raw, and mapped -100..100)");
+      for (int i = 0; i < 24; ++i) {
+        const int rx = analogRead(kJoyX);
+        const int ry = analogRead(kJoyY);
+        Serial.printf("  raw x=%d y=%d -> x=%d y=%d\n", rx, ry, axis(rx, g_centreX),
+                      axis(ry, g_centreY));
+        delay(80);
+      }
+      Serial.printf("stick centre x=%d y=%d span x=%d y=%d (adc %d-bit)\n", g_centreX,
+                    g_centreY, g_rangeX.span, g_rangeY.span, tama::hal::kStickAdcBits);
+      return false;
+    }
     case 'b': in.button = true; in.pressed = true; return true;
     case 'u': in.y = 100; return true;
     case 'd': in.y = -100; return true;

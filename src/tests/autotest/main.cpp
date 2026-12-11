@@ -21,6 +21,7 @@
 #include "app/app.h"
 #include "core/governor.h"
 #include "hal/audio.h"
+#include "hal/stick.h"
 #include "core/minigame.h"
 #include "core/save.h"
 #include "core/session.h"
@@ -174,14 +175,22 @@ void tDirty(tama::hal::DualPanel& panels) {
 }
 
 void tInput() {
+  // The product reads the stick at 12 bits; the core's default is 10, and the
+  // difference between those two is what made a full push read as 28 units and
+  // the stick look dead. Check the pin *and* the mapping.
+  analogReadResolution(tama::hal::kStickAdcBits);
   const int x = analogRead(26);
   const int y = analogRead(27);
   const int sw = digitalRead(22);
-  char buf[64];
-  snprintf(buf, sizeof buf, "x=%d y=%d sw=%d", x, y, sw);
-  // Stuck at a rail means a wiring fault, not a centred stick.
+  const int8_t mx = tama::hal::stickAxis(x, x);
+  const int8_t full = tama::hal::stickAxis(tama::hal::kStickHalfRange * 2 - 1,
+                                           tama::hal::kStickHalfRange);
+  char buf[96];
+  snprintf(buf, sizeof buf, "x=%d y=%d sw=%d rest=%d full=%d", x, y, sw, mx, full);
+  // Stuck at a rail means a wiring fault, not a centred stick; and a full push
+  // must reach well past the 55 the menu needs or the stick is effectively dead.
   const bool plausible = x > 8 && x < 4087 && y > 8 && y < 4087;
-  report("input_rails", plausible, buf);
+  report("input_rails", plausible && mx == 0 && full >= 95, buf);
 }
 
 // --- 4. does the audio path return at all -----------------------------------

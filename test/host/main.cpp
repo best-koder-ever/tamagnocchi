@@ -14,6 +14,7 @@
 
 #include "core/pet.h"
 #include "core/governor.h"
+#include "hal/stick.h"
 #include "core/session.h"
 #include "core/sfx.h"
 #include "app/app.h"
@@ -1033,6 +1034,75 @@ void testTextFitsEveryScreen() {
   check(tg.clipped == 0, tMsg);
 }
 
+// The stick did nothing on the board while the button worked, and this is why:
+// the mapping divided by a 12-bit full scale while the core's default ADC is 10
+// bits, so a full push produced 28 of the 100 units the app needs.
+void testStickAxisMapsBothAdcWidths() {
+  section("input: the joystick maps to the app's -100..100");
+
+  using tama::hal::stickAxis;
+
+  // At rest, and with ordinary wobble, nothing is reported.
+  check(stickAxis(2048, 2048, 2048) == 0, "a centred 12-bit stick reads 0");
+  check(stickAxis(2048 + 120, 2048, 2048) == 0, "small wobble is inside the deadzone");
+  check(stickAxis(2048 - 120, 2048, 2048) == 0, "and so is wobble the other way");
+
+  // Full deflection in both directions, and past it.
+  // Not exactly 100: 2047 counts of 2048 is 99 after integer division, which is
+  // a rounding detail, not a dead stick.
+  check(stickAxis(4095, 2048, 2048) >= 95, "a full right reads near 100");
+  check(stickAxis(0, 2048, 2048) == -100, "a full left reads -100");
+  check(stickAxis(6000, 2048, 2048) == 100, "beyond full scale still clamps to 100");
+  check(stickAxis(-500, 2048, 2048) == -100, "and beyond zero clamps to -100");
+
+  // Halfway is about half.
+  const int half = stickAxis(2048 + 1024, 2048, 2048);
+  check(half >= 45 && half <= 55, "half deflection reads about 50");
+
+  // The regression itself: a 10-bit ADC only spans 0..1023, and its full push
+  // must be a full push. Dividing by a 12-bit range made this 28 - below the
+  // 55 the menu needs - which is exactly the "the stick does nothing" report.
+  check(stickAxis(1023, 512, 512) >= 95, "a full push on a 10-bit adc also reads near 100");
+  check(stickAxis(0, 512, 512) == -100, "and a full left on a 10-bit adc reads -100");
+  check(stickAxis(512 + 512, 512, 512) >= 95, "the same at the other end of the range");
+
+  // A stick that does not sit at mid-scale still works: this one rests at 900.
+  const int8_t lopsided = stickAxis(900 + 1024, 900, 2048);
+  check(lopsided >= 45 && lopsided <= 55, "a stick resting off-centre still maps");
+
+  // And an axis that is not deflected must never look like "back" (-70).
+  check(stickAxis(2100, 2048, 2048) > -70, "wobble is never mistaken for holding back");
+
+  // A stick that only travels a little must still be usable: the range learns
+  // how far this one actually goes, so "pushed all the way" is 100 for a weak
+  // module and for a noisy one alike.
+  const int centre = 2048;
+  tama::hal::StickRange weak;
+  for (int i = 0; i < 400; ++i) weak.observe(centre + ((i % 2) ? 600 : 0), centre);
+  check(weak.span == 600, "the span grows to the largest push seen");
+  check(weak.map(centre + 600, centre) >= 95, "and that push now reads as full scale");
+  check(weak.map(centre + 300, centre) >= 45 && weak.map(centre + 300, centre) <= 55,
+        "half of it reads as about half");
+
+  // A stick too weak to leave the starting span is not full scale, but it must
+  // still be past the 55 the menu needs, or the fix would only work for some
+  // modules. 297 of a 512 span is 58.
+  tama::hal::StickRange tiny;
+  for (int i = 0; i < 100; ++i) tiny.observe(centre + ((i % 2) ? 297 : 0), centre);
+  check(tiny.span == tama::hal::kStickHalfRange / 4, "a weak stick does not lower the floor");
+  const int weakPush = tiny.map(centre + 297, centre);
+  check(weakPush >= 55, "but even a weak push still moves a menu");
+  check(weakPush < 95, "and is honestly reported as less than full scale");
+  check(tiny.map(centre + 3, centre) == 0, "a couple of counts of noise is still zero");
+
+  // It must never grow past the ADC itself, or a glitch on the pin would leave
+  // the stick permanently half-pressed.
+
+  tama::hal::StickRange spike;
+  spike.observe(centre + 20000, centre);
+  check(spike.span == tama::hal::kStickHalfRange, "a nonsense reading is clamped to the ADC range");
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -1547,6 +1617,7 @@ int main() {
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
+  testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();

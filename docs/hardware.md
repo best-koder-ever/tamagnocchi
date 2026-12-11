@@ -292,6 +292,25 @@ More than ~3000 counts of swing means the pin follows the internal pull and
 nothing is attached. Under ~900 with a low reading means the pot is there but
 its supply end has no 3.3 V.
 
+**Every one of those numbers is 12-bit, and 12-bit is not the default.** The
+RP2040 core starts at 10 bits, so `analogRead()` returns 0..1023 and a centred
+stick reads 512, not 2048. This cost a whole evening: the diagnostic builds
+called `analogReadResolution(12)` and the product did not, so the product
+divided a 10-bit reading by a 12-bit full scale and turned a full push into 28
+of the 100 units the app needs - under its 55 deadzone. The stick looked dead
+while the button, being a plain digital input, kept working.
+
+The product now sets the resolution in `calibrateStick()` and maps through
+`hal::stickAxis`, and the state line says which width it is using:
+
+```
+stick centre x=2060 y=2064 (12-bit adc) button=0
+```
+
+Send `j` over serial to watch the stick for two seconds: it prints the raw
+counts and what the app would see, which is the difference between "the stick is
+broken" and "the stick is fine and the scale is wrong".
+
 ### Is the board even powered?
 
 The firmware answers that from its own ADC — GPIO29 is `VSYS` through a 3:1
