@@ -15,9 +15,13 @@ time must go through the ESP32-S3 bridge.
 **SPI1** (`GP12..GP15`) so a card read can never stall a pixel. `docs/pins.md`
 is authoritative; update it in the same commit as any wiring change.
 
-1.3 A full 128x160 16-bit blit is **40.9 kB ≈ 10.5 ms** at ~31 MHz. Therefore:
+1.3 A full 128x160 16-bit blit is **40.9 kB**. At the ~31 MHz the library
+actually achieves it is **15.3 ms measured on hardware** (`display_blit` in the
+on-board suite), not the 10.5 ms the bus arithmetic predicts - so treat 15 ms as
+the real number and fix the driver before trusting 10 ms. Therefore:
 **never animate full-screen content on both panels at once.** Panel A (the rat)
 runs at 15 fps, panel B (UI/games) at 5 fps idle, and blits are dirty-rect only.
+Two full panels cost 30.6 ms, which caps a dual full-screen refresh at ~33 fps.
 
 1.4 Adding a second full-screen framebuffer requires showing the RAM arithmetic
 here first. Two canvases = 80 kB of 264 kB — affordable **only** because there

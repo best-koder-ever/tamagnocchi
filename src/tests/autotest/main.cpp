@@ -30,6 +30,18 @@ int g_pass = 0;
 int g_fail = 0;
 int g_manual = 0;
 
+// Results are kept so the whole report can be re-printed on demand. A harness
+// that only prints once loses the results whenever the host connects a moment
+// late - which is exactly what happened the first time this ran.
+struct Result {
+  char name[22];
+  char status[8];
+  char detail[52];
+};
+constexpr int kMaxResults = 20;
+Result g_results[kMaxResults];
+int g_resultCount = 0;
+
 // Two framebuffers, as globals: 40 kB each is far too much for the stack.
 uint16_t g_bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
 uint16_t g_bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
@@ -45,19 +57,27 @@ uint32_t nextRand() {
   return g_rng;
 }
 
-void report(const char* name, bool ok, const char* detail) {
+void store(const char* name, const char* status, const char* detail) {
+  if (g_resultCount >= kMaxResults) return;
+  Result& r = g_results[g_resultCount++];
+  snprintf(r.name, sizeof r.name, "%s", name);
+  snprintf(r.status, sizeof r.status, "%s", status);
+  snprintf(r.detail, sizeof r.detail, "%s", detail);
   Serial.print(F("TEST "));
   Serial.print(name);
-  Serial.print(ok ? F(" PASS ") : F(" FAIL "));
+  Serial.print(' ');
+  Serial.print(status);
+  Serial.print(' ');
   Serial.println(detail);
+}
+
+void report(const char* name, bool ok, const char* detail) {
+  store(name, ok ? "PASS" : "FAIL", detail);
   if (ok) ++g_pass; else ++g_fail;
 }
 
 void manual(const char* name, const char* detail) {
-  Serial.print(F("TEST "));
-  Serial.print(name);
-  Serial.print(F(" MANUAL "));
-  Serial.println(detail);
+  store(name, "MANUAL", detail);
   ++g_manual;
 }
 
@@ -124,6 +144,10 @@ void tAudio() {
 void tStorage(SdFs& sd, bool mounted) {
   report("sd_mount", mounted, mounted ? "mounted" : "no card");
   if (!mounted) return;
+
+  // A fresh card has no tree. Make it here rather than assuming a prepared
+  // card, so this test also proves the firmware can set itself up.
+  if (!sd.exists("/tama")) sd.mkdir("/tama");
 
   char buf[96];
   const char* path = "/tama/.autotest";
@@ -335,12 +359,39 @@ void setup() {
   Serial.flush();
 }
 
+// Re-emit the whole report. Called on request (any byte from the host) and
+// periodically, so a host that connects late still gets the results.
+void printReport() {
+  Serial.println(F("AUTOTEST v1"));
+  for (int i = 0; i < g_resultCount; ++i) {
+    Serial.print(F("TEST "));
+    Serial.print(g_results[i].name);
+    Serial.print(' ');
+    Serial.print(g_results[i].status);
+    Serial.print(' ');
+    Serial.println(g_results[i].detail);
+  }
+  Serial.print(F("AUTOTEST SUMMARY "));
+  Serial.print(g_pass);
+  Serial.print(F(" passed "));
+  Serial.print(g_fail);
+  Serial.print(F(" failed "));
+  Serial.print(g_manual);
+  Serial.println(F(" manual"));
+  Serial.flush();
+}
+
 void loop() {
-  // Heartbeat so the host can tell "finished" from "hung".
+  // Any byte from the host asks for the report again.
+  if (Serial.available()) {
+    while (Serial.available()) Serial.read();
+    printReport();
+  }
+  // And repeat on a timer, so nothing depends on timing.
   static uint32_t last = 0;
-  if (millis() - last > 2000) {
+  if (millis() - last > 5000) {
     last = millis();
-    Serial.println(F("AUTOTEST alive"));
+    printReport();
   }
   delay(50);
 }

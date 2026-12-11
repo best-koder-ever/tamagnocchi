@@ -1011,6 +1011,22 @@ card: `CE3E3V2_3DBenchy.gcode` and friends). Measured throughput at the ~490 kHz
 floor is **39.7 kB/s read, 20.9 kB/s write** - comfortably more than the 8 kB/s
 that 8 kHz 8-bit audio needs.
 
+That 39.7 kB/s is **not a driver ceiling** - it is arithmetic. The bus was
+deliberately pinned to its slowest setting (~490 kHz), and 490 kHz / 8 bits is
+~61 kB/s of theoretical payload, of which 39.7 kB/s (65%) was achieved. The
+same card at a normal 12 MHz measured **1036 kB/s write, 1103 kB/s read** from
+the `sdprep` sketch, i.e. ~73% of the 1.5 MB/s the bus allows. The earlier
+suspicion in the plan that 39.7 kB/s indicated a driver bug was wrong: the clock
+was the whole explanation. At 1.1 MB/s a 4 kB sprite atlas loads in 4 ms and a
+5 kB chiptune in 5 ms, so neither has to be streamed.
+
+After formatting from the board (`pio run -e sdprep`) the volume reports
+**FAT32, 32 KiB clusters, 7497 MiB total, 7488 MiB free**. SdFat chose 32 KiB
+clusters for a volume this size; that is 8x more than the 4 KiB the card shipped
+with, which wastes up to 32 KiB per file. Harmless for a few hundred sprites
+(<=10 MB of 7.5 GB) but worth revisiting if the content tree ever grows to
+thousands of small files.
+
 So the socket, the four wires and the cards are all fine. What breaks is only
 this: **after an RP2040 reset without a power cycle, the card answers CMD0, CSD
 and CID but refuses CMD17 and CMD18 with R1 `0x04`.** Every real power-on is a

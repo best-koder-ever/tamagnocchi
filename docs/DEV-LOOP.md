@@ -131,7 +131,7 @@ What it covers today:
 | `sd_mount` / `sd_roundtrip` | a real card mounts and a real file round-trips byte-for-byte |
 | `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **and rejects a flipped byte** |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
-| `sim_days` | three in-game days of care, saving and reloading every 12 h, ending at Adult |
+| `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
 | `frame_budget` | drawing a frame costs the CPU microseconds, not milliseconds |
 
 The MANUAL rule matters: a visual check that silently "passes" is worse than no
@@ -150,6 +150,57 @@ identical scenarios run:
 
 A bug found at the lowest level costs seconds; the same bug found on the bench
 after three milestones costs an evening.
+
+## Preparing the SD card
+
+The product's card is on the Pico's SPI1. It never appears as a host block
+device, so `tools/prepare-sd.sh` cannot reach it without a card reader - and
+formatting from the board is better anyway: no `sudo`, reproducible, and it
+proves the wiring at the same time.
+
+```bash
+pio run -e sdprep -t upload          # or the 1200-baud touch + copy the UF2
+python3 - <<'EOF'
+import serial, time
+ser = serial.Serial('/dev/ttyACM0', 115200, timeout=0.3)
+sent = False
+while True:
+    line = ser.readline().decode('utf-8','replace').rstrip()
+    if line:
+        print(line, flush=True)
+        if not sent and ("Send 'Y'" in line or "still waiting" in line):
+            ser.write(b'Y'); ser.flush(); sent = True
+    if line.startswith("===") and "done" in line: break
+EOF
+```
+
+It prints the volume before and after, formats, builds
+`/tama/{backup,sprites,levels,music,comics,svg,themes}`, proves each directory can
+actually hold a file, and measures throughput. **Destructive** - it waits up to
+120 s for a `Y`, re-prompting every 5 s so a serial monitor that connects late
+can still answer, and exits without touching the card if it never gets one.
+
+Last real run:
+
+```
+before:  FAT32, 4096 B clusters, 7497 MiB total, 7488 MiB free
+after:   FAT32, 32768 B clusters, 7497 MiB total, 7488 MiB free
+/tama           ok (created)      /tama/levels    ok (created)
+/tama/backup    ok (created)      /tama/music     ok (created)
+/tama/sprites   ok (created)      /tama/comics    ok (created)
+/tama/svg       ok (created)      /tama/themes    ok (created)
+throughput: write 1036 kB/s, read 1103 kB/s (32768 B verified, 29683 us each way)
+PREPARE PASS 8/8 dirs writable
+```
+
+Afterwards, reflash the firmware - `sdprep` is not the product. A newly built
+card needs no preparation on later runs: the firmware creates `/tama` itself if
+it is missing, which is what `sd_roundtrip` now exercises.
+
+Add `-e sdprep` to `pio run` builds when a change touches the tree layout, the
+SD wiring, or the SdFat version.
+
+---
 
 ## What to add, in order
 

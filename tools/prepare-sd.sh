@@ -7,6 +7,11 @@
 #
 #   tools/prepare-sd.sh /dev/sdX            # dry run: show the plan
 #   tools/prepare-sd.sh /dev/sdX --commit   # actually do it
+#
+# NOTE: this needs a card reader. The product's card sits on the Pico's SPI1 and
+# never appears as a host block device, so on the real hardware use
+# `pio run -e sdprep -t upload` instead - it formats and builds the same tree
+# from the board, which also proves the wiring.
 set -euo pipefail
 
 DEV=${1:-}
