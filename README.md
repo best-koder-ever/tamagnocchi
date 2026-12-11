@@ -109,16 +109,24 @@ pin tables, the module's own silkscreen names and the traps are in
 ## Orientation
 
 Both panels are **portrait, 128 wide by 160 tall**, which is the module's native
-orientation. That suits this device: the case is a tall clamshell with the hinge
-across the top, and the rat is a standing character (it uses about 98 of the 128
-columns).
+orientation — and it is the right choice, not a compromise. 128x160 is 4:5, a
+near-square portrait rather than a tall strip, and none of the minigames is a
+side-scroller, the one genre that really needs width.
 
-A landscape 160x128 layout would give games 25% more horizontal room, and it is
-the usual shape for a two-handed handheld. It would also mean redrawing every
-screen and reworking the case, so it is a deliberate "not yet" rather than an
-oversight. The one thing that must never happen is drawing a portrait canvas
-into a landscape panel: the bottom 32 rows wrap onto the top, which is how the
-rat once appeared with its feet above its head.
+Landscape is near-universal in handhelds, but that is heritage from
+side-scrolling and 16:9 video: the Analogue Pocket's panel is exactly ten times
+the Game Boy's 160x144 in the same ratio. Meanwhile the genres we are building —
+maze and chase — were **born on portrait screens**: Pac-Man ran on a 224x288
+display "installed 90 degree rotated clockwise", as did Donkey Kong, Galaga and
+Space Invaders.
+
+Full evidence, the measured state of every game, and the sizing rules a new game
+must follow are in [docs/minigames.md](docs/minigames.md). Landscape is reserved
+as a per-game exception if something like a racer ever needs it.
+
+The one thing that must never happen is drawing a portrait canvas into a
+landscape panel: the bottom 32 rows wrap onto the top, which is how the rat once
+appeared with its feet above its head.
 
 ## The two panels
 

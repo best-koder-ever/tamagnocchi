@@ -12,6 +12,17 @@
 
 namespace tama {
 
+// --- the field a minigame may use -------------------------------------------
+// The panels are portrait 128x160 and the shell is portrait, so games are
+// designed for portrait. These margins are the contract: the top 4 rows and the
+// bottom 14 are for score and timer text, and the sides keep a few pixels clear.
+// A game that confines itself to a band wastes half the screen, which is what
+// Cheese Rush did when its cheese only spawned in rows 20..100.
+constexpr int16_t kFieldLeft = 6;
+constexpr int16_t kFieldRight = gfx::kPanelWidth - 6;
+constexpr int16_t kFieldTop = 18;
+constexpr int16_t kFieldBottom = gfx::kPanelHeight - 14;
+
 // Joystick and button, normalised. x/y are -100..100 with 0 centred.
 struct Input {
   int8_t x = 0;

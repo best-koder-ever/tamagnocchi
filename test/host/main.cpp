@@ -732,6 +732,89 @@ void testSfx() {
         "an out-of-range effect is refused");
 }
 
+namespace {
+
+// Where on the panel does a game actually *do* anything? Union the pixels that
+// change between consecutive frames over a whole run. A game squeezed into a
+// band, or one whose only visible change is a counter, shows up immediately -
+// Nuzzle was animating 16% of the panel before this existed.
+struct ActionBox {
+  int16_t x0 = 9999, y0 = 9999, x1 = -1, y1 = -1;
+  bool any() const { return x1 >= 0; }
+  int pctW() const { return 100 * (x1 - x0 + 1) / tama::gfx::kPanelWidth; }
+  int pctH() const { return 100 * (y1 - y0 + 1) / tama::gfx::kPanelHeight; }
+};
+
+ActionBox actionOverARun(tama::Minigame& m) {
+  static uint16_t prev[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t cur[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas a(prev, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas b(cur, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  ActionBox box;
+  m.reset(7);
+  m.draw(a);
+  tama::Input in;
+  int frames = 0;
+  while (!m.finished() && frames < 40 * 60) {
+    m.demoInput(in);
+    m.update(in, 1.0f / 60.0f);
+    b.fill(0);
+    m.draw(b);
+    for (int16_t y = 0; y < tama::gfx::kPanelHeight; ++y) {
+      for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+        const int i = y * tama::gfx::kPanelWidth + x;
+        if (cur[i] == prev[i]) continue;
+        if (x < box.x0) box.x0 = x;
+        if (x > box.x1) box.x1 = x;
+        if (y < box.y0) box.y0 = y;
+        if (y > box.y1) box.y1 = y;
+      }
+    }
+    for (int i = 0; i < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++i) prev[i] = cur[i];
+    ++frames;
+  }
+  return box;
+}
+
+}  // namespace
+
+// A minigame has to look alive across the portrait field. Beat Drop is a
+// horizontal meter by design, so it is allowed less height than the others -
+// but it has to be listed, so a new game cannot skip the question.
+struct FieldExpectation {
+  const char* name;
+  int minW;
+  int minH;
+};
+
+void testGamesAnimateAcrossThePanel() {
+  section("minigames: they have to look alive across the portrait field");
+
+  const FieldExpectation kExpected[] = {
+      {"Cheese Rush", 90, 75}, {"Nuzzle", 90, 70}, {"Tail Chase", 90, 80}, {"Beat Drop", 75, 60},
+  };
+
+  for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    if (m == nullptr) continue;
+    const FieldExpectation* want = nullptr;
+    for (const FieldExpectation& e : kExpected) {
+      if (std::strcmp(e.name, m->name()) == 0) want = &e;
+    }
+    check(want != nullptr, "every game declares how much of the panel it should animate");
+    if (want == nullptr) continue;
+
+    const ActionBox box = actionOverARun(*m);
+    check(box.any(), "the game moves something");
+    if (!box.any()) continue;
+    // Report the numbers in the failure message, so a regression says how bad.
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s animates %d%% W x %d%% H (want >= %d x %d)", m->name(),
+             box.pctW(), box.pctH(), want->minW, want->minH);
+    check(box.pctW() >= want->minW && box.pctH() >= want->minH, msg);
+  }
+}
+
 void testGamesAreWinnable() {
   section("minigames: every one of them can be won");
 
@@ -1219,6 +1302,7 @@ int main() {
   testMinigames();
   testRatFitsPanel();
   testSfx();
+  testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testAppNavigation();
   testAppActions();

@@ -1,0 +1,137 @@
+# Minigames: orientation, field and sizing
+
+Answers one question — **will the portrait 128×160 field carry every minigame we
+plan?** — with evidence, the measured state of each game, and the rules a new
+game has to follow.
+
+## The short answer
+
+**Yes. Portrait is the right choice here, and it is not a compromise.** 128×160
+is 4:5, a near-square portrait rather than a tall strip, and none of the six
+planned games is a side-scroller, which is the only genre that really needs
+width.
+
+## Why landscape looks like the obvious answer, and is not
+
+Every mainstream handheld is landscape:
+
+| Device | Resolution | Orientation |
+| --- | --- | --- |
+| Game Boy | 160×144 | landscape |
+| Game Boy Advance | 240×160 | landscape |
+| Nintendo DS | 256×192 ×2 | landscape |
+| Nintendo 3DS | 400×240 / 320×240 | landscape |
+| PSP | 480×272 | landscape |
+| PS Vita | 960×544 | landscape |
+| Playdate | 400×240 | landscape |
+| Analogue Pocket | 1600×1440 | landscape |
+| Evercade | 480×272 | landscape |
+
+That uniformity is **heritage, not ergonomics**: it follows from side-scrolling,
+racing, fighting and 16:9 video. The clearest evidence is that the Analogue
+Pocket's panel is exactly ten times the Game Boy's 160×144 in the same 10:9
+ratio — the ecosystem locks the shape.
+
+## But the genres we are building were born in portrait
+
+The decisive evidence runs the other way. The classic **maze and chase** games
+were designed on *vertical* monitors: Pac-Man's screen was "installed 90 degree
+rotated clockwise" at 224×288, and Donkey Kong, Galaga, Space Invaders and
+Centipede used the same vertical convention. Maze and snake are the two genres
+we plan to add, and portrait is where they lived.
+
+Virtual pets are the other relevant precedent, and they are **squarish and
+tiny**, with icon chrome framing a small central stage — not tall playfields and
+not side-scrollers. (Modern models such as the Tamagotchi Uni are widely
+reported as small colour LCDs, but I could not verify their resolution from a
+primary source, so no number is claimed here.)
+
+**Portrait helps:** vertical movement, falling objects, stacked lanes, top-down
+mazes, one-axis play. **Portrait hurts:** side-scrollers, racing, wide boss
+arenas, horizontal shooter waves. We have none of the latter.
+
+## Why not one panel per orientation
+
+No shipping device mixes orientations across screens; the Nintendo DS instead
+rotates the *whole unit* for "book mode" in *Hotel Dusk: Room 215*. Rotating
+content 90° inside a fixed clamshell would make the player tilt their head, so
+both panels stay portrait. Per-panel rotation exists in the driver for the one
+legitimate use — a module mounted upside down — not for gameplay.
+
+**Landscape is reserved as a per-game exception** if a future game (a racer, a
+wide arena) genuinely needs it. It would be a deliberate, isolated piece of work,
+never a default and never for both screens at once.
+
+## The field contract
+
+`include/core/minigame.h`:
+
+```cpp
+constexpr int16_t kFieldLeft   = 6;
+constexpr int16_t kFieldRight  = gfx::kPanelWidth  - 6;    // 122
+constexpr int16_t kFieldTop    = 18;
+constexpr int16_t kFieldBottom = gfx::kPanelHeight - 14;   // 146
+```
+
+The top rows are for score and timer, the bottom 14 for a floor band or a hint.
+Anything interactive lives inside the field.
+
+**This was a real bug, not a formality.** Cheese Rush spawned its cheese only in
+rows 20–100, so 37% of the portrait panel could never contain anything. Using the
+whole field is slightly *harsher* play — the autopilot's score fell from 1760 to
+1330, because targets are now spread further apart. That is the honest trade: a
+bigger field is harder, not easier, and it stops half the screen being scenery.
+
+## Sizing rules for a 128 px width
+
+From the GBA's 8×8 tile convention and WCAG 2.2 target sizes (which require
+24×24 CSS px minimum, 44×44 for the enhanced level):
+
+| Thing | Size | Why |
+| --- | --- | --- |
+| Tile | 8×8 | 16 across in portrait, 20 in landscape — a 4-tile difference |
+| Player sprite | 16×16 | 12.5% of the width; 24×24 is the practical ceiling |
+| Anything the player must hit | **≥16 px** | 24 px would be 19% of the width |
+| Simultaneous targets | ≤5 ideally | with a forgiving hitbox, 6 is acceptable |
+| Font | 5×7 at 8 px pitch | 16 characters across 128 px |
+
+A continuous analog stick with velocity movement removes the motor-accuracy
+constraint that target sizes exist to solve; what remains is *legibility*, so the
+hitboxes are deliberately larger than the art (Cheese Rush: 15 px art, 18 px
+radius).
+
+## Measured state of each game
+
+Two numbers per game, both asserted by the host tests:
+
+- **winnable** — the game's own autopilot (`demoInput`) plays it to the buzzer
+  and scores, which is how "is this game any good" became an assertion.
+- **animates** — the union of pixels that change between frames over a whole
+  run, i.e. where the game actually *does* something.
+
+| Game | Genre | Played score | Animates | Note |
+| --- | --- | --- | --- | --- |
+| Cheese Rush | top-down collect | 1330 | 97% W × 87% H | was confined to rows 20–100 |
+| Nuzzle | analog stroke | 800 | 100% W × 82% H | was 16% H — the rat did not move at all |
+| Tail Chase | top-down chase | 999 | 98% W × 91% H | |
+| Beat Drop | timing bar | 1560 | 84% W × 69% H | a horizontal meter by design |
+
+The animation coverage check is the one that earns its keep: it caught Nuzzle
+being visually dead, where the only thing that changed on screen was the heart
+counter.
+
+## Planned games, judged against portrait
+
+| Game | Genre | Verdict |
+| --- | --- | --- |
+| Simon Squeak | memory, 4 quadrants | fine — quadrants are naturally square |
+| Whisker Reflex | reaction | fine — one signal, one press |
+| Maze Runner | top-down maze | **portrait is the better shape** — arcade heritage |
+| Snake | grid chase | fine — grid is orientation-agnostic; portrait gives 16×20 cells |
+| Tail Chase | chase | done, 98% × 91% |
+| Beat Drop | rhythm | done |
+
+Nothing on that list needs landscape. The rule for a new game: it must declare
+its expected animation coverage in `test/host/main.cpp`, so a game that ends up
+squeezed into a band — or one that looks frozen — fails the build instead of
+looking wrong on the device.

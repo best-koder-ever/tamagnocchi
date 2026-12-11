@@ -57,10 +57,10 @@ class CheeseRush final : public Minigame {
     // Joystick to velocity; 100 units of input is ~90 px/s.
     px_ += in.x * 0.9f * dt;
     py_ -= in.y * 0.9f * dt;   // screen y grows downward
-    if (px_ < 6) px_ = 6;
-    if (px_ > gfx::kPanelWidth - 6) px_ = gfx::kPanelWidth - 6;
-    if (py_ < 18) py_ = 18;
-    if (py_ > gfx::kPanelHeight - 6) py_ = gfx::kPanelHeight - 6;
+    if (px_ < kFieldLeft) px_ = kFieldLeft;
+    if (px_ > kFieldRight) px_ = kFieldRight;
+    if (py_ < kFieldTop) py_ = kFieldTop;
+    if (py_ > kFieldBottom) py_ = kFieldBottom;
 
     // The cat patrols horizontally and drifts toward the player slowly.
     catT_ += dt;
@@ -95,9 +95,12 @@ class CheeseRush final : public Minigame {
       if (!cheese_[i].alive) continue;
       const int16_t x = static_cast<int16_t>(cheese_[i].x);
       const int16_t y = static_cast<int16_t>(cheese_[i].y);
-      c.triangle(x, static_cast<int16_t>(y - 5), static_cast<int16_t>(x + 5),
-                 static_cast<int16_t>(y + 4), static_cast<int16_t>(x - 5),
-                 static_cast<int16_t>(y + 4), gfx::rgb565(240, 200, 80));
+      // 15 px wide rather than 11: 16 px is the floor for anything the player
+      // has to hit on a 128 px screen (docs/minigames.md). The 18 px pickup
+      // radius stays deliberately larger than the art, so it is forgiving.
+      c.triangle(x, static_cast<int16_t>(y - 7), static_cast<int16_t>(x + 7),
+                 static_cast<int16_t>(y + 6), static_cast<int16_t>(x - 7),
+                 static_cast<int16_t>(y + 6), gfx::rgb565(240, 200, 80));
       c.pixel(static_cast<int16_t>(x + 1), y, gfx::rgb565(180, 140, 50));
     }
 
@@ -158,7 +161,9 @@ class CheeseRush final : public Minigame {
 
   void placeCheese(int i, Rng& rng) {
     cheese_[i].x = static_cast<float>(rng.range(10, gfx::kPanelWidth - 12));
-    cheese_[i].y = static_cast<float>(rng.range(20, 100));
+    // The whole portrait field, not a band: see kFieldTop/kFieldBottom. The
+    // previous range (20..100) left 37% of the panel with nothing ever in it.
+    cheese_[i].y = static_cast<float>(rng.range(kFieldTop + 4, kFieldBottom - 8));
     cheese_[i].alive = true;
   }
 
@@ -183,6 +188,8 @@ class Nuzzle final : public Minigame {
     timeLeft_ = kSeconds;
     lastX_ = lastY_ = 0;
     hasLast_ = false;
+    leanX_ = leanY_ = 0.0f;
+    flash_ = 0.0f;
   }
 
   void update(const Input& in, float dt) override {
@@ -195,11 +202,22 @@ class Nuzzle final : public Minigame {
     }
     // Reward a direction change while the stick is pushed out: that is a
     // stroke. Jiggling the same direction does not score.
+    // Smooth the stick into a position offset, so the rat visibly follows your
+    // hand. Without this the only thing that changed on screen was the heart
+    // counter, and the game looked like it had frozen.
+    const float k = dt * 12.0f > 1.0f ? 1.0f : dt * 12.0f;
+    leanX_ += (static_cast<float>(in.x) / 100.0f - leanX_) * k;
+    leanY_ += (static_cast<float>(in.y) / 100.0f - leanY_) * k;
+    if (flash_ > 0.0f) flash_ -= dt;
+
     const int mag = (in.x * in.x + in.y * in.y);
     if (mag > 2500) {
       if (hasLast_) {
         const int dot = static_cast<int>(lastX_) * in.x + static_cast<int>(lastY_) * in.y;
-        if (dot < 0) score_ += 8;              // reversed direction: a stroke
+        if (dot < 0) {                          // reversed direction: a stroke
+          score_ += 8;
+          flash_ = 0.22f;
+        }
       }
       lastX_ = in.x;
       lastY_ = in.y;
@@ -211,8 +229,26 @@ class Nuzzle final : public Minigame {
 
   void draw(gfx::Canvas& c) const override {
     c.fill(gfx::rgb565(30, 26, 34));
-    const int16_t cx = gfx::kPanelWidth / 2;
-    const int16_t cy = 70;
+
+    // The rat sits where your stick points, so a stroke is something you can
+    // see and not just a number going up.
+    const int16_t cx = static_cast<int16_t>(gfx::kPanelWidth / 2 + leanX_ * 30.0f);
+    const int16_t cy = static_cast<int16_t>(88 - leanY_ * 26.0f);
+
+    // the stroke trail, showing which way you last pushed
+    if (hasLast_) {
+      const int16_t tx = static_cast<int16_t>(cx - lastX_ * 0.42f);
+      const int16_t ty = static_cast<int16_t>(cy + lastY_ * 0.42f);
+      c.hLine(tx < cx ? tx : cx, ty, static_cast<int16_t>(tx < cx ? cx - tx : tx - cx),
+              gfx::rgb565(90, 80, 96));
+    }
+
+    // a ring when a stroke scores
+    if (flash_ > 0.0f) {
+      const uint16_t col = gfx::rgb565(226, 120, 150);
+      c.circle(cx, cy, static_cast<int16_t>(34 + (0.22f - flash_) * 60.0f), col);
+      c.circle(cx, cy, static_cast<int16_t>(36 + (0.22f - flash_) * 60.0f), col);
+    }
     // the rat, happy
     c.ellipse(cx, static_cast<int16_t>(cy + 16), 22, 15, gfx::rgb565(178, 150, 132));
     c.circle(cx, cy, 14, gfx::rgb565(178, 150, 132));
@@ -237,7 +273,8 @@ class Nuzzle final : public Minigame {
     char buf[8];
     snprintf(buf, sizeof buf, "%d", secs);
     gfx::drawText(c, buf, gfx::kPanelWidth - 12, 4, gfx::kWhite);
-    gfx::drawTextCentred(c, "STROKE THE STICK", 64, 140, gfx::rgb565(170, 176, 190));
+    gfx::drawTextCentred(c, "STROKE THE STICK", 64, gfx::kPanelHeight - 12,
+                         gfx::rgb565(170, 176, 190));
   }
 
   bool finished() const override { return finished_; }
@@ -260,6 +297,8 @@ class Nuzzle final : public Minigame {
   bool finished_ = false;
   int8_t lastX_ = 0, lastY_ = 0;
   bool hasLast_ = false;
+  float leanX_ = 0.0f, leanY_ = 0.0f;   // smoothed stick, drawn as an offset
+  float flash_ = 0.0f;                  // decays after a scored stroke
   mutable uint32_t demoPhase_ = 0;   // only the demo autopilot touches this
 };
 
@@ -301,8 +340,10 @@ class TailChase final : public Minigame {
     // 100 units is ~90 px/s, the same contract as Cheese Rush.
     px_ += in.x * 0.9f * dt;
     py_ -= in.y * 0.9f * dt;
-    px_ = px_ < 8 ? 8 : (px_ > kPanelW - 8 ? kPanelW - 8 : px_);
-    py_ = py_ < 20 ? 20 : (py_ > kPanelH - 8 ? kPanelH - 8 : py_);
+    px_ = px_ < kFieldLeft + 2 ? kFieldLeft + 2
+                              : (px_ > kFieldRight - 2 ? kFieldRight - 2 : px_);
+    py_ = py_ < kFieldTop + 2 ? kFieldTop + 2
+                              : (py_ > kFieldBottom - 2 ? kFieldBottom - 2 : py_);
 
     // The tip twitches while it waits, so it looks alive without moving away.
     tipDrawX_ = tipX_ + 2.0f * sinf(t_ * 6.0f);
@@ -358,7 +399,7 @@ class TailChase final : public Minigame {
   void placeTipAway() {
     for (int attempt = 0; attempt < 24; ++attempt) {
       const float x = static_cast<float>(rng_.range(14, static_cast<int>(kPanelW) - 14));
-      const float y = static_cast<float>(rng_.range(26, 126));
+      const float y = static_cast<float>(rng_.range(kFieldTop + 8, kFieldBottom - 10));
       const float dx = x - px_;
       const float dy = y - py_;
       if (dx * dx + dy * dy >= 45.0f * 45.0f) {
