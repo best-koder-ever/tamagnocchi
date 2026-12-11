@@ -43,17 +43,11 @@ constexpr const char* kSlot1 = "/tama/slot1";
 // one may be mounted the other way up. Saved on the card so it survives a flash.
 constexpr const char* kDisplayCfg = "/tama/display.txt";
 
-// The frame interval. The governor owns this (level 0 is 30 fps) and lengthens
-// it if frames stop fitting; kFrameUs is only for the diagnostic tuner, which
-// does two full redraws and cannot hold 30 fps.
+// The frame interval for the diagnostic tuner, which redraws both panels in
+// full every frame and so cannot hold 30 fps. The product loop asks the
+// governor instead (tama::FrameGovernor::targetFrameUs).
 constexpr uint32_t kFrameUs = 33300;
-// The bus budget per frame, in rows per panel. A full panel is 31.8 ms at
-// 12 MHz, so one row costs about 0.2 ms: 56 rows is 11 ms per panel, 22 ms for
-// both, which plus drawing still fits a 33.3 ms frame. Anything left waits for
-// the next frame, which turns a full-screen change into three calm frames
-// instead of one 36 ms hitch - that was measured: at 76 rows a frame in which
-// both panels were fully dirty took 36 ms.
-constexpr uint16_t kRowsPerFrame = 56;
+// kRowsPerFrame lives in core/governor.h, next to the budget it spends.
 constexpr uint32_t kSaveIntervalMs = 3000;
 
 tama::hal::DualPanel panels;
@@ -606,9 +600,9 @@ void loop() {
     app.drawMain(g_canvasB);
   }
   g_gov.markSection(tama::Section::SpiA);
-  panels.a().presentChanged(g_canvasA, kRowsPerFrame);
+  panels.a().presentChanged(g_canvasA, tama::kRowsPerFrame);
   g_gov.markSection(tama::Section::SpiB);
-  panels.b().presentChanged(g_canvasB, kRowsPerFrame);
+  panels.b().presentChanged(g_canvasB, tama::kRowsPerFrame);
   app.setAnimating(g_gov.animate());
 
   // Coalesce saves: a run finishing and a purchase both set the dirty flag, but

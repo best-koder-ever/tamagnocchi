@@ -23,6 +23,16 @@ enum class Section : uint8_t { None, Sd, SpiA, SpiB, Phys, Audio };
 constexpr uint32_t kFrameBudgetUs = 33300;   // 30 fps
 constexpr uint32_t kFrameHardLimitUs = 100000;  // not a quality step: a bug
 
+// The frame budget expressed as bus work. A full 128x160 panel is 31.8 ms at
+// 12 MHz, so one row costs about 0.2 ms: 56 rows is 11 ms per panel, 22 ms for
+// both, which plus drawing still fits a 33.3 ms frame. Anything left waits for
+// the next frame, so a full-screen change costs three calm frames instead of
+// one 36 ms hitch. 76 rows was measured at 36 ms with both panels fully dirty;
+// 56 rows was measured at zero over-budget frames in 10139.
+// It lives here, next to the budget it spends, so the product and the on-board
+// gate cannot drift apart - they did once, and the gate failed on a stale 76.
+constexpr uint16_t kRowsPerFrame = 56;
+
 // The bucket width, and why it is 1 ms rather than the 0.25 ms that
 // docs/architecture.md specifies: 64 buckets of 0.25 ms only reach 16 ms, and
 // 0.5 ms only reaches 32 ms - both stop short of the 33.3 ms budget, so a 40 ms

@@ -614,36 +614,74 @@ void tFrameBudget() {
 void tGovernorRun(tama::hal::DualPanel& panels) {
   tama::app::App a;
   a.begin(777);
+
+  // One frame: tick, draw both panels, push the dirty rows - the product's
+  // loop, minus the pacing and the card.
+  auto frame = [&](float dt, tama::Input& in) -> uint32_t {
+    const uint32_t t0 = micros();
+    a.tick(dt, in);
+    a.drawTop(g_A);
+    a.drawMain(g_B);
+    panels.a().presentChanged(g_A, tama::kRowsPerFrame);
+    panels.b().presentChanged(g_B, tama::kRowsPerFrame);
+    return micros() - t0;
+  };
+
+  // A cold first draw is a boot-class frame: in the product the App is created
+  // once and the governor skips its warm-up frames for exactly this reason. It
+  // is measured, reported, and held only to the hard limit.
+  tama::Input idle;
+  const uint32_t coldUs = frame(1.0f / 30.0f, idle);
+
+  constexpr float dt = 1.0f / 30.0f;
   tama::FrameGovernor gov;
   gov.setWarmup(0);
-
-  constexpr float dt = 1.0f / 15.0f;
   tama::Input in;
   uint8_t levelMax = 0;
 
   for (int i = 0; i < 150; ++i) {
-    const uint32_t t0 = micros();
     const float t = i * dt;
     in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
     in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
-    a.tick(dt, in);
-    if ((i % 15) == 0) a.drawTop(g_A);
-    a.drawMain(g_B);
-    const uint16_t rowsA = panels.a().presentChanged(g_A, 76);
-    const uint16_t rowsB = panels.b().presentChanged(g_B, 76);
-    (void)rowsA;
-    (void)rowsB;
-    gov.addFrame(micros() - t0);
+    gov.addFrame(frame(dt, in));
     if (gov.level() > levelMax) levelMax = gov.level();
   }
 
-  char buf[120];
-  snprintf(buf, sizeof buf, "p50=%luus p99=%luus max=%luus over=%lu/%lu level=%u",
+  // Then do what a player does: press through the screens. A warm screen change
+  // is a real steady-state event and must fit the budget - the cold one above
+  // is not, and saying so is the difference between a gate and a rubber stamp.
+  tama::FrameGovernor nav;
+  nav.setWarmup(0);
+  tama::Input b;
+  uint32_t navMax = 0;
+  for (int step = 0; step < 6; ++step) {
+    b.pressed = true;
+    b.button = true;
+    nav.addFrame(frame(dt, b));
+    b.pressed = false;
+    b.button = false;
+    for (int i = 0; i < 30; ++i) {
+      in.y = static_cast<int8_t>((i % 8 < 4) ? 100 : -100);
+      in.x = 0;
+      nav.addFrame(frame(dt, in));
+    }
+    if (nav.maxUs() > navMax) navMax = nav.maxUs();
+  }
+
+  char buf[192];
+  snprintf(buf, sizeof buf,
+           "p50=%luus p99=%luus max=%luus over=%lu/%lu level=%u cold=%luus navmax=%luus",
            static_cast<unsigned long>(gov.p50Us()), static_cast<unsigned long>(gov.p99Us()),
            static_cast<unsigned long>(gov.maxUs()), static_cast<unsigned long>(gov.overBudget()),
-           static_cast<unsigned long>(gov.frames()), static_cast<unsigned>(levelMax));
+           static_cast<unsigned long>(gov.frames()), static_cast<unsigned>(levelMax),
+           static_cast<unsigned long>(coldUs), static_cast<unsigned long>(navMax));
+  // A governor that had to step down means the design does not fit, whatever
+  // the percentiles say. The navigation phase is held to the budget too: if a
+  // screen change stops fitting, that is a product defect, not a boot frame.
   report("frame_gate",
-         gov.p99Us() <= tama::kFrameBudgetUs && gov.overBudget() == 0 && levelMax == 0,
+         gov.p99Us() <= tama::kFrameBudgetUs && gov.overBudget() == 0 && levelMax == 0 &&
+             navMax <= tama::kFrameBudgetUs && nav.overBudget() == 0 &&
+             coldUs <= tama::kFrameHardLimitUs,
          buf);
 }
 

@@ -52,17 +52,24 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       byte for attribution. Wired into the product, where it owns the frame
       interval. Gate met, measured over five minutes with both panels animating,
       a sound every 20 s and a screen change every 45 s:
-      `GOV p50=13000us p99=22000us max=22813us over=0/... level=0`.
+      `GOV p50=13000us p99=22000us max=22813us over=0/10139 level=0`.
       Raising the frame rate to 30 fps came out of the same measurement: the
-      loop was pacing to 15 fps (66 ms) on a 63 ms frame budget reasoning that
+      loop was pacing to 15 fps (66 ms) on a frame budget reasoning that
       stopped being true when dirty rows halved the cost, so half of every
-      frame was idle. Measured 30.05 fps and unchanged p99. Lowering the row
-      budget from 76 to 56 per panel removed the only over-budget frames seen
-      (2 in 6202, `max=35975us`). Three defects the gate exposed, all fixed:
-      the section marker was cleared so `culprit` was always `none`; the card
-      save was timed outside the frame so an SD stall was invisible; and a
-      recovery threshold of 20 ms sat *below* the 23 ms steady state.
-      See [architecture.md](docs/architecture.md) section 16.
+      frame was idle. Measured 30.00 fps afterwards with unchanged percentiles.
+      Lowering the row budget from 76 to 56 per panel removed the only
+      over-budget frames seen (2 in 6202, `max=35975us`). Three defects the gate
+      exposed, all fixed: the section marker was cleared so `culprit` was always
+      `none`; the card save was timed outside the frame, so an SD stall was
+      invisible; and a recovery threshold of 20 ms sat *below* the 23 ms steady
+      state, so quality could never climb back.
+      The board now also proves it: on-board check `frame_gate` runs 150 real
+      frames plus a screen-navigation phase and reports
+      `p50=13000us p99=23000us max=22660us over=0/150 level=0 cold=52060us
+      navmax=27909us`, i.e. a warm screen change costs 27.9 ms and fits the
+      budget, while a *cold* full draw costs 52 ms - a boot-class frame, which
+      is why the governor's warm-up skips the first frames. See
+      [architecture.md](docs/architecture.md) section 16.
 - [x] **M3 - SD card on GP12/13/14/15 (SPI1).** Reading, mounting and writing
       all work: 100/100 reads, FAT32 mount, 64 KiB write verified, 1036 kB/s
       write / 1103 kB/s read at 12 MHz (the 39.7 kB/s first reported was the
