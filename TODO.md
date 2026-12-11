@@ -4,20 +4,44 @@ Working list. Pins for every planned item are reserved in
 [pins.md](docs/pins.md#planned-not-wired-yet), and the architecture behind the
 ordering is in [architecture.md](docs/architecture.md) section 14.
 
-## Where things stand
+## Paused here (12 Dec)
 
-- **Everything is committed**; `tools/check.sh` is the gate: 623 host checks, ten
-  golden images, the playable simulator, and the pico build. All green.
-- **The board is running the product firmware** at 30 fps, level 0, with the pet
-  on the home screen: `GOV p50=15000us p99=24000us over=1/1549 level=0` and a
-  peak of 80.5 ms, which is one card save.
-- **Eight minigames**, all playable, all measured: `tools/play.sh --probe` reports
-  the score a slow hand gets against a perfect run, and
-  `testGamesArePlayableByAHand` fails the build under 80%.
-- **Still needs a human:** whether pushing the physical stick feels right
-  (`j` over serial shows the raw counts), and whether the audio sounds pleasant.
-  Nobody has listened to the mixer or the music player yet, and no measurement
-  can do it.
+Where things stand, so tomorrow does not start by guessing.
+
+- **Everything is committed**, tip `b80337f`. `tools/check.sh` is green: 623
+  host checks, ten golden images (including the comic reader), the playable
+  simulator and its probe, and the pico build.
+- **The board is on the product firmware**, on the home screen, at 30 fps:
+  `GOV p50=15000us p99=24000us over=0 level=0`.
+- **Eight minigames and a comic reader**, all measured. `tools/play.sh --probe`
+  is the fastest way to see whether a game is still playable; the numbers are in
+  [minigames.md](docs/minigames.md).
+- **The S3 is gone.** Single Pico: two TFTs, stick, button, PAM8403, SD card.
+  Everything in this list assumes that.
+- **Serial quick reference:** `s` state (+`GOV`), `c` comic, `m` music, `j` stick
+  watch, `b` button, `u d l r` stick, `0`-`5` effects, `+`/`-` volume, `R` reset.
+  Holding left needs a burst: `s.write(b'l'*45)`.
+- **Flashing:** `pio run -e pico`, then a 1200-baud touch on `/dev/ttyACM0` and
+  copy the UF2 to `/media/m/RPI-RP2`. `pio run -e X` prunes the other envs, so
+  build `pico` again after running the `autotest` env.
+
+### Tomorrow, in order
+
+1. **A chooser for comics.** The reader opens the first `.tbc` it finds; the card
+   can hold several and the format already has room for them.
+2. **Panel-by-panel timing** for comics, so the toy can play a story itself.
+3. **High scores per game** in the save record, shown on the game list - the
+   record has spare room and the session code already knows the score.
+4. Then the SVG sprite compiler (`tools/svgc.py`) so the rat is drawn from a file
+   instead of `Circle` calls.
+
+### Still needs a human, not a test
+
+- Whether the physical stick feels right. `j` over serial prints the raw counts
+  and the learned span; that says wiring and scaling, not feel.
+- Whether it *sounds* nice. Nobody has listened to the mixer, the effects or the
+  music player. Every measurement says the engine is clean; no measurement can
+  hear it.
 
 ## Next up
 
