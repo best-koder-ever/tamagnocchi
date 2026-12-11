@@ -199,9 +199,17 @@ panel, `t` flips it 180°, `[` `]` `{` `}` nudge its image by a pixel, `p` print
 the current values — and the result is saved to `/tama/display.txt`, so a
 per-unit quirk is dialled in once and survives every reflash.
 
-A picture that is *inverted*, with the feet above the head, is a 180° rotation
-(`t`). A picture that is *wrapped*, with the bottom rows appearing at the top, is
-an address-window offset (`]` until it lines up).
+Two faults look similar and need different keys:
+
+- **Inverted** — the whole picture, text included, is upside down. That is a 180°
+  rotation: `t`.
+- **Wrapped** — the picture is the right way up but the rows are rotated, so the
+  bottom of the image (a rat's feet, a mood bar) appears at the top and the top
+  appears at the bottom. Text stays legible and in order. That is an
+  address-window offset, and it is a whole-module quirk: 128x160 ST7735s come in
+  variants that are 80 rows out. `y` walks through the plausible values
+  (80, 0, −80, +2, +1, ±160) one press at a time so nobody has to press a key
+  eighty times; `[` `]` then nudge a pixel at a time to finish it.
 
 ### Driving the device over USB
 

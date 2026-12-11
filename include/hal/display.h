@@ -27,7 +27,9 @@ class TunedST7735 : public Adafruit_ST7735 {
   using Adafruit_ST7735::Adafruit_ST7735;
 
   // Applied *after* setRotation, which is what rewrites _xstart/_ystart.
-  void applyOffset(int8_t dx, int8_t dy) {
+  // 16-bit, because a 128x160 ST7735 can be off by a whole 80 rows and pixel
+  // nudging would need 80 keypresses to reach it.
+  void applyOffset(int16_t dx, int16_t dy) {
     _xstart = static_cast<int16_t>(_xstart + dx);
     _ystart = static_cast<int16_t>(_ystart + dy);
   }
@@ -42,11 +44,11 @@ class Panel {
   // Rotation and offset can be changed at runtime, because the right values for
   // a given pair of panels have to be found by looking at them.
   void setRotation(uint8_t rotation);
-  void nudgeOffset(int8_t dx, int8_t dy);
-  void setOffset(int8_t dx, int8_t dy);
+  void nudgeOffset(int16_t dx, int16_t dy);
+  void setOffset(int16_t dx, int16_t dy);
   uint8_t rotation() const { return rotation_; }
-  int8_t offsetX() const { return dx_; }
-  int8_t offsetY() const { return dy_; }
+  int16_t offsetX() const { return dx_; }
+  int16_t offsetY() const { return dy_; }
 
   // Full-frame push, ignoring the change tracking.
   void present(const gfx::Canvas& canvas);
@@ -75,8 +77,8 @@ class Panel {
 
   TunedST7735 tft_;
   uint8_t rotation_ = 3;
-  int8_t dx_ = 0;
-  int8_t dy_ = 0;
+  int16_t dx_ = 0;
+  int16_t dy_ = 0;
   uint16_t line_[gfx::kPanelWidth];   // reused row buffer, no allocation
   uint32_t lastBlitUs_ = 0;
   // One checksum per row: 640 bytes instead of a second 40 kB framebuffer.

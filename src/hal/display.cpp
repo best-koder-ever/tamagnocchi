@@ -41,13 +41,13 @@ void Panel::setRotation(uint8_t rotation) {
   applyOrientation();
 }
 
-void Panel::nudgeOffset(int8_t dx, int8_t dy) {
-  dx_ = static_cast<int8_t>(dx_ + dx);
-  dy_ = static_cast<int8_t>(dy_ + dy);
+void Panel::nudgeOffset(int16_t dx, int16_t dy) {
+  dx_ = static_cast<int16_t>(dx_ + dx);
+  dy_ = static_cast<int16_t>(dy_ + dy);
   applyOrientation();
 }
 
-void Panel::setOffset(int8_t dx, int8_t dy) {
+void Panel::setOffset(int16_t dx, int16_t dy) {
   dx_ = dx;
   dy_ = dy;
   applyOrientation();

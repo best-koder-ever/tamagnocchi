@@ -196,8 +196,8 @@ void loadDisplayConfig() {
   }
   panels.a().setRotation(static_cast<uint8_t>(rotA & 3));
   panels.b().setRotation(static_cast<uint8_t>(rotB & 3));
-  panels.a().setOffset(static_cast<int8_t>(dxA), static_cast<int8_t>(dyA));
-  panels.b().setOffset(static_cast<int8_t>(dxB), static_cast<int8_t>(dyB));
+  panels.a().setOffset(static_cast<int16_t>(dxA), static_cast<int16_t>(dyA));
+  panels.b().setOffset(static_cast<int16_t>(dxB), static_cast<int16_t>(dyB));
   Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d)\n", rotA, rotB, dxA, dyA, dxB,
                 dyB);
 }
@@ -223,6 +223,45 @@ void printDisplayConfig() {
                 panels.b().offsetX(), panels.b().offsetY(), g_tuningB ? 'B' : 'A');
 }
 
+// One press per plausible correction, because the offset that matters here is a
+// whole module quirk (80 rows) and nobody wants to press a key eighty times.
+// The list is ordered by how likely each value is, and it prints what it set.
+void cycleRowOffset() {
+  static const int16_t kCandidates[] = {80, 0, -80, 2, 1, 160, -160, 3, -1};
+  static uint8_t idx = 0;
+  tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
+  // Start from the candidate that matches what is set now, so the first press
+  // is a change rather than a repeat.
+  for (uint8_t i = 0; i < sizeof(kCandidates) / sizeof(kCandidates[0]); ++i) {
+    const uint8_t at = static_cast<uint8_t>((idx + i) % (sizeof(kCandidates) / sizeof(kCandidates[0])));
+    if (kCandidates[at] != p.offsetY()) {
+      idx = at;
+      break;
+    }
+  }
+  p.setOffset(p.offsetX(), kCandidates[idx]);
+  idx = static_cast<uint8_t>((idx + 1) % (sizeof(kCandidates) / sizeof(kCandidates[0])));
+  printDisplayConfig();
+  saveDisplayConfig();
+}
+
+void cycleColOffset() {
+  static const int16_t kCandidates[] = {2, 0, 1, -1, 80, -80};
+  static uint8_t idx = 0;
+  tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
+  for (uint8_t i = 0; i < sizeof(kCandidates) / sizeof(kCandidates[0]); ++i) {
+    const uint8_t at = static_cast<uint8_t>((idx + i) % (sizeof(kCandidates) / sizeof(kCandidates[0])));
+    if (kCandidates[at] != p.offsetX()) {
+      idx = at;
+      break;
+    }
+  }
+  p.setOffset(kCandidates[idx], p.offsetY());
+  idx = static_cast<uint8_t>((idx + 1) % (sizeof(kCandidates) / sizeof(kCandidates[0])));
+  printDisplayConfig();
+  saveDisplayConfig();
+}
+
 // Only the two portrait rotations are offered: 0 and 2 are landscape, and the
 // canvas is 128x160 regardless.
 void cycleRotation() {
@@ -232,7 +271,7 @@ void cycleRotation() {
   saveDisplayConfig();
 }
 
-void nudge(int8_t dx, int8_t dy) {
+void nudge(int16_t dx, int16_t dy) {
   (g_tuningB ? panels.b() : panels.a()).nudgeOffset(dx, dy);
   printDisplayConfig();
   saveDisplayConfig();
@@ -274,6 +313,8 @@ bool handleSerial(tama::Input& in) {
     case 'A': g_tuningB = false; printDisplayConfig(); return false;
     case 'B': g_tuningB = true; printDisplayConfig(); return false;
     case 't': cycleRotation(); return false;
+    case 'y': cycleRowOffset(); return false;   // whole-row corrections
+    case 'x': cycleColOffset(); return false;
     case '[': nudge(0, -1); return false;
     case ']': nudge(0, 1); return false;
     case '{': nudge(-1, 0); return false;

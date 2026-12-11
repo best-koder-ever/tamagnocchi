@@ -161,6 +161,8 @@ is how the screens were verified without looking at them:
 | `+` / `-` | volume up / down (10% steps), because the amplifier is loud |
 | `A` / `B` | choose which panel the display tuning keys affect |
 | `t` | flip the chosen panel 180° |
+| `y` | try the next whole-row offset: 80, 0, −80, +2, +1, ±160 … |
+| `x` | try the next whole-column offset |
 | `[` `]` | move the chosen panel's image up / down one pixel |
 | `{` `}` | move it left / right one pixel |
 | `p` | print both panels' rotation and offset |
