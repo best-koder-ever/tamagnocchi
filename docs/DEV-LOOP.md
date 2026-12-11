@@ -136,6 +136,7 @@ What it covers today:
 | `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **rejects a flipped byte**, and keeps the day's coin takings (so a power cut cannot refund the daily cap) |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
 | `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
+| `display_geometry` | both panels report the same 128x160 the canvas is, because a landscape rotation silently wraps the bottom of the picture onto the top |
 | `display_dirty` | an unchanged frame pushes **0** rows and a two-row change pushes 2, which is what stopped the screens flickering |
 | `power_loss` | two real files, the newest torn mid-record as a dying battery would: the older copy must still be chosen, and two torn copies must report *no save* rather than nonsense |
 | `game_autoplay` | every minigame played by its own autopilot on the device: each one terminates and scores |

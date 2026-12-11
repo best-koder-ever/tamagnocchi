@@ -198,13 +198,25 @@ void loadDisplayConfig() {
   f.close();
   if (n <= 0) return;
 
-  int rotA = 3, rotB = 3, dxA = 0, dyA = 0, dxB = 0, dyB = 0;
+  int rotA = tama::hal::kPortraitA;
+  int rotB = tama::hal::kPortraitA;
+  int dxA = 0, dyA = 0, dxB = 0, dyB = 0;
   if (sscanf(buf, "%d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB) != 6) {
     Serial.println("display: config unreadable, using defaults");
     return;
   }
-  panels.a().setRotation(static_cast<uint8_t>(rotA & 3));
-  panels.b().setRotation(static_cast<uint8_t>(rotB & 3));
+  // A config written by an older build could name a landscape rotation, which
+  // would silently wrap the bottom of the canvas onto the top. Refuse it.
+  auto portrait = [](int r) {
+    return (r & 3) == static_cast<int>(tama::hal::kPortraitA) ||
+                   (r & 3) == static_cast<int>(tama::hal::kPortraitB)
+               ? (r & 3)
+               : static_cast<int>(tama::hal::kPortraitA);
+  };
+  rotA = portrait(rotA);
+  rotB = portrait(rotB);
+  panels.a().setRotation(static_cast<uint8_t>(rotA));
+  panels.b().setRotation(static_cast<uint8_t>(rotB));
   panels.a().setOffset(static_cast<int16_t>(dxA), static_cast<int16_t>(dyA));
   panels.b().setOffset(static_cast<int16_t>(dxB), static_cast<int16_t>(dyB));
   Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d)\n", rotA, rotB, dxA, dyA, dxB,
@@ -238,12 +250,12 @@ void printDisplayConfig() {
 // Back to a known state. Worth having: the saved config outlives every reflash,
 // so a bad guess has to be undoable without hunting for the right value.
 void resetDisplayConfig() {
-  panels.a().setRotation(3);
+  panels.a().setRotation(tama::hal::kPortraitA);
   panels.a().setOffset(0, 0);
-  panels.b().setRotation(3);
+  panels.b().setRotation(tama::hal::kPortraitA);
   panels.b().setOffset(0, 0);
   saveDisplayConfig();
-  Serial.println("display: reset to rot3 off(0,0) on both panels");
+  Serial.println("display: reset to portrait (rot 0 / 2), offset (0,0)");
   printDisplayConfig();
 }
 
@@ -287,7 +299,8 @@ void cycleColOffset() {
 // canvas is 128x160 regardless.
 void cycleRotation() {
   tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
-  p.setRotation(p.rotation() == 3 ? 1 : 3);
+  // Portrait only: 0 and 2 differ by 180 degrees, 1 and 3 would go landscape.
+  p.setRotation(p.rotation() == 0 ? 2 : 0);
   printDisplayConfig();
   saveDisplayConfig();
 }
@@ -494,7 +507,8 @@ bool tuneStep(const tama::Input& in) {
   }
   if (down && !g_tunePrevDown) {
     tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
-    p.setRotation(p.rotation() == 3 ? 1 : 3);
+    // Portrait only: 0 and 2 differ by 180 degrees, 1 and 3 would go landscape.
+  p.setRotation(p.rotation() == 0 ? 2 : 0);
     changed = true;
   }
 

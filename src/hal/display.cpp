@@ -26,6 +26,15 @@ void Panel::begin(uint8_t rotation) {
   applyOrientation();
   tft_.fillScreen(ST77XX_BLACK);
   invalidate();
+
+  // A landscape panel silently wraps the bottom of a portrait canvas. Say so
+  // loudly rather than letting it look like a drawing bug.
+  if (tft_.width() != gfx::kPanelWidth || tft_.height() != gfx::kPanelHeight) {
+    Serial.printf("DISPLAY ERROR: panel is %dx%d but the canvas is %dx%d.\n",
+                  static_cast<int>(tft_.width()), static_cast<int>(tft_.height()),
+                  static_cast<int>(gfx::kPanelWidth), static_cast<int>(gfx::kPanelHeight));
+    Serial.println("DISPLAY ERROR: use rotation 0 or 2, not 1 or 3.");
+  }
 }
 
 void Panel::applyOrientation() {
@@ -151,9 +160,11 @@ DualPanel::DualPanel() : a_(kPinCsA, kPinDc, kPinRstA), b_(kPinCsB, kPinDc, kPin
 
 void DualPanel::begin() {
   SPI.begin();
-  // One rotation for both, so a frame is the same shape on each screen.
-  a_.begin(3);
-  b_.begin(3);
+  // Portrait, because the canvas is portrait. Both default to the same rotation:
+  // the two modules are wired identically, so assuming one is flipped would break
+  // a panel that is fine. Per-panel flipping is there for when it is needed.
+  a_.begin(kPortraitA);
+  b_.begin(kPortraitA);
 }
 
 void DualPanel::presentBoth(const gfx::Canvas& a, const gfx::Canvas& b) {

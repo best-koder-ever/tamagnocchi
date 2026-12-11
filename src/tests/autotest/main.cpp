@@ -125,6 +125,24 @@ void tDisplayBlit(tama::hal::DualPanel& panels) {
 // The flicker fix, measured. Redrawing a static screen used to push 40 kB per
 // panel every frame, which makes a TFT tear even at 15 fps. Now an unchanged
 // frame costs no bus time at all, and a two-row change costs two rows.
+// The bug that cost an afternoon: a panel in a landscape rotation still accepts
+// a portrait canvas, and silently wraps rows 128..159 back onto 0..31, which
+// looks like a drawing error and is not. Check the geometry the panel reports
+// against the canvas the firmware draws.
+void tGeometry(tama::hal::DualPanel& panels) {
+  const int16_t aw = panels.a().width(), ah = panels.a().height();
+  const int16_t bw = panels.b().width(), bh = panels.b().height();
+  char buf[96];
+  snprintf(buf, sizeof buf, "A=%dx%d B=%dx%d canvas=%dx%d", static_cast<int>(aw),
+           static_cast<int>(ah), static_cast<int>(bw), static_cast<int>(bh),
+           static_cast<int>(tama::gfx::kPanelWidth),
+           static_cast<int>(tama::gfx::kPanelHeight));
+  report("display_geometry",
+         aw == tama::gfx::kPanelWidth && ah == tama::gfx::kPanelHeight &&
+             bw == tama::gfx::kPanelWidth && bh == tama::gfx::kPanelHeight,
+         buf);
+}
+
 void tDirty(tama::hal::DualPanel& panels) {
   g_A.fill(tama::gfx::rgb565(30, 40, 60));
   g_A.rect(10, 60, 60, 30, tama::gfx::rgb565(200, 120, 90));
@@ -615,6 +633,7 @@ void setup() {
 
   tBoot();
   tDisplayBlit(panels);
+  tGeometry(panels);
   tDirty(panels);
   tInput();
   tAudio();

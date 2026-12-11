@@ -15,7 +15,14 @@ time must go through the ESP32-S3 bridge.
 **SPI1** (`GP12..GP15`) so a card read can never stall a pixel. `docs/pins.md`
 is authoritative; update it in the same commit as any wiring change.
 
-1.3 A full 128x160 16-bit blit is **40.9 kB**. Measured on hardware: **31.8 ms
+1.3 **Orientation is portrait, 128 wide by 160 tall.** The panels' rotations 1
+and 3 are 160x128 landscape: they accept a portrait canvas without complaining
+and silently wrap rows 128..159 back onto rows 0..31, which looks like a drawing
+bug and is not. Only rotations 0 and 2 are valid, and `hal::Panel::begin()`
+refuses anything else out loud. `display_geometry` on the board asserts the
+panel reports the same size as the canvas.
+
+1.4 A full 128x160 16-bit blit is **40.9 kB**. Measured on hardware: **31.8 ms
 per panel at 12 MHz** SPI (`display_dirty` in the on-board suite). The bus runs
 at 12 MHz, not as fast as it will go, because jumper wires on a breadboard are
 not a PCB - above about 16 MHz the picture tears and shakes. Therefore:
@@ -25,7 +32,7 @@ runs** only; an unchanged frame pushes **zero rows** (measured: 0 rows, 1.9 ms
 of checksum work). A typical animated frame is now **13.8 ms**, down from
 40.5 ms when every frame rewrote both panels in full.
 
-1.4 Adding a second full-screen framebuffer requires showing the RAM arithmetic
+1.5 Adding a second full-screen framebuffer requires showing the RAM arithmetic
 here first. Two canvases = 80 kB of 264 kB — affordable **only** because there
 is no radio. Any port to a Wi-Fi part must revisit this article.
 

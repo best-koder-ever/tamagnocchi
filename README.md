@@ -106,6 +106,20 @@ GitHub renders the `.svg` files directly. In VS Code, open one and press
 pin tables, the module's own silkscreen names and the traps are in
 [docs/hardware.md](docs/hardware.md#pico-tft--joystick-two-separate-sheets).
 
+## Orientation
+
+Both panels are **portrait, 128 wide by 160 tall**, which is the module's native
+orientation. That suits this device: the case is a tall clamshell with the hinge
+across the top, and the rat is a standing character (it uses about 98 of the 128
+columns).
+
+A landscape 160x128 layout would give games 25% more horizontal room, and it is
+the usual shape for a two-handed handheld. It would also mean redrawing every
+screen and reworking the case, so it is a deliberate "not yet" rather than an
+oversight. The one thing that must never happen is drawing a portrait canvas
+into a landscape panel: the bottom 32 rows wrap onto the top, which is how the
+rat once appeared with its feet above its head.
+
 ## The two panels
 
 | Panel | Role |

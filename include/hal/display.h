@@ -35,11 +35,19 @@ class TunedST7735 : public Adafruit_ST7735 {
   }
 };
 
+// The canvas is 128 wide by 160 tall, so the panel MUST be in a portrait
+// rotation. Rotation 1 and 3 are 160x128 landscape; writing a 160-row canvas
+// into a 128-row window wraps rows 128..159 back onto 0..31, which is how the
+// rat ended up with its feet above its head. Only rotations 0 and 2 are valid
+// here, and they differ by 180 degrees, which is what a flipped module needs.
+constexpr uint8_t kPortraitA = 0;
+constexpr uint8_t kPortraitB = 2;
+
 class Panel {
  public:
   Panel(uint8_t cs, uint8_t dc, uint8_t rst);
 
-  void begin(uint8_t rotation = 0);
+  void begin(uint8_t rotation = kPortraitA);
 
   // Rotation and offset can be changed at runtime, because the right values for
   // a given pair of panels have to be found by looking at them.
@@ -47,6 +55,9 @@ class Panel {
   void nudgeOffset(int16_t dx, int16_t dy);
   void setOffset(int16_t dx, int16_t dy);
   uint8_t rotation() const { return rotation_; }
+  // What the panel believes it is, for the geometry check.
+  int16_t width() const { return tft_.width(); }
+  int16_t height() const { return tft_.height(); }
   int16_t offsetX() const { return dx_; }
   int16_t offsetY() const { return dy_; }
 
