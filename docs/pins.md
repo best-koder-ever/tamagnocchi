@@ -78,3 +78,12 @@ part, move it into the table above when it is soldered.
   amplifier and is only live while the Pico is plugged in.
 - Two modules may share a pad (the TFTs share `SCK`, `SDA` and `A0`), but check
   the current budget before stacking a third.
+
+## Per-panel rotation and offset
+
+The two modules are not guaranteed to be the same part, and one may be mounted
+the other way up. Rather than hard-coding an assumption, each panel carries its
+own rotation (1 or 3, both portrait) and a pixel offset applied after the
+library computes from its tab type. Adjust it live from the serial port (`A`/`B`
+to choose a panel, `t` to flip, `[` `]` `{` `}` to nudge, `p` to print); the
+values are stored in `/tama/display.txt` and reloaded at boot.

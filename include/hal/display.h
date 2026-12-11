@@ -18,11 +18,35 @@ namespace hal {
 // per panel is ~27 ms of bus at 12 MHz, which still leaves 15 fps of headroom.
 constexpr uint32_t kSpiHz = 12000000;
 
+// Two modules bought as a pair are not necessarily the same thing inside, and a
+// panel mounted upside down is a fact about the build, not about the software.
+// Both are handled by letting each panel carry its own rotation and a pixel
+// offset added on top of whatever the library computes for its tab type.
+class TunedST7735 : public Adafruit_ST7735 {
+ public:
+  using Adafruit_ST7735::Adafruit_ST7735;
+
+  // Applied *after* setRotation, which is what rewrites _xstart/_ystart.
+  void applyOffset(int8_t dx, int8_t dy) {
+    _xstart = static_cast<int16_t>(_xstart + dx);
+    _ystart = static_cast<int16_t>(_ystart + dy);
+  }
+};
+
 class Panel {
  public:
   Panel(uint8_t cs, uint8_t dc, uint8_t rst);
 
   void begin(uint8_t rotation = 0);
+
+  // Rotation and offset can be changed at runtime, because the right values for
+  // a given pair of panels have to be found by looking at them.
+  void setRotation(uint8_t rotation);
+  void nudgeOffset(int8_t dx, int8_t dy);
+  void setOffset(int8_t dx, int8_t dy);
+  uint8_t rotation() const { return rotation_; }
+  int8_t offsetX() const { return dx_; }
+  int8_t offsetY() const { return dy_; }
 
   // Full-frame push, ignoring the change tracking.
   void present(const gfx::Canvas& canvas);
@@ -47,8 +71,12 @@ class Panel {
 
  private:
   void writeRows(const gfx::Canvas& canvas, int16_t y, int16_t rows);
+  void applyOrientation();
 
-  Adafruit_ST7735 tft_;
+  TunedST7735 tft_;
+  uint8_t rotation_ = 3;
+  int8_t dx_ = 0;
+  int8_t dy_ = 0;
   uint16_t line_[gfx::kPanelWidth];   // reused row buffer, no allocation
   uint32_t lastBlitUs_ = 0;
   // One checksum per row: 640 bytes instead of a second 40 kB framebuffer.

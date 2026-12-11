@@ -159,6 +159,14 @@ is how the screens were verified without looking at them:
 | `b` | inject a button press |
 | `0`–`5` | play a sound effect (blip, eat, coin, win, lose, faint) |
 | `+` / `-` | volume up / down (10% steps), because the amplifier is loud |
+| `A` / `B` | choose which panel the display tuning keys affect |
+| `t` | flip the chosen panel 180° |
+| `[` `]` | move the chosen panel's image up / down one pixel |
+| `{` `}` | move it left / right one pixel |
+| `p` | print both panels' rotation and offset |
+
+Every display change is saved to `/tama/display.txt` on the card and reloaded at
+boot, so a per-unit quirk only has to be dialled in once.
 | `u` / `d` | inject joystick up / down |
 | `l` / `r` | inject joystick left / right |
 

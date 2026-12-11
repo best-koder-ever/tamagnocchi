@@ -22,9 +22,35 @@ void Panel::begin(uint8_t rotation) {
   // unstable picture rather than an obvious failure.
   tft_.initR(INITR_BLACKTAB);
   tft_.setSPISpeed(kSpiHz);
-  tft_.setRotation(rotation);
+  rotation_ = rotation;
+  applyOrientation();
   tft_.fillScreen(ST77XX_BLACK);
   invalidate();
+}
+
+void Panel::applyOrientation() {
+  tft_.setRotation(rotation_);
+  tft_.applyOffset(dx_, dy_);
+  // The panel's idea of where a pixel lives just changed, so everything it is
+  // holding is now in the wrong place.
+  invalidate();
+}
+
+void Panel::setRotation(uint8_t rotation) {
+  rotation_ = rotation;
+  applyOrientation();
+}
+
+void Panel::nudgeOffset(int8_t dx, int8_t dy) {
+  dx_ = static_cast<int8_t>(dx_ + dx);
+  dy_ = static_cast<int8_t>(dy_ + dy);
+  applyOrientation();
+}
+
+void Panel::setOffset(int8_t dx, int8_t dy) {
+  dx_ = dx;
+  dy_ = dy;
+  applyOrientation();
 }
 
 void Panel::invalidate() {

@@ -191,6 +191,18 @@ Two things this caught that a hash cannot:
   every screen exited the instant it opened. `src/product/main.cpp` now measures
   the rest position at boot.
 
+### When one panel looks wrong and the other does not
+
+The two modules are not necessarily identical, and either can be mounted upside
+down. Both are adjustable at runtime from the serial port — `A`/`B` select the
+panel, `t` flips it 180°, `[` `]` `{` `}` nudge its image by a pixel, `p` prints
+the current values — and the result is saved to `/tama/display.txt`, so a
+per-unit quirk is dialled in once and survives every reflash.
+
+A picture that is *inverted*, with the feet above the head, is a 180° rotation
+(`t`). A picture that is *wrapped*, with the bottom rows appearing at the top, is
+an address-window offset (`]` until it lines up).
+
 ### Driving the device over USB
 
 The product firmware answers single characters, which is how the screens were

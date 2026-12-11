@@ -37,6 +37,9 @@ constexpr uint8_t kLed = 25;
 // --- save files: two alternating slots, never one ---
 constexpr const char* kSlot0 = "/tama/slot0";
 constexpr const char* kSlot1 = "/tama/slot1";
+// Per-unit display calibration: the two panels are not guaranteed identical, and
+// one may be mounted the other way up. Saved on the card so it survives a flash.
+constexpr const char* kDisplayCfg = "/tama/display.txt";
 
 // A full frame on both panels is ~30 ms of bus, so 15 fps is the honest cap
 // (constitution 1.3). One save write per few seconds at most.
@@ -61,6 +64,7 @@ uint32_t g_lastFrameUs = 0;
 uint32_t g_bootMs = 0;
 uint32_t g_day = 0;
 bool g_prevButton = false;
+bool g_tuningB = true;   // which panel the tuning keys affect
 int g_centreX = 2048;   // measured at boot, never assumed: these pots are not
 int g_centreY = 2048;   // centred on 2048 and a wrong centre reads as "held"
 
@@ -176,6 +180,64 @@ const char* screenName(tama::app::Screen s) {
   return "?";
 }
 
+void loadDisplayConfig() {
+  if (!g_mounted) return;
+  FsFile f;
+  if (!f.open(kDisplayCfg, O_RDONLY)) return;
+  char buf[64] = {0};
+  const int n = f.read(buf, sizeof buf - 1);
+  f.close();
+  if (n <= 0) return;
+
+  int rotA = 3, rotB = 3, dxA = 0, dyA = 0, dxB = 0, dyB = 0;
+  if (sscanf(buf, "%d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB) != 6) {
+    Serial.println("display: config unreadable, using defaults");
+    return;
+  }
+  panels.a().setRotation(static_cast<uint8_t>(rotA & 3));
+  panels.b().setRotation(static_cast<uint8_t>(rotB & 3));
+  panels.a().setOffset(static_cast<int8_t>(dxA), static_cast<int8_t>(dyA));
+  panels.b().setOffset(static_cast<int8_t>(dxB), static_cast<int8_t>(dyB));
+  Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d)\n", rotA, rotB, dxA, dyA, dxB,
+                dyB);
+}
+
+void saveDisplayConfig() {
+  if (!g_mounted) return;
+  FsFile f;
+  if (!f.open(kDisplayCfg, O_WRONLY | O_CREAT | O_TRUNC)) return;
+  char buf[64];
+  const int n = snprintf(buf, sizeof buf, "%u %u %d %d %d %d\n",
+                         static_cast<unsigned>(panels.a().rotation()),
+                         static_cast<unsigned>(panels.b().rotation()),
+                         panels.a().offsetX(), panels.a().offsetY(), panels.b().offsetX(),
+                         panels.b().offsetY());
+  f.write(buf, n);
+  f.close();
+}
+
+void printDisplayConfig() {
+  Serial.printf("display: A rot=%u off=(%d,%d)  B rot=%u off=(%d,%d)  (adjusting %c)\n",
+                static_cast<unsigned>(panels.a().rotation()), panels.a().offsetX(),
+                panels.a().offsetY(), static_cast<unsigned>(panels.b().rotation()),
+                panels.b().offsetX(), panels.b().offsetY(), g_tuningB ? 'B' : 'A');
+}
+
+// Only the two portrait rotations are offered: 0 and 2 are landscape, and the
+// canvas is 128x160 regardless.
+void cycleRotation() {
+  tama::hal::Panel& p = g_tuningB ? panels.b() : panels.a();
+  p.setRotation(p.rotation() == 3 ? 1 : 3);
+  printDisplayConfig();
+  saveDisplayConfig();
+}
+
+void nudge(int8_t dx, int8_t dy) {
+  (g_tuningB ? panels.b() : panels.a()).nudgeOffset(dx, dy);
+  printDisplayConfig();
+  saveDisplayConfig();
+}
+
 void printState() {
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u frame=%luus\n",
@@ -206,6 +268,17 @@ bool handleSerial(tama::Input& in) {
     case '3': buzzer.play(tama::Sfx::Win); return true;
     case '4': buzzer.play(tama::Sfx::Lose); return true;
     case '5': buzzer.play(tama::Sfx::Faint); return true;
+    // --- display tuning, so a flipped or offset panel can be fixed by eye
+    // without reflashing, and the answer is kept on the card.
+    // A / B choose the panel, t flips it 180, [ ] move it up/down, { } left/right.
+    case 'A': g_tuningB = false; printDisplayConfig(); return false;
+    case 'B': g_tuningB = true; printDisplayConfig(); return false;
+    case 't': cycleRotation(); return false;
+    case '[': nudge(0, -1); return false;
+    case ']': nudge(0, 1); return false;
+    case '{': nudge(-1, 0); return false;
+    case '}': nudge(1, 0); return false;
+    case 'p': printDisplayConfig(); return false;
     // Volume, because "too loud" is a matter of taste and of which channel of
     // the amplifier is connected. + / - step it by 10.
     case '+':
@@ -237,6 +310,7 @@ void setup() {
   buzzer.setVolume(50);   // the PAM8403 is loud; start well below full
 
   g_mounted = mountCard();
+  loadDisplayConfig();
   app.begin(micros());
   loadSave();
 
