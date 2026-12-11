@@ -72,8 +72,11 @@ class Panel {
   // screen costs no bus time at all, which is what stops the flicker: redrawing
   // 40 kB every frame makes the panel visibly tear even at 15 fps.
   //
-  // Returns the number of rows pushed.
-  uint16_t presentChanged(const gfx::Canvas& canvas);
+  // `maxRows` bounds the bus work in one frame so the worst case is a known
+  // number instead of "however much changed". Rows left over are pushed on the
+  // next call, so a full screen change spreads over two or three frames instead
+  // of producing a 32 ms hitch. Returns the number of rows pushed.
+  uint16_t presentChanged(const gfx::Canvas& canvas, uint16_t maxRows = gfx::kPanelHeight);
 
   // Forget what the panel is showing, so the next presentChanged pushes
   // everything.
@@ -95,6 +98,7 @@ class Panel {
   // One checksum per row: 640 bytes instead of a second 40 kB framebuffer.
   uint32_t rowHash_[gfx::kPanelHeight];
   bool valid_ = false;
+  int16_t nextRow_ = 0;   // where the last bounded push stopped
 };
 
 // The two panels as a pair, matching the wiring in docs/pins.md:

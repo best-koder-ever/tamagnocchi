@@ -313,7 +313,7 @@ void App::tickGame(float dt, const Input& in) {
 
 void App::tick(float dt, const Input& in) {
   if (dt <= 0.0f) dt = 0.001f;
-  anim_ += dt;
+  if (animating_) anim_ += dt;
   if (toastTime_ > 0.0f) toastTime_ -= dt;
 
   pet_.update(dt);

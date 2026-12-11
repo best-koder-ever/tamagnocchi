@@ -19,6 +19,7 @@
 
 #include "core/pet.h"
 #include "app/app.h"
+#include "core/governor.h"
 #include "hal/audio.h"
 #include "core/minigame.h"
 #include "core/save.h"
@@ -606,6 +607,46 @@ void tFrameBudget() {
   report("frame_budget", perFrame < 5000, buf);
 }
 
+// The promise that outranks every feature (architecture.md section 16): no
+// frame over 33.3 ms. This measures real frames - tick, draw both panels, push
+// the dirty rows - rather than a synthetic fill, and fails if the governor had
+// to step down, because a governor that engages means the design is wrong.
+void tGovernorRun(tama::hal::DualPanel& panels) {
+  tama::app::App a;
+  a.begin(777);
+  tama::FrameGovernor gov;
+  gov.setWarmup(0);
+
+  constexpr float dt = 1.0f / 15.0f;
+  tama::Input in;
+  uint8_t levelMax = 0;
+
+  for (int i = 0; i < 150; ++i) {
+    const uint32_t t0 = micros();
+    const float t = i * dt;
+    in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
+    in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+    a.tick(dt, in);
+    if ((i % 15) == 0) a.drawTop(g_A);
+    a.drawMain(g_B);
+    const uint16_t rowsA = panels.a().presentChanged(g_A, 76);
+    const uint16_t rowsB = panels.b().presentChanged(g_B, 76);
+    (void)rowsA;
+    (void)rowsB;
+    gov.addFrame(micros() - t0);
+    if (gov.level() > levelMax) levelMax = gov.level();
+  }
+
+  char buf[120];
+  snprintf(buf, sizeof buf, "p50=%luus p99=%luus max=%luus over=%lu/%lu level=%u",
+           static_cast<unsigned long>(gov.p50Us()), static_cast<unsigned long>(gov.p99Us()),
+           static_cast<unsigned long>(gov.maxUs()), static_cast<unsigned long>(gov.overBudget()),
+           static_cast<unsigned long>(gov.frames()), static_cast<unsigned>(levelMax));
+  report("frame_gate",
+         gov.p99Us() <= tama::kFrameBudgetUs && gov.overBudget() == 0 && levelMax == 0,
+         buf);
+}
+
 }  // namespace
 
 void setup() {
@@ -647,6 +688,7 @@ void setup() {
   tApp();
   tSession();
   tFrameBudget();
+  tGovernorRun(panels);
 
   // Leave the colour card on screen for a moment: the one check that needs eyes.
   panels.a().present(g_A);

@@ -636,22 +636,32 @@ if it engages habitually the design is wrong, not the timing.
 
 ### The ledger
 
-Measured on this hardware, 32 MHz SPI:
+Measured on this hardware, 12 MHz SPI (not 32 MHz: jumper wires on a breadboard
+tear above about 21 MHz, and this is a soldered-then-breadboarded build):
 
 | Work | Bytes | Time | Share of 33.3 ms |
 | --- | --- | --- | --- |
+| one row of one panel | 256 B | 0.2 ms | 0.6 % |
+| 56 rows, both panels (the per-frame budget) | 28 KB | 22.4 ms | 67 % |
 | 32x32 sprite, one panel | 2 KB | 0.5 ms | 1.5 % |
 | same sprite, both panels | 4 KB | 1.0 ms | 3 % |
-| full redraw, one panel | 40 KB | 10.2 ms | 31 % |
-| full redraw, both panels | 80 KB | 20.5 ms | 62 % |
+| full redraw, one panel | 40.9 KB | 31.8 ms | 95 % |
+| full redraw, both panels | 81.9 KB | 63.6 ms | 191 % |
 | full 128x64 OLED frame at 400 kHz | 1 KB | 25-29 ms | 75-87 % |
 
-Two consequences, both already load-bearing:
+Three consequences, all already load-bearing:
 
-1. **The default frame is sprites, not full redraws.** Dirty rectangles keep the
-   screens cheap, and a double full redraw is the one thing no scheduling policy
-   can rescue.
-2. **The OLED is a whole frame by itself**, which is exactly why it belongs to the
+1. **The default frame is dirty rows, not full redraws.** A full redraw of one
+   panel alone does not fit a frame, and two of them is out of the question.
+   An unchanged frame pushes **zero rows** in 1.9 ms of checksum work; a typical
+   animated frame is **13.8 ms**, down from 40.5 ms when every frame rewrote
+   both panels.
+2. **Rows are spent on a budget.** `presentChanged(canvas, 56)` pushes at most 56
+   rows per panel per frame and resumes from the next row on the following
+   frame, so a full-screen change costs three calm frames instead of one 36 ms
+   hitch. That 36 ms was measured, at 76 rows per panel with both panels fully
+   dirty - which is why the budget is 56 and not more.
+3. **The OLED is a whole frame by itself**, which is exactly why it belongs to the
    S3 and refreshes at 2-5 Hz with partial updates.
 
 Design budget, with 60 % of the slot deliberately unclaimed:
@@ -667,27 +677,57 @@ Design budget, with 60 % of the slot deliberately unclaimed:
 
 ### The ladder
 
-| Step | What changes | SPI saved |
+| Step | What changes | Frame interval |
 | --- | --- | --- |
-| 0 | both panels at 30 fps, dirty rects | - |
-| 1 | panel B to 10 fps | ~40 % |
-| 2 | panel B to 2 fps, status only | ~60 % |
-| 3 | sprites 32x32 to 24x24 | ~45 % of sprite cost |
-| 4 | panel B frozen, text only | ~75 % |
+| 0 | full rate, dirty rows, rat animated | 33.3 ms (30 fps) |
+| 1 | slower cadence | 50 ms (20 fps) |
+| 2 | animation off, redraw only on change | 66 ms (15 fps) |
+| 3 | same, minimum cadence | 100 ms (10 fps) |
 
 Step down when p99 exceeds 33.3 ms for **0.5 s**; step back up only after **10 s
-below 20 ms**. That 1.7x gap is what stops it hunting between two levels.
+below 75 % of the budget** (25 ms). The 1.3x gap is what stops it hunting
+between two levels.
+
+Two deviations from the original design, both found by measuring rather than
+reasoning:
+
+- **The recovery threshold is 75 % of budget, not a flat 20 ms.** The measured
+  steady state is p50 13 ms and p99 23 ms, so a 20 ms threshold is *below*
+  normal operation and the governor would never step back up after one bad
+  spell. Recovery has to be relative to the budget, not to an optimistic number.
+- **The ladder changes the frame interval and animation only.** The design also
+  listed "panel B to 10 fps" and "sprites 24x24". Those are not implemented,
+  because they have not been needed: with the row budget doing the work, the
+  governor has never left level 0 on real hardware. Steps that exist only on
+  paper would be untested code on the slow path.
 
 ### Measurement and attribution
 
-A 64-bucket histogram in 0.25 ms steps: fixed array, no allocation, no floating
+A 64-bucket histogram in **1 ms** steps: fixed array, no allocation, no floating
 point, about 1 microsecond per frame. It yields p50, p99 and max for the life of
 the build, for less than the status line it feeds.
+
+Why 1 ms and not the 0.25 ms first specified: 64 buckets of 0.25 ms only reach
+16 ms and 64 of 0.5 ms only reach 32 ms - both stop short of the 33.3 ms budget,
+so a 40 ms frame lands in the saturating top bucket and is reported as "32 ms",
+which reads as fine. That is a real bug this project had. 1 ms x 64 reaches
+64 ms, past the budget, and there is a `static_assert` so the bucket count can
+never again be shrunk below the budget. A frame over 100 ms is counted
+separately: that is not a quality step, it is a bug.
 
 Attribution is the part usually skipped and then missed. One byte written at the
 top of each section that can block - `SD`, `SPI_A`, `SPI_B`, `PHYS`, `AUDIO_ISR` -
 turns "it lagged" into `[gov] 41.2 ms over, culprit=SD (28 ms)`. One store per
 section is free; guessing is not.
+
+Two mistakes here were worth learning from, because both made the tool lie:
+
+- **The section marker was cleared after each block**, so by the time the frame
+  was recorded the culprit was always `None`. The marker now holds the last
+  blocking section and is overwritten only when the next one starts.
+- **The card save was timed outside the measured frame**, so an SD stall was
+  attributed to nothing and did not count as over budget at all. The save now
+  happens inside the frame, between the bus work and the accounting.
 
 ### What the governor cannot fix
 

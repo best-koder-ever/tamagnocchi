@@ -65,6 +65,7 @@ void Panel::setOffset(int16_t dx, int16_t dy) {
 void Panel::invalidate() {
   for (int16_t i = 0; i < gfx::kPanelHeight; ++i) rowHash_[i] = 0xFFFFFFFFu;
   valid_ = false;
+  nextRow_ = 0;
 }
 
 namespace {
@@ -80,7 +81,8 @@ uint32_t rowChecksum(const uint16_t* p, int16_t width) {
 }
 }  // namespace
 
-uint16_t Panel::presentChanged(const gfx::Canvas& canvas) {
+uint16_t Panel::presentChanged(const gfx::Canvas& canvas, uint16_t maxRows) {
+  if (maxRows == 0) maxRows = gfx::kPanelHeight;
   if (!valid_) {
     for (int16_t y = 0; y < gfx::kPanelHeight; ++y) {
       rowHash_[y] = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
@@ -88,33 +90,39 @@ uint16_t Panel::presentChanged(const gfx::Canvas& canvas) {
     }
     valid_ = true;
     writeRows(canvas, 0, gfx::kPanelHeight);
+    nextRow_ = 0;
     return gfx::kPanelHeight;
   }
 
-  const uint32_t t0 = micros();
   uint16_t pushed = 0;
-  int16_t y = 0;
-  while (y < gfx::kPanelHeight) {
-    const uint32_t h = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
-                                   canvas.width());
-    if (h == rowHash_[y]) {
-      ++y;
-      continue;
+
+  // Two linear passes, starting where the last bounded push stopped, so nothing
+  // is starved and a run never straddles the wrap point.
+  const int16_t start = nextRow_;
+  int16_t cursor = start;
+  for (int16_t pass = 0; pass < 2 && pushed < maxRows; ++pass) {
+    int16_t y = pass == 0 ? start : 0;
+    const int16_t end = pass == 0 ? gfx::kPanelHeight : start;
+    while (y < end && pushed < maxRows) {
+      const int16_t stride = canvas.width();
+      uint32_t h = rowChecksum(canvas.data() + static_cast<int32_t>(y) * stride, stride);
+      if (h == rowHash_[y]) {
+        ++y;
+        continue;
+      }
+      const int16_t runStart = y;
+      while (y < end && pushed < maxRows) {
+        h = rowChecksum(canvas.data() + static_cast<int32_t>(y) * stride, stride);
+        if (h == rowHash_[y]) break;
+        rowHash_[y] = h;
+        ++pushed;
+        ++y;
+      }
+      writeRows(canvas, runStart, static_cast<int16_t>(y - runStart));
     }
-    // Coalesce the whole run of changed rows into one address window: full-width
-    // rows are contiguous in memory, so this is a single writePixels call.
-    const int16_t start = y;
-    while (y < gfx::kPanelHeight) {
-      const uint32_t hh = rowChecksum(canvas.data() + static_cast<int32_t>(y) * canvas.width(),
-                                      canvas.width());
-      if (hh == rowHash_[y]) break;
-      rowHash_[y] = hh;
-      ++y;
-    }
-    writeRows(canvas, start, static_cast<int16_t>(y - start));
-    pushed = static_cast<uint16_t>(pushed + (y - start));
+    cursor = y;
   }
-  lastBlitUs_ = micros() - t0;
+  nextRow_ = cursor >= gfx::kPanelHeight ? 0 : cursor;
   return pushed;
 }
 

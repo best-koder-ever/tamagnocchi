@@ -12,6 +12,7 @@
 #include <SdFat.h>
 
 #include "app/app.h"
+#include "core/governor.h"
 #include "core/save.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
@@ -42,9 +43,17 @@ constexpr const char* kSlot1 = "/tama/slot1";
 // one may be mounted the other way up. Saved on the card so it survives a flash.
 constexpr const char* kDisplayCfg = "/tama/display.txt";
 
-// A full frame on both panels is ~30 ms of bus, so 15 fps is the honest cap
-// (constitution 1.3). One save write per few seconds at most.
-constexpr uint32_t kFrameUs = 66000;
+// The frame interval. The governor owns this (level 0 is 30 fps) and lengthens
+// it if frames stop fitting; kFrameUs is only for the diagnostic tuner, which
+// does two full redraws and cannot hold 30 fps.
+constexpr uint32_t kFrameUs = 33300;
+// The bus budget per frame, in rows per panel. A full panel is 31.8 ms at
+// 12 MHz, so one row costs about 0.2 ms: 56 rows is 11 ms per panel, 22 ms for
+// both, which plus drawing still fits a 33.3 ms frame. Anything left waits for
+// the next frame, which turns a full-screen change into three calm frames
+// instead of one 36 ms hitch - that was measured: at 76 rows a frame in which
+// both panels were fully dirty took 36 ms.
+constexpr uint16_t kRowsPerFrame = 56;
 constexpr uint32_t kSaveIntervalMs = 3000;
 
 tama::hal::DualPanel panels;
@@ -63,6 +72,7 @@ uint16_t g_sequence = 0;
 uint32_t g_lastSaveMs = 0;
 uint32_t g_lastFrameUs = 0;
 uint32_t g_bootMs = 0;
+tama::FrameGovernor g_gov;
 uint32_t g_day = 0;
 bool g_prevButton = false;
 bool g_tuningB = true;   // which panel the tuning keys affect
@@ -377,6 +387,15 @@ void drawTuneOverlay(tama::gfx::Canvas& c) {
 }
 
 void printState() {
+  static const char* const kSectionName[] = {"none", "sd", "spiA", "spiB", "phys", "audio"};
+  Serial.printf("GOV p50=%luus p99=%luus max=%luus over=%lu/%lu level=%u culprit=%s\n",
+                static_cast<unsigned long>(g_gov.p50Us()),
+                static_cast<unsigned long>(g_gov.p99Us()),
+                static_cast<unsigned long>(g_gov.maxUs()),
+                static_cast<unsigned long>(g_gov.overBudget()),
+                static_cast<unsigned long>(g_gov.frames()),
+                static_cast<unsigned>(g_gov.level()),
+                kSectionName[static_cast<uint8_t>(g_gov.culprit())]);
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u frame=%luus\n",
                 screenName(app.screen()), tama::stageName(app.pet().stage()),
@@ -484,6 +503,7 @@ void setup() {
     }
   }
 
+  g_gov.reset();
   g_bootMs = millis();
   Serial.printf("tamagnocchi up: sd=%s free=%uB\n", g_mounted ? "yes" : "no",
                 static_cast<unsigned>(rp2040.getFreeHeap()));
@@ -585,16 +605,30 @@ void loop() {
     app.drawTop(g_canvasA);
     app.drawMain(g_canvasB);
   }
-  panels.presentBoth(g_canvasA, g_canvasB);
-  g_lastFrameUs = micros() - nowUs;
+  g_gov.markSection(tama::Section::SpiA);
+  panels.a().presentChanged(g_canvasA, kRowsPerFrame);
+  g_gov.markSection(tama::Section::SpiB);
+  panels.b().presentChanged(g_canvasB, kRowsPerFrame);
+  app.setAnimating(g_gov.animate());
 
   // Coalesce saves: a run finishing and a purchase both set the dirty flag, but
-  // the card sees at most one write per interval (plan 5.4).
-  if (app.consumeDirty() && nowMs - g_lastSaveMs >= kSaveIntervalMs) writeSave();
+  // the card sees at most one write per interval (plan 5.4). This sits inside
+  // the measured frame on purpose: a card write that stalls the loop is exactly
+  // the kind of hitch the governor exists to catch, and timing it outside the
+  // frame would make it invisible and leave culprit=none.
+  if (app.consumeDirty() && nowMs - g_lastSaveMs >= kSaveIntervalMs) {
+    g_gov.markSection(tama::Section::Sd);
+    writeSave();
+    g_gov.markSection(tama::Section::SpiB);
+  }
+  g_lastFrameUs = micros() - nowUs;
+  g_gov.addFrame(g_lastFrameUs);
 
   digitalWrite(kLed, (nowMs / 500) % 2);
 
   // Hold the frame rate rather than spin: the bus is the budget, not the CPU.
+  // The interval comes from the governor, which lengthens it when it has to.
   const uint32_t spent = micros() - nowUs;
-  if (spent < kFrameUs) delayMicroseconds(kFrameUs - spent);
+  const uint32_t target = g_gov.targetFrameUs();
+  if (spent < target) delayMicroseconds(target - spent);
 }

@@ -13,6 +13,7 @@
 #include <initializer_list>
 
 #include "core/pet.h"
+#include "core/governor.h"
 #include "core/session.h"
 #include "core/sfx.h"
 #include "app/app.h"
@@ -694,6 +695,110 @@ void testRatFitsPanel() {
   check(y0 < 40, "and up to its ears");
 }
 
+// ---------------------------------------------------------------------------
+// The frame governor (architecture.md section 16).
+// ---------------------------------------------------------------------------
+void testGovernorPercentiles() {
+  section("governor: p99, not average, is the number that matters");
+
+  tama::FrameGovernor g;
+  g.reset();
+  g.setWarmup(0);
+  check(g.frames() == 0 && g.p99Us() == 0, "an untouched governor reports nothing");
+
+  // 99 frames at 10 ms and one at 50 ms: a 10.4 ms average that hides a hitch.
+  for (int i = 0; i < 99; ++i) g.addFrame(10000);
+  g.addFrame(50000);
+  check(g.frames() == 100, "it counts frames");
+  check(g.maxUs() == 50000, "and keeps the exact maximum");
+  check(g.overBudget() == 1, "counting the frames over budget");
+  check(g.p99Us() >= 10000 && g.p99Us() <= 11000, "p99 stays near the common frame");
+  check(g.culprit() == tama::Section::None, "with no section marked there is no culprit");
+
+  // Attribution: the section running when the worst frame happened.
+  tama::FrameGovernor h;
+  h.reset();
+  h.setWarmup(0);
+  h.markSection(tama::Section::SpiA);
+  h.addFrame(5000);
+  h.markSection(tama::Section::Sd);
+  h.addFrame(60000);
+  h.markSection(tama::Section::SpiB);
+  h.addFrame(5000);
+  check(h.culprit() == tama::Section::Sd, "the worst frame names the section that caused it");
+
+  // The hard limit is not a quality step, it is a bug counter.
+  tama::FrameGovernor k;
+  k.reset();
+  k.setWarmup(0);
+  k.addFrame(150000);
+  check(k.overHardLimit() == 1, "a frame over 100 ms is counted separately");
+}
+
+void testGovernorWarmup() {
+  section("governor: boot frames are not representative");
+
+  tama::FrameGovernor g;
+  g.reset();
+  // The first frames include a full redraw of both panels (~64 ms). Counting
+  // them would drop quality for the first eight seconds of every boot.
+  for (int i = 0; i < 8; ++i) g.addFrame(80000);
+  check(g.frames() == 0, "the warm-up frames are not counted at all");
+
+  g.addFrame(10000);
+  check(g.frames() == 1, "counting starts after the warm-up");
+
+  tama::FrameGovernor h;
+  h.reset();
+  h.setWarmup(0);
+  h.addFrame(80000);
+  check(h.frames() == 1, "a test can count every frame if it wants to");
+}
+
+void testGovernorLadder() {
+  section("governor: the ladder, and not hunting");
+
+  tama::FrameGovernor g;
+  g.reset();
+  g.setWarmup(0);
+  check(g.level() == 0, "it starts at the best quality");
+  check(g.animate(), "with animation on");
+  const uint32_t best = g.targetFrameUs();
+
+  // Decisions need a populated window: p99 of a handful of samples is the max.
+  for (int i = 0; i < 150; ++i) g.addFrame(10000);
+  check(g.level() == 0, "good frames keep the best quality");
+
+  // One 80 ms hitch among 150 good frames must not cost quality. That is the
+  // whole reason for p99 rather than a mean or a max.
+  g.addFrame(80000);
+  for (int i = 0; i < 150; ++i) g.addFrame(10000);
+  check(g.level() == 0, "a single hitch does not cost quality");
+
+  // Sustained bad frames do.
+  for (int i = 0; i < 200; ++i) g.addFrame(40000);
+  check(g.level() > 0, "sustained slow frames step the ladder down");
+  check(g.targetFrameUs() > best, "a lower level allows frames to take longer");
+
+  // And it must not run away.
+  for (int i = 0; i < 600; ++i) g.addFrame(40000);
+  check(g.level() == tama::FrameGovernor::kMaxLevel, "but it stops at the last step");
+  check(!g.animate(), "the lowest levels stop animating the rat");
+
+  // Recovery is deliberately slower than the fall.
+  tama::FrameGovernor r;
+  r.reset();
+  r.setWarmup(0);
+  for (int i = 0; i < 150; ++i) r.addFrame(10000);
+  for (int i = 0; i < 200; ++i) r.addFrame(40000);
+  const uint8_t after = r.level();
+  check(after > 0, "the ladder is down before the recovery test starts");
+  for (int i = 0; i < 300; ++i) r.addFrame(8000);
+  check(r.level() == after, "2.4 s of good frames is not enough to step back up");
+  for (int i = 0; i < 2000; ++i) r.addFrame(8000);
+  check(r.level() < after, "but sixteen seconds is");
+}
+
 void testSfx() {
   section("sfx: melodies that cannot be silent or shrill");
 
@@ -1302,6 +1407,9 @@ int main() {
   testMinigames();
   testRatFitsPanel();
   testSfx();
+  testGovernorPercentiles();
+  testGovernorWarmup();
+  testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testAppNavigation();

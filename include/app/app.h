@@ -59,6 +59,11 @@ class App {
   bool consumeDirty();   // true once after anything worth saving changed
   void setDay(uint32_t day);
 
+  // The frame governor's lowest levels stop the visual animation while the pet
+  // keeps ageing in real time - the rat stops bobbing, it does not stop living.
+  void setAnimating(bool on) { animating_ = on; }
+  bool animating() const { return animating_; }
+
  private:
   void goBack();
   void activate();
@@ -89,6 +94,7 @@ class App {
   float anim_ = 0.0f;
   float blink_ = 0.0f;
   bool dirty_ = false;
+  bool animating_ = true;
   char toast_[28] = {0};
   Sfx sfx_ = Sfx::Count;   // Count means "nothing requested"
 };

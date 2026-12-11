@@ -46,10 +46,23 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       spends medicine; an item whose effect would not land is refused rather
       than wasted, and a fainted rat refuses both until it is revived. Tests pin
       that, including "Heal with no medicine spends nothing".
-- [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
-      the quality ladder, one `lastSection` byte. See
-      [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms
-      measured over five minutes with both panels animating and audio playing.
+- [x] **M2.5 - the frame governor.** `core/governor` holds a 64-bucket
+      histogram (1 ms steps), a recent window for decisions and a lifetime
+      histogram for reporting, a four-step quality ladder and one `lastSection`
+      byte for attribution. Wired into the product, where it owns the frame
+      interval. Gate met, measured over five minutes with both panels animating,
+      a sound every 20 s and a screen change every 45 s:
+      `GOV p50=13000us p99=22000us max=22813us over=0/... level=0`.
+      Raising the frame rate to 30 fps came out of the same measurement: the
+      loop was pacing to 15 fps (66 ms) on a 63 ms frame budget reasoning that
+      stopped being true when dirty rows halved the cost, so half of every
+      frame was idle. Measured 30.05 fps and unchanged p99. Lowering the row
+      budget from 76 to 56 per panel removed the only over-budget frames seen
+      (2 in 6202, `max=35975us`). Three defects the gate exposed, all fixed:
+      the section marker was cleared so `culprit` was always `none`; the card
+      save was timed outside the frame so an SD stall was invisible; and a
+      recovery threshold of 20 ms sat *below* the 23 ms steady state.
+      See [architecture.md](docs/architecture.md) section 16.
 - [x] **M3 - SD card on GP12/13/14/15 (SPI1).** Reading, mounting and writing
       all work: 100/100 reads, FAT32 mount, 64 KiB write verified, 1036 kB/s
       write / 1103 kB/s read at 12 MHz (the 39.7 kB/s first reported was the
