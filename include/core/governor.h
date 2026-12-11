@@ -51,6 +51,14 @@ class FrameGovernor {
   // test that wants every frame counted sets it to 0.
   void setWarmup(uint8_t frames) { warmupFrames_ = frames; }
 
+  // Ignore the next frame. For work that deliberately blocks the loop - the
+  // serial stick watch sleeps for two seconds - so the report does not gain a
+  // 1.9 s frame that no player will ever see.
+  void skipNextFrame() {
+    warmup_ = 0;
+    warmupFrames_ = 1;
+  }
+
   // Call once per frame with that frame's total time.
   void addFrame(uint32_t us);
 

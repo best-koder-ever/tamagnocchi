@@ -756,6 +756,25 @@ void testGovernorWarmup() {
   check(h.frames() == 1, "a test can count every frame if it wants to");
 }
 
+void testGovernorSkipFrame() {
+  section("governor: a deliberate stall is not a frame");
+
+  tama::FrameGovernor g;
+  g.reset();
+  g.setWarmup(0);
+  for (int i = 0; i < 80; ++i) g.addFrame(12000);
+
+  // The serial stick watch sleeps for two seconds; that must not enter the
+  // statistics as the worst frame the build has ever seen.
+  g.skipNextFrame();
+  g.addFrame(1900000);
+  check(g.frames() == 80, "the stall is not counted at all");
+  check(g.maxUs() < 100000, "and does not become the reported maximum");
+
+  g.addFrame(14000);
+  check(g.frames() == 81, "counting resumes on the next frame");
+}
+
 void testGovernorLadder() {
   section("governor: the ladder, and not hunting");
 
@@ -1070,8 +1089,9 @@ void testStickAxisMapsBothAdcWidths() {
   const int8_t lopsided = stickAxis(900 + 1024, 900, 2048);
   check(lopsided >= 45 && lopsided <= 55, "a stick resting off-centre still maps");
 
-  // And an axis that is not deflected must never look like "back" (-70).
-  check(stickAxis(2100, 2048, 2048) > -70, "wobble is never mistaken for holding back");
+  // Wobble must never look like a deliberate gesture, whatever the threshold is.
+  check(stickAxis(2100, 2048, 2048) > -40, "wobble is never mistaken for navigating");
+  check(stickAxis(2100, 2048, 2048) > -50, "nor for holding back");
 
   // A stick that only travels a little must still be usable: the range learns
   // how far this one actually goes, so "pushed all the way" is 100 for a weak
@@ -1614,6 +1634,7 @@ int main() {
   testSfx();
   testGovernorPercentiles();
   testGovernorWarmup();
+  testGovernorSkipFrame();
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();

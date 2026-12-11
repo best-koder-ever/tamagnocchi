@@ -26,8 +26,14 @@ constexpr uint8_t kReadScale = 3;    // labels and numbers the player must not g
 constexpr uint8_t kNoteScale = 2;    // sentences and hints
 constexpr uint8_t kBrandScale = 2;   // 'TAMAGNOCCHI' at scale 3 is 129px, 1 too wide
 
-constexpr int8_t kNavDeadzone = 55;
-constexpr int8_t kBackDeflection = -70;
+// Half deflection moves a list, and back is half deflection too. These were 55
+// and 70, which assumed the stick always reaches 100 - it only does once the
+// span has been learned, and a weak module may never get there. Half is far
+// above the axis deadzone (14) so a resting stick is still silent, and low
+// enough that "back" is always reachable. Games are unaffected: tick() returns
+// before this for Screen::Game, so holding left in a game cannot abort it.
+constexpr int8_t kNavDeadzone = 40;
+constexpr int8_t kBackDeflection = -50;
 constexpr float kRepeatDelay = 0.20f;
 constexpr float kBackHoldTime = 0.35f;
 

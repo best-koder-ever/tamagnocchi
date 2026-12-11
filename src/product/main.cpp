@@ -431,6 +431,10 @@ bool handleSerial(tama::Input& in) {
       }
       Serial.printf("stick centre x=%d y=%d span x=%d y=%d (adc %d-bit)\n", g_centreX,
                     g_centreY, g_rangeX.span, g_rangeY.span, tama::hal::kStickAdcBits);
+      // This command sleeps for two seconds on purpose, so keep that out of the
+      // frame statistics rather than reporting a 1.9 s frame that is really a
+      // debugging aid.
+      g_gov.skipNextFrame();
       return false;
     }
     case 'b': in.button = true; in.pressed = true; return true;
