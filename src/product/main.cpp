@@ -14,6 +14,7 @@
 #include "app/app.h"
 #include "core/governor.h"
 #include "core/save.h"
+#include "app/builtin_comic.h"
 #include "app/builtin_songs.h"
 #include "core/song.h"
 #include "gfx/canvas.h"
@@ -99,6 +100,82 @@ const char* g_songNamePtrs[tama::app::kMaxSongs];
 char g_songText[4096];
 
 uint8_t scanSongs();
+
+// Comics work the same way as music: the firmware brings its own, because the
+// card is on SPI1 and never appears as a host drive. The whole file is held in
+// RAM while it is open - one page of art is decoded straight into the panel
+// canvas, so this buffer is the only cost, and the sample is 13 KB.
+constexpr const char* kComicDir = "/tama/comics";
+constexpr uint32_t kComicBufferBytes = 32 * 1024;   // about ten pages of art
+uint8_t g_comicBytes[kComicBufferBytes];
+
+void installComicIfEmpty() {
+  FsFile dir = sd.open(kComicDir);
+  if (dir) {
+    FsFile entry;
+    bool any = false;
+    while (!any && entry.openNext(&dir, O_RDONLY)) {
+      char name[64];
+      entry.getName(name, sizeof name);
+      entry.close();
+      const size_t len = strlen(name);
+      if (len > 4 && strcmp(name + len - 4, ".tbc") == 0) any = true;
+    }
+    dir.close();
+    if (any) return;
+  }
+  char path[64];
+  snprintf(path, sizeof path, "%s/%s", kComicDir, tama::kBuiltinComicFile);
+  FsFile f = sd.open(path, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!f) {
+    Serial.printf("comic: cannot write %s\n", path);
+    return;
+  }
+  const size_t wrote = f.write(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+  f.close();
+  Serial.printf("comic: installed %s (%u of %u bytes)\n", path, static_cast<unsigned>(wrote),
+                static_cast<unsigned>(tama::kBuiltinComicBytes));
+}
+
+// The first .tbc in the folder, in whatever order the card gives them. Several
+// comics with a chooser is the next step; the format already holds them.
+void loadFirstComic() {
+  FsFile dir = sd.open(kComicDir);
+  if (!dir) {
+    app.setComic(nullptr, 0);
+    Serial.println("comic: no comics folder");
+    return;
+  }
+  FsFile entry;
+  while (entry.openNext(&dir, O_RDONLY)) {
+    char name[64];
+    entry.getName(name, sizeof name);
+    const size_t len = strlen(name);
+    if (len <= 4 || strcmp(name + len - 4, ".tbc") != 0) {
+      entry.close();
+      continue;
+    }
+    const int size = static_cast<int>(entry.size());
+    if (size <= 0 || static_cast<uint32_t>(size) > kComicBufferBytes) {
+      Serial.printf("comic: %s is %d bytes, buffer is %u\n", name, size,
+                    static_cast<unsigned>(kComicBufferBytes));
+      entry.close();
+      dir.close();
+      app.setComic(nullptr, 0);
+      return;
+    }
+    const int got = static_cast<int>(entry.read(g_comicBytes, static_cast<size_t>(size)));
+    entry.close();
+    dir.close();
+    app.setComic(g_comicBytes, static_cast<uint32_t>(got));
+    Serial.printf("comic: loaded %s (%d bytes, %u pages, error=%d)\n", name, got,
+                  static_cast<unsigned>(app.comicPages()), static_cast<int>(app.comicError()));
+    return;
+  }
+  dir.close();
+  app.setComic(nullptr, 0);
+  Serial.println("comic: no .tbc on the card");
+}
 
 // The card is on SPI1 and never appears as a host drive, so the firmware brings
 // its own tracks: on a card with no music folder contents, it writes the two
@@ -615,9 +692,11 @@ void setup() {
     g_songCount = scanSongs();
     app.setSongList(g_songNamePtrs, g_songCount);
     Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
+    installComicIfEmpty();
   }
   loadDisplayConfig();
   app.begin(micros());
+  if (g_mounted) loadFirstComic();
   loadSave();
 
   // Hold the stick up while powering on to enter display tuning. Checked over a

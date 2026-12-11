@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 
+#include "core/comic.h"
 #include "core/minigame.h"
 #include "core/pet.h"
 #include "core/save.h"
@@ -25,12 +26,12 @@
 namespace tama {
 namespace app {
 
-enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music };
+enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music, Comic };
 
 // Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music. New items go on the end so
 // that adding one never moves the entries the tests and the simulator navigate
 // to - which it did the first time.
-constexpr uint8_t kMenuItems = 8;
+constexpr uint8_t kMenuItems = 9;
 
 // How long a game shows its instruction before the clock starts. The panel is
 // small: an instruction drawn over a field that is already moving hides the
@@ -98,6 +99,17 @@ class App {
 
   // The running game's one-line instruction, while it is still worth showing.
   const char* gameHint() const;
+
+  // --- comics ---
+  // A comic is a file on the card (or the built-in sample in flash). The app
+  // holds a borrowed pointer and decodes a page straight into the panel canvas,
+  // so a full page of art costs no RAM of its own.
+  void setComic(const uint8_t* bytes, uint32_t length);
+  ComicError comicError() const { return comicError_; }
+  uint16_t comicPages() const { return comic_.pages; }
+  uint16_t comicPage() const { return comicPage_; }
+  // Test hook, the same shape as playGame: open a comic at page `page`.
+  void openComic(uint16_t page);
   bool songPlaying() const { return player_.playing() && !player_.paused(); }
 
   // --- saving ---
@@ -152,6 +164,15 @@ class App {
   uint8_t songIndex_ = 0;
   uint8_t songRequest_ = 0xFF;
   float gameClock_ = 0.0f;   // seconds into the current run
+
+  // comics
+  void tickComic(float dt, const Input& in);
+  const uint8_t* comicBytes_ = nullptr;
+  uint32_t comicLength_ = 0;
+  ComicHeader comic_ = {};
+  ComicCursor comicCursor_ = {};
+  ComicError comicError_ = ComicError::NoPages;
+  uint16_t comicPage_ = 0;
   bool songLoaded_ = false;
   Song song_;
   SongPlayer player_;

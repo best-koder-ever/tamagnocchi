@@ -6,7 +6,7 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 
 ## Where things stand
 
-- **Everything is committed**; `tools/check.sh` is the gate: 580 host checks, nine
+- **Everything is committed**; `tools/check.sh` is the gate: 623 host checks, ten
   golden images, the playable simulator, and the pico build. All green.
 - **The board is running the product firmware** at 30 fps, level 0, with the pet
   on the home screen: `GOV p50=15000us p99=24000us over=1/1549 level=0` and a
@@ -21,12 +21,12 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 
 ## Next up
 
-- [ ] **M1 - the 3-wire link.** Pico GP0/GP1 to S3 GPIO12/11 plus GND, 115200.
+- [ ] ~~**M1 - the 3-wire link.** Pico GP0/GP1 to S3 GPIO12/11 plus GND, 115200.~~
+      Dropped with the S3.
       `HELLO` + `PING`, CRC counter on the OLED. Gate: 1000 frames, zero errors,
       survives unplug and replug without a reset.
 - [ ] **M2 - the pet moves to the Pico.** Screens, joystick and speaker are
-      already there; the S3 becomes the radio. Gate: 30 fps on TFT A, OLED shows
-      age and mood, link loss only stops time sync.
+      already there. Gate: 30 fps on TFT A, the card survives a link loss.
 - [x] **M2 - coins from play.** `core/session` bridges a finished run to the
       wallet and the pet: the daily cap, the per-game first-play bonus and the
       happiness reward all live in tested code. The payout rate was wrong and is
@@ -116,6 +116,15 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       test for ping-pong, a uint32 overflow faked a 3x rate error, and `delay()`
       yields to USB and made a good engine look five times slow.
 
+## The S3 is not part of this build
+
+The ESP32-S3 companion (its OLED, its microphone, music streamed over the link)
+was dropped: the toy is the Pico, two TFTs, the joystick, the button, the PAM and
+the SD card, all in one box. Any plan line that still mentions the S3 is history,
+not a to-do. [architecture.md](docs/architecture.md) keeps the old design notes
+because the reasoning is still useful, but nothing in this list depends on that
+board any more.
+
 ## Hardware to add
 
 Ordered by fun per hour of work. Costs are rough and all small.
@@ -128,14 +137,17 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] **Vibration motor** - coin ERM through one transistor on **Pico GP2**.
       PWM so the strength can vary; flyback diode across the motor.
       Unlocks: a heartbeat you can feel, feeding, alarms.
-- [ ] **S3 music into the PAM** - GPIO7, hardware PDM at 1-3 MHz, summed into
+- [ ] ~~**S3 music into the PAM**~~ - dropped with the S3. Music is the card's,
+      played by `core/song` through the same mixer as everything else.
+      (Original note: GPIO7, hardware PDM at 1-3 MHz, summed into
       `L` through its own 4k7 + 1 uF. Four parts, all already owned. Do it after
       M4 and the link. Sheet:
       [wiring-pico-s3-audio-sum.svg](docs/wiring/wiring-pico-s3-audio-sum.svg),
       reasoning in [architecture.md](docs/architecture.md) section 17.
       Unlocks: music that is not limited by the Pico's flash, and effects on top
       of it.
-- [ ] **I2S microphone** (INMP441) - **S3 GPIO8/9/10**, already reserved.
+- [ ] **I2S microphone** (INMP441) - no pins reserved for it on the Pico any
+      more; it would need the free ADC/PIO pins listed in pins.md.
       Unlocks: the pet hears you - noise level now, clap or whistle later.
 - [ ] **IMU** (MPU6050 / LSM6DS3) on the sensor I2C bus, **Pico GP4/5**.
       Unlocks: tilt to play, turn it over, step counting.
@@ -145,7 +157,7 @@ Ordered by fun per hour of work. Costs are rough and all small.
       Unlocks: the pet notices the room.
 - [ ] **NeoPixel ring** on **Pico GP8** (PIO driven).
       Unlocks: mood glow through the case.
-- [ ] **Fuel gauge** (MAX17048, I2C on the S3) - with M5.
+- [ ] **Fuel gauge** (MAX17048, I2C on the Pico's free pins) - with M5.
       Unlocks: a battery percentage that is actually true.
 - [ ] **NFC reader** (RC522 or PN532) - *maybe, much later, if at all*.
       Unlocks: feed the pet with cards or tags.
@@ -164,7 +176,7 @@ Ordered by fun per hour of work. Costs are rough and all small.
 ## Gameplay and software
 
 - [ ] Two pets notice each other over BLE and swap a mood byte - no hardware.
-- [ ] Seven-day mood sparkline on the S3's OLED from stored history.
+- [ ] Seven-day mood sparkline in `Screen::Stats`, from the stored history.
 - [ ] Web dashboard with a "feed" button (phase P2).
 - [ ] OTA updates once Wi-Fi is up: the toy can ship before it is finished.
 - [ ] Voice: record a phrase on the phone, store on the SD, play it through the
@@ -180,8 +192,14 @@ Ordered by fun per hour of work. Costs are rough and all small.
       `testGamesArePlayableByAHand` to keep it that way. Details in
       [minigames.md](docs/minigames.md) and
       [DEV-LOOP.md](docs/DEV-LOOP.md).
-- [ ] More mini-games on the TFT; high scores on the S3. Next judged against
-      portrait: a comic reader, then whatever the toy is missing.
+- [x] **Comics on the card.** `.tbc` in `comics/`, opened from Menu -> Comics,
+      RLE pages decoded straight into the panel canvas, a sample comic drawn by
+      the generator and installed to the card on first boot. Format, licence
+      rules and limits in [comics.md](docs/comics.md).
+- [ ] A chooser for several comics: the reader opens the first `.tbc` it finds.
+- [ ] High scores kept per game in the save record, shown on the game list.
+- [ ] More mini-games. Next judged against portrait: whatever the toy is
+      missing; the comic reader is the current milestone.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 
@@ -197,7 +215,7 @@ Ordered by fun per hour of work. Costs are rough and all small.
 
 - [x] Two 1.8" TFTs on one SPI bus, both verified live.
 - [x] KY-023 joystick, centred and de-inverted.
-- [x] SSD1306 OLED on the S3 with a status card.
+- [x] ~~SSD1306 OLED on the S3 with a status card.~~ Went with the S3.
 - [x] Passive piezo with an anti-pop duty limit.
 - [x] Bare-pin speaker on GP6/GP7, 12-bit PWM.
 - [x] Amplified audio: PAM8403, 130 kHz carrier, divider, 20 s original track.

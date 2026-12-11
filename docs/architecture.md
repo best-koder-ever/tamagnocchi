@@ -1,6 +1,13 @@
-# Architecture: both boards, all the time
+# Architecture: the design, and why it went where it did
 
-> **Status: proposed.** No firmware has been written against this plan yet.
+> **The ESP32-S3 is not part of this build.** The two-board design (Pico + S3)
+> was dropped in favour of a single Pico: two TFTs, the joystick, the button, the
+> PAM8403 and the microSD card, in one box. The S3 notes below are kept because
+> the reasoning about links, audio summing and power is still worth reading, but
+> nothing here depends on that board any more. `TODO.md` is the live list.
+
+> **Status: the Pico half is built and running.** The app, the panels, the card,
+> the audio engine and the frame governor all exist; the S3 half never will.
 
 The goal is not "one brain plus a helper". Both processors must be doing useful
 work every frame, and each must own the things it is measurably better at.

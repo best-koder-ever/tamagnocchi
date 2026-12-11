@@ -36,6 +36,9 @@ constexpr int8_t kNavDeadzone = 40;
 constexpr int8_t kBackDeflection = -50;
 constexpr float kRepeatDelay = 0.20f;
 constexpr float kBackHoldTime = 0.35f;
+// Reading speed, not repeat speed: a held stick turns a page about every half
+// second, which is enough to read a panel and slow enough not to skip one.
+constexpr float kComicRepeat = 0.5f;
 
 uint16_t barColour(float v) {
   if (v < 25.0f) return kBad;
@@ -80,7 +83,8 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 
 const char* App::menuLabel(uint8_t i) const {
   static const char* const kLabels[kMenuItems] = {"Feed", "Play",  "Clean", "Nuzzle",
-                                                  "Shop", "Stats", "Heal", "Music"};
+                                                  "Shop", "Stats", "Heal", "Music",
+                                                  "Comics"};
   return i < kMenuItems ? kLabels[i] : "";
 }
 
@@ -258,6 +262,7 @@ Screen App::parentOf(Screen screen) {
     case Screen::Shop:
     case Screen::Stats:
     case Screen::Music:
+    case Screen::Comic:
       return screen == Screen::Menu ? Screen::Home : Screen::Menu;
     case Screen::Game:
     case Screen::Result:
@@ -378,6 +383,13 @@ void App::activate() {
         case 4: screen_ = Screen::Shop; sel_ = 0; break;
         case 5: screen_ = Screen::Stats; sel_ = 0; break;
         case 7: screen_ = Screen::Music; sel_ = 0; requestSong(songCount_ == 0 ? 0xFF : 0); break;
+        case 8:
+          screen_ = Screen::Comic;
+          sel_ = 0;
+          comicCursor_.begin(comic_.pages);
+          comicPage_ = 0;
+          sfx_ = Sfx::Blip;
+          break;
         case 6:
           if (useBestItem(ItemKind::Health)) {
             note("better!");
@@ -421,6 +433,10 @@ void App::activate() {
       // The button is play/pause there, not "activate".
       break;
 
+    case Screen::Comic:
+      // The button turns the page, which tickComic already does from the edge.
+      break;
+
     case Screen::Result:
       // Back to the game list, so playing again is one press away.
       screen_ = Screen::Games;
@@ -439,6 +455,52 @@ void App::activate() {
 // ---------------------------------------------------------------------------
 // update
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// comics
+// ---------------------------------------------------------------------------
+
+void App::setComic(const uint8_t* bytes, uint32_t length) {
+  comicBytes_ = bytes;
+  comicLength_ = bytes == nullptr ? 0 : length;
+  comicError_ = parseComicHeader(comicBytes_, comicLength_, comic_);
+  comicCursor_.begin(comicError_ == ComicError::None ? comic_.pages : 0);
+  comicPage_ = 0;
+}
+
+void App::openComic(uint16_t page) {
+  screen_ = Screen::Comic;
+  comicCursor_.begin(comic_.pages);
+  comicCursor_.page = page < comic_.pages ? page : 0;
+  comicPage_ = comicCursor_.page;
+}
+
+void App::tickComic(float dt, const Input& in) {
+  if (navTimer_ > 0.0f) navTimer_ -= dt;
+  const bool advance = in.x >= kNavDeadzone || in.y <= -kNavDeadzone || in.pressed;
+  const bool back = in.y >= kNavDeadzone;
+  if (navTimer_ > 0.0f) {
+    // A held direction turns pages at a readable rate rather than as fast as the
+    // stick repeats.
+    return;
+  }
+  if (advance) {
+    const uint16_t before = comicCursor_.page;
+    comicCursor_.next();
+    if (comicCursor_.page != before) {
+      sfx_ = Sfx::Blip;
+      navTimer_ = kComicRepeat;
+    }
+  } else if (back) {
+    const uint16_t before = comicCursor_.page;
+    comicCursor_.previous();
+    if (comicCursor_.page != before) {
+      sfx_ = Sfx::Blip;
+      navTimer_ = kComicRepeat;
+    }
+  }
+  comicPage_ = comicCursor_.page;
+}
 
 void App::tickGame(float dt, const Input& in) {
   gameClock_ += dt;
@@ -483,6 +545,12 @@ void App::tick(float dt, const Input& in) {
   if (screen_ == Screen::Music) {
     handleBack(dt, in);
     if (screen_ == Screen::Music) tickMusic(dt, in);   // back may have left it
+    return;
+  }
+
+  if (screen_ == Screen::Comic) {
+    handleBack(dt, in);
+    if (screen_ == Screen::Comic) tickComic(dt, in);
     return;
   }
 
@@ -589,10 +657,19 @@ void App::drawMain(gfx::Canvas& c) const {
 
     case Screen::Menu: {
       gfx::drawTextCentred(c, "what now?", 64, 4, kAccent, kNoteScale);
-      // Seven items at a readable size: 10 px of text on a 16 px stride, which
-      // is the smallest gap that still reads as a list.
-      for (uint8_t i = 0; i < kMenuItems; ++i) {
-        const int16_t y = static_cast<int16_t>(20 + i * 16);
+      // Eight rows fit between the title and the footer: 10 px of text on a
+      // 16 px stride from y=20. The ninth item went under "left = back", so the
+      // list scrolls a window around the cursor - the same fix the game list
+      // needed when the sixth game arrived.
+      constexpr uint8_t kMenuRows = 8;
+      int16_t first = static_cast<int16_t>(sel_) - kMenuRows + 1;
+      if (first < 0) first = 0;
+      if (first > static_cast<int16_t>(kMenuItems) - kMenuRows) {
+        first = static_cast<int16_t>(kMenuItems) - kMenuRows;
+      }
+      for (uint8_t row = 0; row < kMenuRows && first + row < kMenuItems; ++row) {
+        const uint8_t i = static_cast<uint8_t>(first + row);
+        const int16_t y = static_cast<int16_t>(20 + row * 16);
         const bool on = i == sel_;
         if (on) c.rect(4, static_cast<int16_t>(y - 3), 120, 16, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 1), kAccent);
@@ -691,6 +768,31 @@ void App::drawMain(gfx::Canvas& c) const {
       snprintf(buf, sizeof buf, "%u coins total", static_cast<unsigned>(wallet_.coins));
       gfx::drawTextCentred(c, buf, 64, 106, kDim, kNoteScale);
       gfx::drawTextCentred(c, "press to go on", 64, 130, kDim, kNoteScale);
+      break;
+    }
+
+    case Screen::Comic: {
+      // Straight into the panel's own buffer: a full page of art costs no RAM.
+      if (comicError_ != ComicError::None) {
+        c.fill(gfx::rgb565(26, 24, 30));
+        gfx::drawTextCentred(c, "no comics yet", 64, 60, kInk, kNoteScale);
+        if (comicError_ != ComicError::NoPages) {
+          gfx::drawTextCentred(c, comicErrorText(comicError_), 64, 84, kBad, 1);
+        }
+        gfx::drawTextCentred(c, "put .tbc in comics/", 64, 128, kDim, 1);
+        break;
+      }
+      if (!decodeComicPage(comicBytes_, comicLength_, comic_, comicPage_, c.data())) {
+        c.fill(gfx::rgb565(26, 24, 30));
+        gfx::drawTextCentred(c, "that page is broken", 64, 70, kBad, kNoteScale);
+        break;
+      }
+      // The page number, in a strip of its own so it never sits on the art.
+      c.rect(0, gfx::kPanelHeight - 10, gfx::kPanelWidth, 10, gfx::rgb565(18, 16, 22));
+      char buf[24];
+      snprintf(buf, sizeof buf, "page %u of %u", static_cast<unsigned>(comicPage_ + 1),
+               static_cast<unsigned>(comic_.pages));
+      gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, kDim, 1);
       break;
     }
 

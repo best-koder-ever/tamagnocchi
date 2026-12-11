@@ -1,0 +1,86 @@
+# Comics on the card
+
+A comic is a `.tbc` file in `comics/` on the SD card. It opens from **Menu ->
+Comics**, and the stick turns the pages: down or right goes forward, up goes
+back, holding left leaves. The page number sits in a strip at the bottom so it
+never lands on the art.
+
+## The format, and why it is not just PNGs
+
+| Bytes | What |
+| --- | --- |
+| 0-3 | `TBC1` |
+| 4-5 | page count (1-64) |
+| 6-7 | width, must be 128 |
+| 8-9 | height, must be 160 |
+| 10-11 | reserved, zero |
+| 12... | one `u32` byte offset per page |
+| ... | the pages |
+
+A page is a run-length stream of `(u16 colour, u16 count)` pairs, RGB565,
+little-endian, that must add up to exactly 128 x 160 = 20 480 pixels.
+
+The panels are 128x160 and the card reads at about 1 MB/s, so a raw page is
+40 960 bytes and a twenty-page comic would be 800 KB and a quarter of a second
+per turn. Comic art is flat colour and big shapes, so the runs are long: the
+sample comes out at **12 888 bytes for four pages, 7.9 % of raw**.
+
+The reader decodes a page *straight into the panel canvas* (`Canvas::data()`), so
+a page of art costs no RAM of its own. The whole file is held in one 32 KB static
+buffer while it is open - about ten pages - and a bigger file is refused with a
+printed reason rather than half-read.
+
+Everything is parsed in `core/comic` rather than in the driver, which is what
+makes the failure modes testable on the desktop. `testComicFormat` proves the
+round trip and every refusal: a stub, a renamed PNG, a comic with no pages, a
+page that is not 128 px wide, an offset past the end of the file, and a file
+truncated mid-page. Each one has its own sentence, because "cannot read it" tells
+nobody whether to reformat the card or to stop renaming PNGs.
+
+## Making one
+
+```sh
+tools/make_comic.py --images mypages/ --out data/comics/my-comic.tbc
+tools/make_comic.py --demo data/comics/first-day.tbc          # the sample
+tools/make_comic.py --emit-c data/comics/first-day.tbc include/app/builtin_comic.h
+```
+
+`--images` takes a folder of PNG/JPG/BMP/GIF, sorted by name, letterboxes each
+one to 128x160 keeping its aspect ratio, and quantises to RGB565. Anything that
+is not already roughly 128x160 will lose detail: this is a 1.8" panel, and a
+manga page squeezed onto it is unreadable. **Panel-per-page is the format that
+works** - crop a page into panels, one image each, and the stick becomes the
+panel timing.
+
+**Only convert what you have the right to use.** The sample comic
+(`data/comics/first-day.tbc`) is drawn by `tools/make_comic.py` itself - four
+pages of the rat's first day - so it belongs to this project and can be changed
+freely. Copyrighted manga (Demon Slayer and friends) is not something this repo
+will fetch or ship. Sources that are fine:
+
+- public-domain comics (US works published before 1929, and anything whose
+  copyright was not renewed),
+- work licensed CC0 or CC-BY - check the licence for the specific title,
+- your own drawings, photographs or screenshots.
+
+## What the firmware does with it
+
+The card is on SPI1 and never appears as a host drive, so the toy brings its own
+comic the same way it brings its songs: on a card with no `.tbc` in `comics/`, it
+writes the built-in sample there at boot, and logs it. Then it loads the first
+`.tbc` it finds and hands the bytes to the app, which parses the header and keeps
+a borrowed pointer.
+
+Serial, at 115200: `comic: installed /tama/comics/first-day.tbc (12888 of 12888
+bytes)` and `comic: loaded first-day.tbc (12888 bytes, 4 pages, error=0)`.
+
+## Next
+
+- **A chooser.** The card can hold several comics; the reader currently opens the
+  first one. A list screen over `comics/` is the missing piece, and the format
+  and the app's catalogue already have room for it.
+- **Panel-by-panel timing.** A `.tbc` variant where each panel also carries how
+  long it should stay up, so the toy can play a story at its own pace.
+- **Half-panel pages.** 128x160 in portrait is narrow for a full page; two panels
+  stacked, or a landscape panel cropped to 128x80, reads better. Both are just
+  pages as far as the format is concerned.

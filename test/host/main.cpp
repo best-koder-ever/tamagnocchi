@@ -26,6 +26,8 @@
 #include "gfx/font.h"
 #include "gfx/sprite.h"
 #include "core/save.h"
+#include "app/builtin_comic.h"
+#include "core/comic.h"
 #include "core/minigame.h"
 #include "core/shop.h"
 
@@ -1361,6 +1363,204 @@ void testEveryGameDrawsItsTextOnThePanel() {
   }
 }
 
+// A comic is a file on somebody's card, so every way it can be wrong has to end
+// in a message on the screen rather than in garbage. The format is one
+// implementation, used by the writer here and by the reader on the device.
+void testComicFormat() {
+  section("comic: the container round-trips, and refuses nonsense");
+
+  constexpr uint32_t kPageBytes = tama::kComicPixels * 4;   // worst case of runs
+  static std::vector<uint8_t> blob(64u * 1024u);
+  static std::vector<uint16_t> page(tama::kComicPixels);
+  static std::vector<uint16_t> back(tama::kComicPixels);
+
+  // Two pages: flat bands, so the runs are long, plus one page of noise.
+  uint32_t lengths[2];
+  for (uint16_t p = 0; p < 2; ++p) {
+    for (uint32_t i = 0; i < tama::kComicPixels; ++i) {
+      const uint16_t band = static_cast<uint16_t>((i / 512) % 7);
+      page[i] = static_cast<uint16_t>(band * 0x1111 + p * 0x0100);
+    }
+    lengths[p] = tama::encodeComicPage(page.data(), blob.data() + 4096, kPageBytes);
+    check(lengths[p] > 0, "a page encodes");
+  }
+  uint8_t header[tama::kComicHeaderBytes + 8];
+  uint32_t offsets[2];
+  tama::writeComicHeader(header, 2, lengths, offsets);
+  std::memcpy(blob.data(), header, sizeof header);
+  std::memcpy(blob.data() + offsets[0], blob.data() + 4096, lengths[0]);
+  std::memcpy(blob.data() + offsets[1], blob.data() + 4096, lengths[1]);
+  const uint32_t total = offsets[1] + lengths[1];
+
+  tama::ComicHeader parsed;
+  check(tama::parseComicHeader(blob.data(), total, parsed) == tama::ComicError::None,
+        "the header parses");
+  check(parsed.pages == 2, "two pages");
+  check(parsed.width == 128 && parsed.height == 160, "128x160");
+  check(parsed.pageOffset[0] == tama::kComicHeaderBytes + 8, "the first page follows the table");
+  check(parsed.pageOffset[1] == parsed.pageOffset[0] + lengths[0], "the second follows the first");
+
+  // And the pixels survive the round trip exactly, which is the whole point.
+  check(tama::decodeComicPage(blob.data(), total, parsed, 1, back.data()), "page 2 decodes");
+  if (tama::decodeComicPage(blob.data(), total, parsed, 1, back.data())) {
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < tama::kComicPixels; ++i) {
+      if (back[i] != page[i]) ++wrong;
+    }
+    char msg[80];
+    snprintf(msg, sizeof msg, "the decoded page matches what was encoded (%u wrong)", wrong);
+    check(wrong == 0, msg);
+  }
+
+  // Every refusal has its own words, because "cannot read it" tells nobody
+  // whether to reformat the card or to stop renaming PNGs.
+  auto refuses = [&](tama::ComicError want, const char* what, const uint8_t* bytes, uint32_t len) {
+    tama::ComicHeader h;
+    const tama::ComicError got = tama::parseComicHeader(bytes, len, h);
+    char msg[96];
+    snprintf(msg, sizeof msg, "refuses %s (%s)", what, tama::comicErrorText(want));
+    check(got == want, msg);
+    check(tama::comicErrorText(want)[0] != '\0', "and says why");
+  };
+  refuses(tama::ComicError::TooShort, "a stub", blob.data(), 6);
+  {
+    std::vector<uint8_t> bad(blob.begin(), blob.begin() + total);
+    bad[0] = 'P';
+    refuses(tama::ComicError::BadMagic, "a renamed PNG", bad.data(), total);
+  }
+  {
+    std::vector<uint8_t> bad(blob.begin(), blob.begin() + total);
+    bad[4] = 0;   // pages = 0
+    refuses(tama::ComicError::NoPages, "a comic with no pages", bad.data(), total);
+  }
+  {
+    std::vector<uint8_t> bad(blob.begin(), blob.begin() + total);
+    bad[6] = 64;  // width = 64
+    refuses(tama::ComicError::WrongSize, "a 64 px wide page", bad.data(), total);
+  }
+  {
+    std::vector<uint8_t> bad(blob.begin(), blob.begin() + total);
+    bad[tama::kComicHeaderBytes] = 0xFF;   // offset[0] = 0x...FF, past the end
+    bad[tama::kComicHeaderBytes + 3] = 0x7F;
+    refuses(tama::ComicError::PageOutOfRange, "a page that is not there", bad.data(), total);
+  }
+  {
+    std::vector<uint8_t> bad(blob.begin(), blob.begin() + total - 8);
+    tama::ComicHeader h;
+    const tama::ComicError e = tama::parseComicHeader(bad.data(), total - 8, h);
+    check(e == tama::ComicError::None, "a truncated tail only fails when a page is read");
+    check(!tama::decodeComicPage(bad.data(), total - 8, h, 1, back.data()),
+          "and that page is refused at decode time");
+  }
+
+  // Pages turn like a book: no wrapping, so holding right on the last page
+  // cannot loop for ever.
+  tama::ComicCursor cursor;
+  cursor.begin(3);
+  check(cursor.page == 0 && !cursor.atEnd(), "it opens on page 1");
+  cursor.previous();
+  check(cursor.page == 0, "and there is nothing before page 1");
+  cursor.next();
+  cursor.next();
+  check(cursor.page == 2 && cursor.atEnd(), "two pushes reach the last page");
+  cursor.next();
+  check(cursor.page == 2, "and it stops there");
+  cursor.begin(0);
+  cursor.next();
+  check(cursor.page == 0, "a comic with no pages cannot be paged");
+}
+
+// The reader itself, driven through the app: the pages turn, the last page
+// stops, the footer is readable, and a broken file says so instead of drawing
+// whatever was in the buffer.
+void testAppComic() {
+  section("app: the comic reader");
+
+  static uint16_t bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas a(bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas b(bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  tama::app::App app;
+  app.begin(4242);
+  app.setComic(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+  check(app.comicError() == tama::ComicError::None, "the built-in comic parses");
+  check(app.comicPages() >= 2, "and has pages to read");
+
+  tama::gfx::resetTextGuard();
+  app.openComic(0);
+  app.drawTop(a);
+  app.drawMain(b);
+  check(app.screen() == tama::app::Screen::Comic, "the reader opened");
+  check(tama::gfx::textGuard().clipped == 0, "the page number fits the panel");
+
+  // The art really landed in the panel: a page of this comic is not one colour.
+  uint16_t seen[8] = {};
+  int distinct = 0;
+  for (int i = 0; i < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++i) {
+    bool known = false;
+    for (int k = 0; k < distinct; ++k) {
+      if (seen[k] == bufB[i]) known = true;
+    }
+    if (!known && distinct < 8) seen[distinct++] = bufB[i];
+  }
+  check(distinct >= 4, "the page is drawn, not left blank");
+
+  // Down or right turns a page; up turns back; the last page is the last page.
+  auto push = [&app](int8_t x, int8_t y) {
+    tama::Input in;
+    in.x = x;
+    in.y = y;
+    app.tick(1.0f / 30.0f, in);
+    tama::Input none;
+    for (int i = 0; i < 20; ++i) app.tick(1.0f / 30.0f, none);   // let the repeat timer go
+  };
+
+  check(app.comicPage() == 0, "it opens on the first page");
+  push(0, -100);
+  check(app.comicPage() == 1, "down turns to page 2");
+  push(100, 0);
+  check(app.comicPage() == 2, "right turns to page 3");
+  push(0, 100);
+  check(app.comicPage() == 1, "up turns back");
+
+  for (int i = 0; i < 12; ++i) push(0, -100);
+  check(app.comicPage() + 1 == app.comicPages(), "it stops on the last page");
+  check(app.screen() == tama::app::Screen::Comic, "and stays there");
+
+  // Holding left leaves, like every other screen - and holding it long enough
+  // goes back twice, so this holds until the screen changes rather than for a
+  // fixed count that happens to land on the right one.
+  {
+    tama::Input in;
+    in.x = -100;
+    for (int i = 0; i < 30 && app.screen() == tama::app::Screen::Comic; ++i) {
+      app.tick(1.0f / 30.0f, in);
+    }
+    check(app.screen() == tama::app::Screen::Menu, "holding left goes back");
+  }
+
+  // A file that is not a comic must not be drawn as one.
+  static const uint8_t junk[40] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 1, 2, 3};
+  tama::app::App broken;
+  broken.begin(4242);
+  broken.setComic(junk, sizeof junk);
+  check(broken.comicError() == tama::ComicError::BadMagic, "a PNG is refused by name");
+  broken.openComic(0);
+  broken.drawMain(b);
+  check(broken.comicPages() == 0, "and there is nothing to turn to");
+
+  // No comic at all is a message, not a crash.
+  tama::app::App none;
+  none.begin(4242);
+  none.setComic(nullptr, 0);
+  check(none.comicError() != tama::ComicError::None, "no card file is an error, not silence");
+  none.openComic(0);
+  tama::gfx::resetTextGuard();
+  none.drawMain(b);
+  check(tama::gfx::textGuard().clipped == 0, "the message fits the panel");
+}
+
 // The stick did nothing on the board while the button worked, and this is why:
 // the mapping divided by a 12-bit full scale while the core's default ADC is 10
 // bits, so a full push produced 28 of the 100 units the app needs.
@@ -2363,6 +2563,8 @@ int main() {
   testTextFitsEveryScreen();
   testEveryGameDrawsItsTextOnThePanel();
   testEveryMazeCanBeFinished();
+  testComicFormat();
+  testAppComic();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();
   testAppActions();

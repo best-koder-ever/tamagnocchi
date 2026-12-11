@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/builtin_comic.h"
 #include "core/minigame.h"
 #include "core/song.h"
 #include "gfx/canvas.h"
@@ -118,6 +119,17 @@ bool driveTo(App& app, const char* screen) {
     }
     tama::Input in;
     for (int i = 0; i < 90; ++i) app.tick(kDt, in);   // a second and a half in
+    return true;
+  }
+  if (std::strcmp(screen, "comic") == 0) {
+    // The reader, on the built-in sample: no card needed, because the sample
+    // ships in flash and is the same .tbc the installer writes.
+    app.setComic(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+    press(app);          // -> menu
+    move(app, 8);        // -> Comics
+    press(app);          // open the reader
+    tama::Input in;
+    for (int i = 0; i < 6; ++i) app.tick(kDt, in);
     return true;
   }
   if (std::strcmp(screen, "simon") == 0) {
