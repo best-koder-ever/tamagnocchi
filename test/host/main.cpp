@@ -14,6 +14,7 @@
 
 #include "core/pet.h"
 #include "core/save.h"
+#include "core/minigame.h"
 #include "core/shop.h"
 
 namespace {
@@ -501,6 +502,60 @@ void testNeglectIsSurvivable() {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+void testMinigames() {
+  section("minigames (plan 6)");
+  check(tama::minigameCount() >= 2, "at least two games in the catalogue");
+  check(tama::minigameIndexOf("Cheese Rush") != 0xFF, "Cheese Rush is registered");
+  check(tama::minigameIndexOf("Nuzzle") != 0xFF, "Nuzzle is registered");
+  check(tama::makeMinigame(99) == nullptr, "an out-of-range index is refused");
+
+  // Cheese Rush: a run is deterministic from its seed, and collecting scores.
+  tama::Minigame* rush = tama::makeMinigame(tama::minigameIndexOf("Cheese Rush"));
+  check(rush != nullptr, "Cheese Rush can be created");
+  if (rush != nullptr) {
+    rush->reset(1234);
+    check(!rush->finished(), "a fresh run is not finished");
+    tama::Input in;
+    in.x = 0;
+    in.y = 0;
+    // Run the full 30 s with no input: the timer must end the run.
+    for (int i = 0; i < 31 * 60; ++i) rush->update(in, 1.0f / 60.0f);
+    check(rush->finished(), "the timer ends the run");
+    check(rush->score() <= 100000, "score is a sane value");
+
+    // Two identical seeds must produce identical scores with identical input.
+    rush->reset(777);
+    for (int i = 0; i < 600; ++i) rush->update(in, 1.0f / 60.0f);
+    const uint32_t a = rush->score();
+    rush->reset(777);
+    for (int i = 0; i < 600; ++i) rush->update(in, 1.0f / 60.0f);
+    check(a == rush->score(), "the same seed replays identically");
+
+    // Drawing must not crash or run off the panel.
+    uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+    tama::gfx::Canvas canvas(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+    rush->draw(canvas);
+    check(true, "Cheese Rush draws without crashing");
+  }
+
+  // Nuzzle: reversing the stick scores, holding one direction does not.
+  tama::Minigame* nuzzle = tama::makeMinigame(tama::minigameIndexOf("Nuzzle"));
+  check(nuzzle != nullptr, "Nuzzle can be created");
+  if (nuzzle != nullptr) {
+    nuzzle->reset(1);
+    tama::Input in;
+    in.x = 90;
+    in.y = 0;
+    for (int i = 0; i < 30; ++i) nuzzle->update(in, 1.0f / 60.0f);
+    check(nuzzle->score() == 0, "holding one direction does not score");
+    in.x = -90;
+    nuzzle->update(in, 1.0f / 60.0f);
+    check(nuzzle->score() == 8, "reversing direction scores a stroke");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -523,6 +578,7 @@ int main() {
   testFuzzInvariants();
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
+  testMinigames();
 
   std::printf("\n%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

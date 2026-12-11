@@ -26,7 +26,7 @@ jobs:
       - name: Core rules, shop and save (host)
         run: |
           g++ -std=c++17 -Wall -Wextra -Iinclude \
-              src/core/pet.cpp src/core/shop.cpp src/core/save.cpp \
+              src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp \
               test/host/main.cpp -o host_test
           ./host_test
 

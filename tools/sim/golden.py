@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Golden-image test for the two panels.
 
-Renders a known frame with the simulator and compares it byte-for-byte against
-the committed hash. Art and layout changes are then deliberate: either they are
-intended and you refresh the hash, or they are accidents and this fails.
+Renders each known scene with the simulator and compares it byte-for-byte
+against a committed hash. Art and layout changes are then deliberate: either
+they are intended and you refresh the hash, or they are accidents and this
+fails.
 
-    python3 tools/sim/golden.py            # check
+    python3 tools/sim/golden.py            # check every scene
     python3 tools/sim/golden.py --update   # accept the current output
 """
 import hashlib
@@ -16,7 +17,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SIM = ROOT / "build/sim"
-GOLDEN = ROOT / "test/golden/frame.md5"
+GOLDEN_DIR = ROOT / "test/golden"
+
+# scene name -> extra simulator argument
+SCENES = {"idle": None, "game": "game"}
 
 
 def main():
@@ -25,30 +29,38 @@ def main():
         print(f"missing {SIM} - build it first (tools/check.sh does)")
         return 1
 
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "frame.ppm"
-        r = subprocess.run([str(SIM), str(out)], capture_output=True, text=True)
-        if r.returncode != 0:
-            print("simulator failed:", r.stderr)
-            return 1
-        digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    failures = 0
+    for scene, arg in SCENES.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / f"{scene}.ppm"
+            cmd = [str(SIM), str(out)] + ([arg] if arg else [])
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                print(f"{scene}: simulator failed:", r.stderr)
+                return 1
+            digest = hashlib.sha256(out.read_bytes()).hexdigest()
 
-    if update or not GOLDEN.exists():
-        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
-        GOLDEN.write_text(digest + "\n")
-        print(f"golden updated: {digest[:16]}...")
-        return 0
+        golden = GOLDEN_DIR / f"{scene}.md5"
+        if update or not golden.exists():
+            golden.parent.mkdir(parents=True, exist_ok=True)
+            golden.write_text(digest + "\n")
+            print(f"{scene}: golden updated ({digest[:16]}...)")
+            continue
 
-    expected = GOLDEN.read_text().strip()
-    if digest == expected:
-        print(f"golden: PASS ({digest[:16]}...)")
-        return 0
+        expected = golden.read_text().strip()
+        if digest == expected:
+            print(f"{scene}: PASS ({digest[:16]}...)")
+        else:
+            failures += 1
+            print(f"{scene}: FAIL - the rendered frame changed")
+            print(f"    expected {expected[:16]}...")
+            print(f"    got      {digest[:16]}...")
+            print("    intended? python3 tools/sim/golden.py --update")
 
-    print("golden: FAIL - the rendered frame changed")
-    print(f"  expected {expected[:16]}...")
-    print(f"  got      {digest[:16]}...")
-    print("  if the change is intended: python3 tools/sim/golden.py --update")
-    return 1
+    if failures:
+        print(f"\n{failures} scene(s) changed. Review, then --update if intended.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

@@ -7,14 +7,17 @@
 //   g++ -std=c++17 -Iinclude src/core/pet.cpp tools/sim/render_frame.cpp -o sim
 //   ./sim out.ppm
 #include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <vector>
 
+#include "core/minigame.h"
 #include "core/pet.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
 
 using tama::gfx::Canvas;
+using tama::Minigame;
 using tama::gfx::rgb565;
 namespace g = tama::gfx;
 using tama::gfx::drawText;
@@ -24,9 +27,12 @@ namespace {
 
 // --- the rat ----------------------------------------------------------------
 // Deliberately assembled from primitives so it scales and recolours for free.
-void drawRat(Canvas& c, tama::Mood mood, int16_t cx, int16_t groundY) {
-  const bool sad = mood == tama::Mood::Fainted || mood == tama::Mood::Sick;
-  const bool happy = mood == tama::Mood::Happy;
+void drawRat(Canvas& c, tama::Mood mood, int16_t cx, int16_t groundY,
+             Minigame::Reaction reaction = Minigame::Reaction::Neutral) {
+  const bool sad = mood == tama::Mood::Fainted || mood == tama::Mood::Sick ||
+                   reaction == Minigame::Reaction::Worried;
+  const bool happy = mood == tama::Mood::Happy ||
+                     reaction == Minigame::Reaction::Cheering;
   const uint16_t fur = rgb565(178, 150, 132);
   const uint16_t furDark = rgb565(138, 112, 98);
   const uint16_t belly = rgb565(222, 208, 196);
@@ -81,7 +87,8 @@ void drawRat(Canvas& c, tama::Mood mood, int16_t cx, int16_t groundY) {
   c.ellipse(static_cast<int16_t>(cx + 9), static_cast<int16_t>(groundY - 2), 5, 3, furDark);
 }
 
-void drawScene(Canvas& c, const tama::Pet& pet) {
+void drawScene(Canvas& c, const tama::Pet& pet,
+               Minigame::Reaction reaction = Minigame::Reaction::Neutral) {
   // sky
   c.gradient(0, 0, g::kPanelWidth, 96, rgb565(120, 170, 220), rgb565(206, 228, 242));
   // a couple of cheese-holed hills
@@ -94,13 +101,19 @@ void drawScene(Canvas& c, const tama::Pet& pet) {
   c.rect(0, 112, g::kPanelWidth, 48, rgb565(108, 138, 84));
   c.gradient(0, 112, g::kPanelWidth, 18, rgb565(122, 152, 94), rgb565(108, 138, 84));
 
-  drawRat(c, pet.mood(), 58, 140);
+  drawRat(c, pet.mood(), 58, 140, reaction);
+
+  // When the rat is reacting to a game, say so - it is the point of two screens.
+  if (reaction != Minigame::Reaction::Neutral) {
+    drawTextCentred(c, reaction == Minigame::Reaction::Cheering ? "GO!" : "CAREFUL!",
+                    64, 28, rgb565(250, 240, 200), 2);
+  }
 
   drawTextCentred(c, tama::moodName(pet.mood()), 64, 6, rgb565(60, 70, 90));
   drawTextCentred(c, "MY RAT", 64, 14, rgb565(40, 50, 70), 2);
 
-  // a floating heart when the rat is happy
-  if (pet.mood() == tama::Mood::Happy) {
+  // a floating heart when the rat is happy or cheering
+  if (pet.mood() == tama::Mood::Happy || reaction == Minigame::Reaction::Cheering) {
     c.circle(92, 44, 4, rgb565(230, 96, 120));
     c.circle(100, 44, 4, rgb565(230, 96, 120));
     c.triangle(86, 46, 106, 46, 96, 58, rgb565(230, 96, 120));
@@ -180,6 +193,7 @@ void writePpm(const char* path, const uint16_t* left, const uint16_t* right, int
 
 int main(int argc, char** argv) {
   const char* out = argc > 1 ? argv[1] : "frame.ppm";
+  const bool gameScene = argc > 2 && std::strcmp(argv[2], "game") == 0;
 
   std::vector<uint16_t> aBuf(static_cast<size_t>(g::kPanelWidth) * g::kPanelHeight);
   std::vector<uint16_t> bBuf(static_cast<size_t>(g::kPanelWidth) * g::kPanelHeight);
@@ -190,8 +204,25 @@ int main(int argc, char** argv) {
   // Give it a little life so the frame is not the default pose.
   pet.update(60.0f * 20.0f);
   pet.pet();
-  drawScene(panelA, pet);
-  drawHud(panelB, pet, /*coins=*/37);
+  if (gameScene) {
+    // The signature two-screen moment: B is the game, A is the rat reacting.
+    Minigame* rush = tama::makeMinigame(tama::minigameIndexOf("Cheese Rush"));
+    if (rush != nullptr) {
+      rush->reset(2024);
+      tama::Input in;
+      in.x = 40;
+      in.y = 20;
+      for (int i = 0; i < 300; ++i) rush->update(in, 1.0f / 60.0f);
+      drawScene(panelA, pet, rush->reaction());
+      rush->draw(panelB);
+    } else {
+      drawScene(panelA, pet);
+      drawHud(panelB, pet, 37);
+    }
+  } else {
+    drawScene(panelA, pet);
+    drawHud(panelB, pet, /*coins=*/37);
+  }
   writePpm(out, aBuf.data(), bBuf.data(), g::kPanelWidth, g::kPanelHeight);
 
   std::printf("wrote %s  (%dx%d, both panels)\n", out, g::kPanelWidth * 2, g::kPanelHeight);
