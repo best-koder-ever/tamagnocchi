@@ -1150,6 +1150,7 @@ void testGamesAnimateAcrossThePanel() {
       {"Simon Squeak", 88, 60},
       {"Whisker Reflex", 85, 90},
       {"Maze Runner", 85, 90},
+      {"Cheese Snake", 85, 90},
   };
 
   for (uint8_t g = 0; g < tama::minigameCount(); ++g) {

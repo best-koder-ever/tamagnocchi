@@ -118,6 +118,7 @@ Two numbers per game, both asserted by the host tests:
 | Simon Squeak | memory, 4 quadrants | 1400 | 89% W × 91% H | four notes, four quadrants; the phrase is heard as well as seen |
 | Whisker Reflex | reaction | 1740 | 89% W × 95% H | one glowing whisker, one push, 0.7 s to give it |
 | Maze Runner | maze, 7×8 cells | 1470 | 89% W × 95% H | a real carved maze; new maze each time you reach the cheese |
+| Cheese Snake | grid chase, 16×18 | 1140 | 90% W × 96% H | wraps instead of dying, and a bite costs the back half |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
@@ -130,7 +131,7 @@ counter.
 | Simon Squeak | memory, 4 quadrants | done — and now it *squeaks*: the mixer gives each quadrant its own pitch (C5 E5 G5 C6) |
 | Whisker Reflex | reaction | done — 89% × 95%, no memory, no reading |
 | Maze Runner | top-down maze | done — **portrait was the right shape**: 7×8 cells of 16 px fills the field exactly, 112×128 px |
-| Snake | grid chase | fine — grid is orientation-agnostic; portrait gives 16×20 cells |
+| Snake | grid chase | done as **Cheese Snake** — 16×18 cells of 7 px |
 | Tail Chase | chase | done, 98% × 91% |
 | Beat Drop | rhythm | done |
 
@@ -193,6 +194,38 @@ corner, a hand needs ~100 ms to swing the stick, and a 7×8 maze has six to ten
 corners. `testEveryMazeCanBeFinished` plays eight seeds to prove the carve never
 produces a maze with no way through — that is the one bug a player would blame
 themselves for.
+
+## Cheese Snake: the ring buffer, and a picture that lied
+
+The body is a ring buffer of the path - the head index advances and the tail is
+simply "length cells back" - because shifting a 288-byte array every 160 ms is
+work for no reason. Two bugs came out of that, and both were invisible to logic
+tests:
+
+- **`length_` was incremented on every step**, so the snake grew by one cell per
+  move, filled the grid in two seconds and spent the rest of the run biting
+  itself. The probe caught it as a score of 100 out of a possible 950.
+- **The draw loop read `body_[0..length-1]` instead of walking back from the
+  head**, so the picture showed the first four cells the snake ever visited, for
+  ever. The game was running, the HUD clock was counting down, and the screen was
+  frozen: the "hands" model scored 1140 while `--dump` showed identical frames
+  two seconds apart. `diff <(play.sh --dump snake --at 200) <(... --at 210)` is
+  what proved it, and it is worth running on any new game that has state.
+
+The lesson is the general one: an animation assertion on *a game* is not enough,
+because a frozen picture still has a moving clock in the HUD. Compare two frames
+of the same game and look at the field.
+
+## What "field pixels moved by a push" means now
+
+It compares the end state after six idle frames with the end state after six
+frames of pushing, so it answers "did the push change anything, compared with
+doing nothing?". Subtracting pixel *counts* instead was wrong the moment a game
+moved by itself: Cheese Snake reported zero in every direction because its own
+motion cancelled the number, which reads exactly like the dead joystick this
+column exists to catch. Cheese Snake now reports `u=72 d=72` and `l=0` - left is
+the opposite of its starting heading, which the game refuses, and that is
+information rather than a fault.
 
 ## Beat Drop draws the bands it pays for
 

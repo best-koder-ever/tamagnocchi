@@ -1208,8 +1208,277 @@ class MazeRunner final : public Minigame {
 
 MazeRunner g_mazeRunner;
 
+// =============================================================================
+// Cheese Snake - the oldest game there is, on a 16x18 grid of 7 px cells. Thirty
+// seconds, hold the stick to keep turning, and every cheese is 50 points.
+//
+// It wraps at the edges and a bite of your own tail only costs you the back half,
+// because this is a toy for a child and a pet: a run that ends in the first four
+// seconds because a six-year-old cut a corner is not fun, it is a punishment. The
+// score is how much you ate, and the snake therefore gets longer and harder to
+// steer without ever telling you that you lost.
+// =============================================================================
+class CheeseSnake final : public Minigame {
+ public:
+  const char* name() const override { return "Cheese Snake"; }
+  const char* hint() const override { return "eat and grow"; }
+
+  void reset(uint32_t seed) override {
+    rng_ = Rng(seed | 1u);
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    eaten_ = 0;
+    finished_ = false;
+    nipped_ = 0.0f;
+    length_ = 4;
+    head_ = 3;                       // body_[0..3] = cols 4..7 of the middle row
+    still_ = 0.0f;
+    for (uint8_t i = 0; i < 4; ++i) {
+      body_[i] = static_cast<uint8_t>(kRows / 2 * kCols + 4 + i);
+    }
+    heading_ = 2;                    // right
+    lastDir_ = 0;
+    placeCheese();
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (nipped_ > 0.0f) nipped_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      return;
+    }
+
+    // The heading turns the moment the stick moves and stays until it moves
+    // again: a snake cannot wait, so "do nothing" has to mean "keep going".
+    const int8_t dir = stickDirection(in);
+    if (dir != 0 && dir != lastDir_) {
+      lastDir_ = dir;
+      if (dir != opposite(heading_)) heading_ = dir;
+    }
+    if (dir == 0) lastDir_ = 0;
+
+    still_ += dt;
+    while (still_ >= kStep) {
+      still_ -= kStep;
+      moveOne();
+      if (finished_) return;
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    c.fill(gfx::rgb565(30, 26, 36));
+
+    // A faint checkerboard, so movement is visible on an empty field.
+    for (uint8_t row = 0; row < kRows; ++row) {
+      for (uint8_t col = 0; col < kCols; ++col) {
+        if (((row + col) & 1) == 0) continue;
+        c.rect(xOf(col), yOf(row), kCell, kCell, gfx::rgb565(35, 30, 41));
+      }
+    }
+
+    // The cheese: a wedge, in the corner of its cell.
+    const uint8_t cr = static_cast<uint8_t>(cheese_ / kCols);
+    const uint8_t cc = static_cast<uint8_t>(cheese_ % kCols);
+    c.triangle(static_cast<int16_t>(xOf(cc) + 1), static_cast<int16_t>(yOf(cr) + 1),
+               static_cast<int16_t>(xOf(cc) + kCell - 1), static_cast<int16_t>(yOf(cr) + 3),
+               static_cast<int16_t>(xOf(cc) + 1), static_cast<int16_t>(yOf(cr) + kCell - 1),
+               gfx::rgb565(248, 206, 92));
+
+    // Body from the tail forward, so the head is drawn last and on top - and
+    // read through the ring, because the head index moves and the tail is
+    // "length cells back" from it. Drawing body_[0..length-1] instead showed the
+    // first four cells the snake ever visited, for ever: the game was running
+    // and the picture was not, which is the worst kind of bug to look at.
+    for (int i = static_cast<int>(length_) - 1; i >= 0; --i) {
+      const uint16_t at = static_cast<uint16_t>((head_ + kCells - i) % kCells);
+      const uint8_t cell = body_[at];
+      const uint8_t row = static_cast<uint8_t>(cell / kCols);
+      const uint8_t col = static_cast<uint8_t>(cell % kCols);
+      const bool head = i == static_cast<int>(length_ - 1);
+      const uint16_t shade = head ? rgbHead()
+                                  : (i & 1 ? gfx::rgb565(206, 190, 180)
+                                           : gfx::rgb565(178, 162, 154));
+      c.rect(xOf(col), yOf(row), kCell - 1, kCell - 1, shade);
+      if (head) {
+        c.pixel(static_cast<int16_t>(xOf(col) + 2), static_cast<int16_t>(yOf(row) + 2),
+                gfx::rgb565(30, 26, 26));
+        c.pixel(static_cast<int16_t>(xOf(col) + 4), static_cast<int16_t>(yOf(row) + 2),
+                gfx::rgb565(30, 26, 26));
+      }
+    }
+
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawText(c, buf, 4, 2, gfx::rgb565(252, 244, 226), 2);
+    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(252, 244, 226), 1);
+    snprintf(buf, sizeof buf, "length %u", static_cast<unsigned>(length_));
+    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, gfx::rgb565(170, 158, 150), 1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return eaten_ >= 10 ? Reaction::Cheering : (eaten_ == 0 ? Reaction::Worried : Reaction::Neutral);
+  }
+
+  bool demoInput(Input& out) const override {
+    out.x = 0;
+    out.y = 0;
+    const int8_t dir = stepTowardsCheese();
+    out.x = dir == 2 ? 100 : (dir == 4 ? -100 : 0);
+    out.y = dir == 1 ? 100 : (dir == 3 ? -100 : 0);
+    return true;
+  }
+
+ private:
+  static constexpr float kSeconds = 30.0f;
+  static constexpr float kStep = 0.16f;    // seconds per cell, held or not
+  static constexpr uint8_t kCols = 16;
+  static constexpr uint8_t kRows = 18;
+  static constexpr uint16_t kCells = kCols * kRows;   // 288: does not fit a byte
+  static constexpr int16_t kCell = 7;
+  static constexpr int16_t kGridX = 8;
+  static constexpr int16_t kGridY = 18;
+
+  static int16_t xOf(uint8_t col) { return static_cast<int16_t>(kGridX + col * kCell); }
+  static int16_t yOf(uint8_t row) { return static_cast<int16_t>(kGridY + row * kCell); }
+  static int8_t opposite(int8_t dir) { return static_cast<int8_t>(((dir + 1) % 4) + 1); }
+
+  // The field wraps, so this never leaves the grid.
+  static uint8_t nextCell(uint8_t cell, int8_t dir) {
+    const int row = cell / kCols;
+    const int col = cell % kCols;
+    switch (dir) {
+      case 1: return static_cast<uint8_t>((row == 0 ? kRows - 1 : row - 1) * kCols + col);
+      case 3: return static_cast<uint8_t>((row == kRows - 1 ? 0 : row + 1) * kCols + col);
+      case 2: return static_cast<uint8_t>(row * kCols + (col == kCols - 1 ? 0 : col + 1));
+      default: return static_cast<uint8_t>(row * kCols + (col == 0 ? kCols - 1 : col - 1));
+    }
+  }
+
+  uint16_t rgbHead() const {
+    return nipped_ > 0.0f ? gfx::rgb565(240, 130, 140) : gfx::rgb565(238, 214, 200);
+  }
+
+  bool occupied(uint8_t cell) const {
+    for (uint16_t i = 0; i < length_; ++i) {
+      if (body_[i] == cell) return true;
+    }
+    return false;
+  }
+
+  void moveOne() {
+    const uint8_t next = nextCell(body_[head_], heading_);
+    const int bite = owns(next);
+    if (bite > 0) {
+      // Into yourself: lose the back half rather than the run. It still hurts -
+      // the snake is shorter, so the next cheese is worth less time.
+      length_ = static_cast<uint16_t>(bite);
+      nipped_ = 0.4f;
+    }
+
+    // A ring buffer of the path: the head index advances and the tail is simply
+    // "length cells back", so nothing is ever shifted - and the length must NOT
+    // be bumped here. It was, so every step grew the snake by one and after two
+    // seconds it filled the grid and started biting itself.
+    head_ = static_cast<uint16_t>((head_ + 1) % kCells);
+    body_[head_] = next;
+
+    if (next == cheese_) {
+      // 60 a cheese: a perfect run eats about eighteen in thirty seconds, which
+      // is 1080 - the same order as the other games rather than well under them.
+      score_ += 60;
+      ++eaten_;
+      if (length_ < kCells) {
+        head_ = static_cast<uint16_t>((head_ + 1) % kCells);
+        body_[head_] = next;     // one free segment: the tail does not move
+        ++length_;
+      }
+      placeCheese();
+    }
+  }
+
+  // Where in the body a cell is, or -1. The head is length-1.
+  int owns(uint8_t cell) const {
+    for (uint16_t i = 0; i < length_; ++i) {
+      const uint16_t at = static_cast<uint16_t>((head_ + kCells - i) % kCells);
+      if (body_[at] == cell) return static_cast<int>(i);
+    }
+    return -1;
+  }
+
+  void placeCheese() {
+    uint8_t free[kCells];
+    uint16_t n = 0;
+    for (uint16_t cell = 0; cell < kCells; ++cell) {
+      if (!occupied(static_cast<uint8_t>(cell))) free[n++] = static_cast<uint8_t>(cell);
+    }
+    if (n == 0) return;
+    cheese_ = free[rng_.range(0, n - 1)];
+  }
+
+  // Breadth-first over the free cells, which is how the autopilot finds the
+  // cheese instead of bumping into its own tail.
+  int8_t stepTowardsCheese() const {
+    bool seen[kCells] = {};
+    uint8_t from[kCells];
+    uint8_t queue[kCells];
+    uint16_t head = 0;
+    uint16_t tail = 0;
+    const uint8_t start = body_[head_];
+    seen[start] = true;
+    from[start] = start;
+    queue[tail++] = start;
+    while (head < tail) {
+      const uint8_t cell = queue[head++];
+      if (cell == cheese_) break;
+      for (int8_t dir = 1; dir <= 4; ++dir) {
+        const uint8_t next = nextCell(cell, dir);
+        if (seen[next]) continue;
+        // The tail cell is about to be vacated, so it is allowed to be entered.
+        const int bite = owns(next);
+        if (bite >= 0 && bite != static_cast<int>(length_) - 1) continue;
+        if (next == cheese_) {
+          // Allowed: the head moves onto it.
+        }
+        seen[next] = true;
+        from[next] = cell;
+        queue[tail++] = next;
+      }
+    }
+    if (!seen[cheese_]) return heading_;
+    uint8_t step = cheese_;
+    while (from[step] != start && step != start) step = from[step];
+    for (int8_t dir = 1; dir <= 4; ++dir) {
+      if (nextCell(start, dir) == step) return dir;
+    }
+    return heading_;
+  }
+
+  Rng rng_{1};
+  uint8_t body_[kCells] = {};
+  uint16_t head_ = 0;     // an index up to 287, so not a byte
+  uint16_t length_ = 0;
+  uint8_t cheese_ = 0;
+  int8_t heading_ = 2;
+  int8_t lastDir_ = 0;
+  float timeLeft_ = kSeconds;
+  float still_ = 0.0f;
+  float nipped_ = 0.0f;
+  uint32_t score_ = 0;
+  uint16_t eaten_ = 0;
+  bool finished_ = false;
+};
+
+CheeseSnake g_cheeseSnake;
+
 Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop, &g_simon,
-                            &g_whiskerReflex, &g_mazeRunner};
+                            &g_whiskerReflex, &g_mazeRunner, &g_cheeseSnake};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace

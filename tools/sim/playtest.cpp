@@ -217,8 +217,8 @@ void runScript(Harness& h, const char* script) {
 // minigameCount(), because reading past the end of this table is a segfault in
 // a tool - and adding a sixth game did exactly that: "beat" matched before the
 // loop could run off the end, "--dump 'Beat Drop'" did not.
-const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat",
-                                  "simon",  "whisker", "maze"};
+const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat", "simon",
+                                  "whisker", "maze", "snake"};
 constexpr uint8_t kShortCount = sizeof(kGameShort) / sizeof(kGameShort[0]);
 
 // How many pixels differ between two frames, counting only the play field - the
@@ -248,6 +248,7 @@ int humanHoldFrames(uint8_t game) {
     case 2: return 3;   // Tail Chase: steering
     case 3: return 2;   // Beat Drop: pressing
     case 6: return 3;   // Maze Runner: steering, and it repeats while held
+    case 7: return 4;   // Cheese Snake: steering something that never stops
     default: return 3;  // Simon Squeak: pushing a direction
   }
 }
@@ -363,21 +364,24 @@ int main(int argc, char** argv) {
       Keys none;
       bool prev = false;
       for (int f = 0; f < warmup; ++f) probeH.frame(toInput(none, prev));
+      // The control: six frames of doing nothing from the same start. Comparing
+      // the two *end states* - idle against pushed - asks the question that
+      // matters: did the push change anything, compared with doing nothing?
+      // Subtracting pixel counts instead was wrong for a game that moves by
+      // itself: Cheese Snake showed zero in every direction because its own
+      // motion cancelled the number, which reads exactly like a dead stick.
+      std::vector<uint16_t> idleEnd;
       int idleMoved = 0;
-      // Six idle frames as a control: a game that animates by itself changes
-      // pixels with no input at all, and "366 pixels for every direction" is
-      // animation, not response. Subtract the control so the number means what
-      // it says.
       {
         Harness ctl;
         ctl.start(g, 4242);
         for (int f = 0; f < warmup; ++f) ctl.frame(toInput(none, prev));
-        std::vector<uint16_t> idleBefore = ctl.bufB;
+        const std::vector<uint16_t> idleBefore = ctl.bufB;
         bool p2 = false;
         for (int f = 0; f < 6; ++f) ctl.frame(toInput(none, p2));
         idleMoved = fieldDiff(idleBefore, ctl.bufB);
+        idleEnd = ctl.bufB;
       }
-      std::vector<uint16_t> before = probeH.bufB;
       int moved[4] = {0, 0, 0, 0};
       for (int d = 0; d < 4; ++d) {
         Harness one;
@@ -390,8 +394,7 @@ int main(int argc, char** argv) {
         if (d == 3) k.down = true;
         bool p2 = false;
         for (int f = 0; f < 6; ++f) one.frame(toInput(k, p2));
-        moved[d] = fieldDiff(before, one.bufB) - idleMoved;
-        if (moved[d] < 0) moved[d] = 0;
+        moved[d] = fieldDiff(idleEnd, one.bufB);
       }
       // Two models, because they fail differently and only one of them is fair
       // to every kind of game. "hands" is a person who sees instantly but whose

@@ -6,12 +6,12 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 
 ## Where things stand
 
-- **Everything is committed**; `tools/check.sh` is the gate: 567 host checks, nine
+- **Everything is committed**; `tools/check.sh` is the gate: 580 host checks, nine
   golden images, the playable simulator, and the pico build. All green.
 - **The board is running the product firmware** at 30 fps, level 0, with the pet
   on the home screen: `GOV p50=15000us p99=24000us over=1/1549 level=0` and a
   peak of 80.5 ms, which is one card save.
-- **Seven minigames**, all playable, all measured: `tools/play.sh --probe` reports
+- **Eight minigames**, all playable, all measured: `tools/play.sh --probe` reports
   the score a slow hand gets against a perfect run, and
   `testGamesArePlayableByAHand` fails the build under 80%.
 - **Still needs a human:** whether pushing the physical stick feels right
@@ -169,9 +169,9 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] OTA updates once Wi-Fi is up: the toy can ship before it is finished.
 - [ ] Voice: record a phrase on the phone, store on the SD, play it through the
       PAM so the pet speaks in your voice.
-- [x] **Seven mini-games, and a way to tell whether they work.**
-      Cheese Rush, Nuzzle, Tail Chase, Beat Drop, Simon Squeak, Whisker Reflex
-      and Maze Runner. The autopilot in the tests proved they were winnable and said
+- [x] **Eight mini-games, and a way to tell whether they work.**
+      Cheese Rush, Nuzzle, Tail Chase, Beat Drop, Simon Squeak, Whisker Reflex,
+      Maze Runner and Cheese Snake. The autopilot in the tests proved they were winnable and said
       nothing about whether they were playable - the dead joystick left every
       one of them scoring zero while all the checks passed. So: a playable
       terminal simulator (`tools/play.sh`), an instruction card at the start of
@@ -181,7 +181,7 @@ Ordered by fun per hour of work. Costs are rough and all small.
       [minigames.md](docs/minigames.md) and
       [DEV-LOOP.md](docs/DEV-LOOP.md).
 - [ ] More mini-games on the TFT; high scores on the S3. Next judged against
-      portrait: Snake (16x20 cells of 6 px), and a comic reader.
+      portrait: a comic reader, then whatever the toy is missing.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 

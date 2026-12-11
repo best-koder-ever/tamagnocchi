@@ -62,7 +62,7 @@ it *feels* like anything. `--probe` prints, for every game:
 
 | Column | Model | Use it for |
 | --- | --- | --- |
-| field pixels moved by a push | one push per direction, idle animation subtracted | all four non-zero means the stick is wired into the game — **this is the column that would have caught the dead joystick** |
+| field pixels moved by a push | the end state after six idle frames versus six frames of pushing | all four non-zero means a push changes the game — **this is the column that would have caught the dead joystick**. A direction can honestly be 0: Cheese Snake refuses to reverse into itself, so `l=0` is correct for a snake heading right |
 | `hands` | sees instantly, stick has weight (2-4 frames) | the fairness gate: under 80% of `perfect` means an ordinary hand cannot play it; asserted by `testGamesArePlayableByAHand` |
 | `eyes` | as above plus 300 ms of reaction, no anticipation | diagnostic only: this model holds full deflection until it arrives, so it overshoots a steering game for ever where a person eases off. For a reflex game it is the number that matters |
 | `perfect` | every frame optimal | the baseline |
