@@ -290,6 +290,7 @@ const char* screenName(tama::app::Screen s) {
     case tama::app::Screen::Game: return "game";
     case tama::app::Screen::Result: return "result";
     case tama::app::Screen::Stats: return "stats";
+    case tama::app::Screen::Music: return "music";
   }
   return "?";
 }
