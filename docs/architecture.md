@@ -684,10 +684,18 @@ Design budget, with 60 % of the slot deliberately unclaimed:
 | 2 | animation off, redraw only on change | 66 ms (15 fps) |
 | 3 | same, minimum cadence | 100 ms (10 fps) |
 
-Step down when p99 exceeds 33.3 ms for **0.5 s**; step back up only after **10 s
-below 90 % of the budget** (30 ms). The asymmetry is what stops it hunting
-between two levels. The 10 s is counted in frame *work*, not wall time, so at
-30 fps it is about 20 s on the clock.
+Step down when the p99 has been over 33.3 ms long enough for the **overrun to add
+up to 0.5 s**; step back up only after **10 s below 90 % of the budget** (30 ms).
+The asymmetry is what stops it hunting between two levels. The 10 s is counted in
+frame *work*, not wall time, so at 30 fps it is about 20 s on the clock.
+
+Charging the *overrun* rather than the whole frame is the difference between "the
+last second could not keep up" and "there was a burst of redraws": ten frames of
+40 ms is a third of a second of wall time but only 67 ms of overrun, and paying
+for all of it meant walking back through four screens dropped the toy to 20 fps
+for the next twenty seconds.`testGovernorSurvivesTheBoardItRunsOn` holds both
+ends: four long frames from a save do not cost a level, eighty frames of 40 ms
+do, and the level comes back on the frames the device actually produces.
 
 Three deviations from the original design, all found by measuring rather than
 reasoning:

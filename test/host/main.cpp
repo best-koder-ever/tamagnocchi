@@ -799,6 +799,20 @@ void testGovernorLadder() {
   for (int i = 0; i < 150; ++i) g.addFrame(10000);
   check(g.level() == 0, "a single hitch does not cost quality");
 
+  // A burst of redraws - walking back through four screens - is a dozen frames
+  // of 40 ms and must not cost a level. It did: the timer charged the whole
+  // frame rather than the overrun, so 0.4 s of navigation looked like half a
+  // second of failure and the device sat at 20 fps for the next twenty.
+  {
+    tama::FrameGovernor burst;
+    burst.reset();
+    burst.setWarmup(0);
+    for (int i = 0; i < 150; ++i) burst.addFrame(15000);
+    for (int i = 0; i < 20; ++i) burst.addFrame(40000);
+    for (int i = 0; i < 150; ++i) burst.addFrame(15000);
+    check(burst.level() == 0, "a burst of slow frames during navigation is not a step down");
+  }
+
   // Sustained bad frames do.
   for (int i = 0; i < 200; ++i) g.addFrame(40000);
   check(g.level() > 0, "sustained slow frames step the ladder down");
@@ -824,30 +838,38 @@ void testGovernorLadder() {
 }
 
 // The board is not the host: its steady state is a 15 ms median with a 24-25 ms
-// p99 - a 113 ms card write every so often pushes that over, the governor steps
-// down, and the recovery threshold has to be reachable from where the device
-// actually sits. It was not, so one card write cost 10 fps until the next boot.
-void testGovernorRecoversFromARealCardWrite() {
-  section("governor: recovers from a hitch at the measured steady state");
+// p99, and a save is a few frames of 60-100 ms. Both facts have to be survivable
+// by the policy, and both broke it:
+//   - the recovery threshold sat *at* that p99, so one save parked the device at
+//     20 fps until the next boot;
+//   - the step-down timer charged the whole frame rather than the overrun, so a
+//     burst of redraws (walking back through four screens) looked like half a
+//     second of failure and cost a level.
+void testGovernorSurvivesTheBoardItRunsOn() {
+  section("governor: the measured steady state, and what a save looks like");
 
   tama::FrameGovernor g;
   g.reset();
   g.setWarmup(0);
-
   auto steadyFrame = [&g](int i) { g.addFrame(i % 8 == 0 ? 25000 : 15000); };
 
   for (int i = 0; i < 200; ++i) steadyFrame(i);
   check(g.level() == 0, "the measured steady state keeps the best quality");
 
-  // A save to the card. It is inside the frame on purpose - the player sees it.
-  g.addFrame(113000);
-  for (int i = 0; i < 100; ++i) steadyFrame(i);
-  check(g.level() > 0, "one long write is enough to step the ladder down");
+  // A save: a handful of long frames, inside the frame on purpose so the player
+  // sees it. It is not a reason to run the whole toy slower for twenty seconds.
+  for (int i = 0; i < 4; ++i) g.addFrame(100000);
+  for (int i = 0; i < 60; ++i) steadyFrame(i);
+  check(g.level() == 0, "four long frames are not a step down");
 
-  // The step-up timer counts frame *work*, not wall time, so ten seconds of it
-  // is about six hundred and fifty frames here. Recovery must still happen.
+  // Sustained failure is, after about half a second of accumulated overrun -
+  // eighty frames of 40 ms, which is 2.7 s of wall time.
+  for (int i = 0; i < 80; ++i) g.addFrame(40000);
+  check(g.level() > 0, "sustained slow frames step the ladder down");
+
+  // Then it has to come back, on the frames the device actually produces.
   for (int i = 0; i < 300; ++i) steadyFrame(i);
-  check(g.level() > 0, "four seconds of work is not yet enough to step back up");
+  check(g.level() > 0, "five seconds of work is not yet enough to step back up");
   for (int i = 0; i < 500; ++i) steadyFrame(i);
   check(g.level() == 0, "but the same frames, for long enough, do");
 }
@@ -2283,7 +2305,7 @@ int main() {
   testGovernorWarmup();
   testGovernorSkipFrame();
   testGovernorLadder();
-  testGovernorRecoversFromARealCardWrite();
+  testGovernorSurvivesTheBoardItRunsOn();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testEveryGameExplainsItself();

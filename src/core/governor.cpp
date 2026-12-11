@@ -3,10 +3,11 @@
 namespace tama {
 namespace {
 
-// Step down when p99 has been over budget for this long; step back up only after
-// a much longer run comfortably under it. The gap is what stops it hunting
+// Step down when the p99 has been over budget by this much in total - i.e. the
+// frame time overrun has added up to half a second; step back up only after a
+// much longer run comfortably under it. The gap is what stops it hunting
 // between two levels.
-constexpr uint32_t kStepDownAfterUs = 500000;    // 0.5 s
+constexpr uint32_t kStepDownAfterUs = 500000;    // 0.5 s of overrun
 constexpr uint32_t kStepUpAfterUs = 10000000;    // 10 s
 // The recovery threshold, as a fraction of the budget. It has been wrong twice,
 // both times by being too low for where the device actually sits:
@@ -98,7 +99,11 @@ void FrameGovernor::addFrame(uint32_t us) {
   if (p99 == 0) return;
 
   if (p99 > kFrameBudgetUs) {
-    slowForUs_ += us;
+    // Accumulate the *excess*, not the frame: a burst of redraws during a screen
+    // change is eight or ten frames of 40 ms, which is 0.4 s of wall time but
+    // only 60 ms of overrun. Charging the whole frame made the governor step
+    // down for a navigation burst and then sit at 20 fps for twenty seconds.
+    slowForUs_ += us > kFrameBudgetUs ? us - kFrameBudgetUs : 0;
     fastForUs_ = 0;
   } else if (p99 < kComfortableUs) {
     fastForUs_ += us;
