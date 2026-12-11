@@ -87,6 +87,10 @@ void encode(const Record& rec, uint8_t out[kRecordSize]) {
   for (int i = 0; i < 8; ++i) p[48 + i] = rec.wallet.inventory[i];
   for (int i = 0; i < 3; ++i) p[56 + i] = rec.wallet.equipped[i];
 
+  putU32(p + 60, rec.day);
+  putU32(p + 64, rec.earnedToday);
+  putU32(p + 68, rec.playedMask);
+
   putU32(out + 8, crc32(out + kPayloadOffset, kRecordSize - kPayloadOffset));
 }
 
@@ -123,6 +127,10 @@ bool decode(const uint8_t in[kRecordSize], Record& out) {
   out.wallet.owned[1] = getU64(p + 40);
   for (int i = 0; i < 8; ++i) out.wallet.inventory[i] = p[48 + i];
   for (int i = 0; i < 3; ++i) out.wallet.equipped[i] = p[56 + i];
+
+  out.day = getU32(p + 60);
+  out.earnedToday = getU32(p + 64);
+  out.playedMask = getU32(p + 68);
   return true;
 }
 

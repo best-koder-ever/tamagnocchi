@@ -15,12 +15,17 @@ namespace tama {
 namespace save {
 
 constexpr size_t kRecordSize = 128;
-constexpr uint8_t kVersion = 1;
+constexpr uint8_t kVersion = 2;   // v2 added the session (day cap) fields
 constexpr uint32_t kMagic = 0x414D4154;  // "TAMA" little-endian
 
 struct Record {
   Snapshot pet;
   Wallet wallet;
+  // The session's day bookkeeping. Persisted so a power cut cannot refund the
+  // daily coin cap: without these, pulling the cable is a way to farm coins.
+  uint32_t day = 0;
+  uint32_t earnedToday = 0;
+  uint32_t playedMask = 0;
   uint8_t slot = 0;
   uint16_t sequence = 0;
 };

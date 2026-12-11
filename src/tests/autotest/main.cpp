@@ -189,6 +189,9 @@ void tSave(SdFs& sd, bool mounted) {
   tama::save::Record rec;
   rec.pet = pet.snapshot();
   rec.wallet.coins = 42;
+  rec.day = 42;
+  rec.earnedToday = 275;      // near the 300 cap, so a refund would be obvious
+  rec.playedMask = 0x05;      // games 0 and 2 already claimed today's bonus
   rec.sequence = 3;
 
   uint8_t bytes[tama::save::kRecordSize];
@@ -210,6 +213,8 @@ void tSave(SdFs& sd, bool mounted) {
   tama::save::Record out;
   const bool decoded = readOk && tama::save::decode(back, out);
   const bool same = decoded && out.wallet.coins == 42 && out.sequence == 3;
+  // Power loss must not refund the daily coin cap.
+  const bool sessionKept = decoded && out.day == 42 && out.earnedToday == 275 && out.playedMask == 0x05;
 
   // Corrupt one byte; decode must refuse rather than return nonsense.
   back[20] ^= 0xFF;
@@ -218,9 +223,9 @@ void tSave(SdFs& sd, bool mounted) {
 
   sd.remove(path);
   char buf[64];
-  snprintf(buf, sizeof buf, "w=%d r=%d ok=%d rejected=%d", wrote ? 1 : 0, readOk ? 1 : 0,
-           same ? 1 : 0, rejected ? 1 : 0);
-  report("save_roundtrip", wrote && readOk && same && rejected, buf);
+  snprintf(buf, sizeof buf, "w=%d r=%d ok=%d cap=%d rejected=%d", wrote ? 1 : 0, readOk ? 1 : 0,
+           same ? 1 : 0, sessionKept ? 1 : 0, rejected ? 1 : 0);
+  report("save_roundtrip", wrote && readOk && same && sessionKept && rejected, buf);
 }
 
 // --- 8. hammer the pet rules with random input -----------------------------

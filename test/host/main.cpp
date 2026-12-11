@@ -703,6 +703,49 @@ void testEconomyReachable() {
         "a huge score would exceed the cap, so the cap is load-bearing");
 }
 
+void testSessionPersists() {
+  section("session: the cap survives a power cut");
+
+  tama::Pet pet;
+  tama::Wallet wallet;
+  tama::Session live;
+  live.setDay(42);
+  for (int i = 0; i < 3; ++i) live.award(0, 500, pet, wallet);
+  check(live.earnedToday() > 0, "the day has takings to protect");
+
+  tama::save::Record rec;
+  rec.pet = pet.snapshot();
+  rec.wallet = wallet;
+  rec.day = live.day();
+  rec.earnedToday = live.earnedToday();
+  rec.playedMask = live.playedMask();
+  rec.sequence = 5;
+
+  uint8_t bytes[tama::save::kRecordSize];
+  tama::save::encode(rec, bytes);
+  tama::save::Record back;
+  check(tama::save::decode(bytes, back), "a v2 record decodes");
+  check(back.day == 42, "the day number round-trips");
+  check(back.earnedToday == live.earnedToday(), "so do the day's takings");
+  check(back.playedMask == live.playedMask(), "and the bonus mask");
+
+  // The whole point: reboot, reload, and the cap is still spent.
+  tama::Session rebooted;
+  rebooted.restoreDay(back.day, back.earnedToday, back.playedMask);
+  check(rebooted.remainingToday() == live.remainingToday(),
+        "the remaining allowance survives the reboot");
+  check(rebooted.playedToday(0), "so does the claim on today's bonus");
+  check(!rebooted.playedToday(1), "without inventing bonuses for games not played");
+
+  // A record whose version byte is from the future must be refused, not
+  // half-read.
+  uint8_t future[tama::save::kRecordSize];
+  std::memcpy(future, bytes, sizeof future);
+  future[4] = 99;
+  tama::save::Record nope;
+  check(!tama::save::decode(future, nope), "an unknown save version is refused");
+}
+
 void testCheer() {
   section("pet: cheer");
 
@@ -745,6 +788,7 @@ int main() {
   testSessionDailyCap();
   testSessionCapBoundary();
   testEconomyReachable();
+  testSessionPersists();
   testCheer();
 
   std::printf("\n%d checks, %d failed\n", g_checks, g_failures);

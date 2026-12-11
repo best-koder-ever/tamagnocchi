@@ -17,8 +17,12 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       happiness reward all live in tested code. The payout rate was wrong and is
       fixed - 1 coin/100 points paid 2 coins for a good 200-point run against
       food priced 5-40, so the catalogue was unreachable; it is now 1/10.
-      Gate met: 182 host checks, and `session_award` on the board plays Cheese
-      Rush to the buzzer and shows `score=60 coins=9 joy=5/9`.
+      The day's takings and the bonus mask are in the save record (format v2,
+      still 128 bytes - the payload had 56 spare), so a power cut cannot refund
+      the cap and pulling the cable is not a way to farm coins.
+      Gate met: 191 host checks, `session_award` on the board plays Cheese Rush
+      to the buzzer showing `score=60 coins=9 joy=5/9`, and `save_roundtrip`
+      reports `cap=1`.
 - [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms

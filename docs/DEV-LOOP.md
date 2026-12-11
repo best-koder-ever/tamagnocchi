@@ -129,7 +129,7 @@ What it covers today:
 | `input_rails` | the joystick reads inside 8..4087, i.e. not a shorted or floating input |
 | `audio_tone` | the tone path returns instead of hanging |
 | `sd_mount` / `sd_roundtrip` | a real card mounts and a real file round-trips byte-for-byte |
-| `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **and rejects a flipped byte** |
+| `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **rejects a flipped byte**, and keeps the day's coin takings (so a power cut cannot refund the daily cap) |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
 | `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
 | `session_award` | the whole chain on the device: play Cheese Rush to the buzzer, award the score, and see coins in the wallet and joy on the rat |
