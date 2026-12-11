@@ -117,6 +117,7 @@ Two numbers per game, both asserted by the host tests:
 | Beat Drop | timing bar | 1560 | 83% W × 74% H | a horizontal meter by design |
 | Simon Squeak | memory, 4 quadrants | 1400 | 89% W × 91% H | four notes, four quadrants; the phrase is heard as well as seen |
 | Whisker Reflex | reaction | 1740 | 89% W × 95% H | one glowing whisker, one push, 0.7 s to give it |
+| Maze Runner | maze, 7×8 cells | 1470 | 89% W × 95% H | a real carved maze; new maze each time you reach the cheese |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
@@ -128,7 +129,7 @@ counter.
 | --- | --- | --- |
 | Simon Squeak | memory, 4 quadrants | done — and now it *squeaks*: the mixer gives each quadrant its own pitch (C5 E5 G5 C6) |
 | Whisker Reflex | reaction | done — 89% × 95%, no memory, no reading |
-| Maze Runner | top-down maze | **portrait is the better shape** — arcade heritage |
+| Maze Runner | top-down maze | done — **portrait was the right shape**: 7×8 cells of 16 px fills the field exactly, 112×128 px |
 | Snake | grid chase | fine — grid is orientation-agnostic; portrait gives 16×20 cells |
 | Tail Chase | chase | done, 98% × 91% |
 | Beat Drop | rhythm | done |
@@ -169,6 +170,29 @@ scores side by side:
 `testGamesArePlayableByAHand` asserts the `hands` model scores at least 80% of
 `perfect` for every game, so a change that quietly makes a game unplayable fails
 the build instead of the player finding out.
+
+## Maze Runner: hold the stick, do not tap it
+
+Two things had to change once the probe could measure it.
+
+- **A push used to move one cell, and the stick had to come back to centre before
+  the next one.** A 25-step maze was twenty-five deliberate taps, the score
+  measured how fast a hand can click, and the slow-hand model scored **30%** of
+  the autopilot. Holding now steps once and then repeats every 0.16 s, which is
+  how every maze game on a d-pad has ever worked.
+- **The score used to arrive in 200-point blocks, one per finished maze.** A
+  player 15% slower than the autopilot finished a whole block fewer, so 85% of
+  the running scored 70% of the points. It now pays 2 for ground not yet covered
+  in this maze plus 120 for arriving: the number moves as you go, a maze you did
+  not finish still pays for the part you walked, and walking back and forth pays
+  nothing the second time.
+
+The floor for this game is 70% rather than 80%, and that is a property of the
+game rather than a concession: the autopilot turns on the frame it arrives at a
+corner, a hand needs ~100 ms to swing the stick, and a 7×8 maze has six to ten
+corners. `testEveryMazeCanBeFinished` plays eight seeds to prove the carve never
+produces a maze with no way through — that is the one bug a player would blame
+themselves for.
 
 ## Beat Drop draws the bands it pays for
 

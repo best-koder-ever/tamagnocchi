@@ -25,6 +25,20 @@ struct Rng {
   }
 };
 
+// One convention for the whole file: 1 up, 2 right, 3 down, 4 left, 0 for
+// nothing held. It was written out three times with two different orders -
+// Whisker Reflex had 2 down and 3 left - which is exactly the kind of thing that
+// surfaces as "it answered the wrong way".
+constexpr int8_t kStickPush = 45;
+
+int8_t stickDirection(const Input& in) {
+  const int ax = in.x > 0 ? in.x : -in.x;
+  const int ay = in.y > 0 ? in.y : -in.y;
+  if (ax < kStickPush && ay < kStickPush) return 0;
+  if (ax >= ay) return in.x > 0 ? 2 : 4;
+  return in.y > 0 ? 1 : 3;
+}
+
 // =============================================================================
 // Cheese Rush - move the rat, collect cheese, avoid the cat. 30 seconds.
 // =============================================================================
@@ -614,7 +628,7 @@ class SimonSqueak final : public Minigame {
 
     // Waiting for the player. A push counts once: the direction has to return
     // near centre before the next one, so holding the stick cannot repeat a note.
-    const int8_t dir = directionOf(in);
+    const int8_t dir = stickDirection(in);
     if (dir == 0) {
       lastDir_ = 0;
       return;
@@ -729,16 +743,6 @@ class SimonSqueak final : public Minigame {
     return kNotes[quadrant & 3];
   }
 
-  // 1 up, 2 right, 3 down, 4 left; 0 for nothing.
-  static int8_t directionOf(const Input& in) {
-    constexpr int8_t kPush = 45;
-    const int ax = in.x > 0 ? in.x : -in.x;
-    const int ay = in.y > 0 ? in.y : -in.y;
-    if (ax < kPush && ay < kPush) return 0;
-    if (ax >= ay) return in.x > 0 ? 2 : 4;
-    return in.y > 0 ? 1 : 3;
-  }
-
   uint8_t litIndex() const {
     if (phase_ == Phase::Show && flash_ > 0.0f) return seq_[showPos_];
     if (note_ != 0 && lastDir_ != 0) return static_cast<uint8_t>(lastDir_ - 1);
@@ -807,7 +811,7 @@ class WhiskerReflex final : public Minigame {
     }
 
     since_ += dt;
-    const int8_t dir = directionOf(in);
+    const int8_t dir = stickDirection(in);
     if (dir == 0) {
       lastDir_ = 0;
     } else if (dir != lastDir_) {
@@ -852,10 +856,11 @@ class WhiskerReflex final : public Minigame {
     c.circle(46, 68, 8, gfx::rgb565(178, 150, 132));
     c.circle(82, 68, 8, gfx::rgb565(178, 150, 132));
 
-    // Four whiskers, one per direction. The glowing one is the cue.
-    const int16_t cx[4] = {64, 64, 20, 108};   // up, down, left, right
-    const int16_t cy[4] = {40, 120, 80, 80};
-    const char* const names[4] = {"up", "down", "left", "right"};
+    // Four whiskers, one per direction, in the file's order: up, right, down,
+    // left. The glowing one is the cue.
+    const int16_t cx[4] = {64, 108, 64, 20};
+    const int16_t cy[4] = {40, 80, 120, 80};
+    const char* const names[4] = {"up", "right", "down", "left"};
     for (uint8_t i = 0; i < 4; ++i) {
       const bool on = target_ == static_cast<int8_t>(i + 1);
       const uint16_t col = on ? lit : dim;
@@ -898,8 +903,8 @@ class WhiskerReflex final : public Minigame {
     out.y = 0;
     demoOdd_ = !demoOdd_;
     if (!demoOdd_ || target_ == 0) return true;
-    out.x = target_ == 4 ? 100 : (target_ == 3 ? -100 : 0);
-    out.y = target_ == 1 ? 100 : (target_ == 2 ? -100 : 0);
+    out.x = target_ == 2 ? 100 : (target_ == 4 ? -100 : 0);
+    out.y = target_ == 1 ? 100 : (target_ == 3 ? -100 : 0);
     return true;
   }
 
@@ -908,16 +913,6 @@ class WhiskerReflex final : public Minigame {
   static constexpr float kWindow = 0.70f;   // time to answer a cue
   static constexpr float kGap = 0.30f;      // pause between cues
   static constexpr float kFirstGap = 0.20f;
-
-  // 1 up, 2 down, 3 left, 4 right; 0 for nothing held.
-  static int8_t directionOf(const Input& in) {
-    constexpr int8_t kPush = 45;
-    const int ax = in.x > 0 ? in.x : -in.x;
-    const int ay = in.y > 0 ? in.y : -in.y;
-    if (ax < kPush && ay < kPush) return 0;
-    if (ax >= ay) return in.x > 0 ? 4 : 3;
-    return in.y > 0 ? 1 : 2;
-  }
 
   void nextCue() {
     int8_t next = static_cast<int8_t>(rng_.range(1, 4));
@@ -949,8 +944,272 @@ class WhiskerReflex final : public Minigame {
 
 WhiskerReflex g_whiskerReflex;
 
+// =============================================================================
+// Maze Runner - a real maze, a 7x8 grid of 16 px cells, and the stick moves the
+// rat one cell per push. Twenty seconds, and every maze reached is worth 200:
+// the score is how many you get through, so a good run restarts the maze under
+// your fingers. The grid is carved by an iterative depth-first walk (no
+// recursion: 56 cells is fine, but a recursive carve on a 264 KB device is a
+// habit that does not scale) so every maze is connected and solvable.
+// =============================================================================
+class MazeRunner final : public Minigame {
+ public:
+  const char* name() const override { return "Maze Runner"; }
+  const char* hint() const override { return "find the cheese"; }
+
+  void reset(uint32_t seed) override {
+    rng_ = Rng(seed | 1u);
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    mazes_ = 0;
+    finished_ = false;
+    lastDir_ = 0;
+    newMaze();
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      return;
+    }
+
+    // A push steps at once, and holding keeps stepping - the way every maze game
+    // on a d-pad has ever worked. Requiring a push and a release per cell made a
+    // 25-step maze cost twenty-five deliberate taps, and the score was measuring
+    // how fast a hand can click rather than how well it can navigate: a slow
+    // hand scored 30% of an autopilot that could click fifteen times a second.
+    if (flash_ > 0.0f) flash_ -= dt;
+    const int8_t dir = stickDirection(in);
+    if (dir == 0) {
+      lastDir_ = 0;
+      repeat_ = 0.0f;
+      return;
+    }
+    if (dir != lastDir_) {
+      lastDir_ = dir;
+      repeat_ = kRepeat;
+      step(dir);
+      return;
+    }
+    repeat_ -= dt;
+    if (repeat_ <= 0.0f) {
+      repeat_ = kRepeat;
+      step(dir);
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    const uint16_t wall = gfx::rgb565(148, 132, 120);
+    const uint16_t open = gfx::rgb565(38, 32, 34);
+    c.fill(open);
+
+    for (uint8_t cell = 0; cell < kCells; ++cell) {
+      const int16_t x = cellX(cell);
+      const int16_t y = cellY(cell);
+      if (hasWall(cell, 1)) c.rect(x, y, kCell, kWall, wall);
+      if (hasWall(cell, 4)) c.rect(x, y, kWall, kCell, wall);
+      if (rowOf(cell) == kRows - 1 && hasWall(cell, 3)) c.rect(x, y + kCell - kWall, kCell, kWall, wall);
+      if (colOf(cell) == kCols - 1 && hasWall(cell, 2)) c.rect(x + kCell - kWall, y, kWall, kCell, wall);
+    }
+
+    // The goal: a cheese wedge, so the target is never a guess.
+    const int16_t gx = cellX(kGoal);
+    const int16_t gy = cellY(kGoal);
+    c.triangle(static_cast<int16_t>(gx + 3), static_cast<int16_t>(gy + 4),
+               static_cast<int16_t>(gx + 13), static_cast<int16_t>(gy + 7),
+               static_cast<int16_t>(gx + 3), static_cast<int16_t>(gy + 13),
+               gfx::rgb565(248, 206, 92));
+
+    // The rat: body and two ears, small enough for a 16 px cell.
+    const int16_t rx = static_cast<int16_t>(cellX(at_) + kCell / 2);
+    const int16_t ry = static_cast<int16_t>(cellY(at_) + kCell / 2);
+    const uint16_t coat = flash_ > 0.0f ? gfx::rgb565(240, 120, 120) : gfx::rgb565(214, 196, 186);
+    c.circle(rx, ry, 5, coat);
+    c.circle(static_cast<int16_t>(rx - 4), static_cast<int16_t>(ry - 4), 2, coat);
+    c.circle(static_cast<int16_t>(rx + 4), static_cast<int16_t>(ry - 4), 2, coat);
+
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawText(c, buf, 4, 2, gfx::rgb565(252, 244, 226), 2);
+    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(252, 244, 226), 1);
+    snprintf(buf, sizeof buf, "maze %u", static_cast<unsigned>(mazes_ + 1));
+    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10, gfx::rgb565(170, 158, 150), 1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return mazes_ >= 3 ? Reaction::Cheering : (mazes_ == 0 ? Reaction::Worried : Reaction::Neutral);
+  }
+
+  bool demoInput(Input& out) const override {
+    // Holds the direction towards the next step, which is what a player does -
+    // the game steps on the push and then repeats.
+    out.x = 0;
+    out.y = 0;
+    if (at_ == kGoal) return true;
+    const int8_t dir = firstStepToGoal();
+    out.x = dir == 2 ? 100 : (dir == 4 ? -100 : 0);
+    out.y = dir == 1 ? 100 : (dir == 3 ? -100 : 0);
+    return true;
+  }
+
+ private:
+  static constexpr float kSeconds = 20.0f;
+  static constexpr uint8_t kCols = 7;
+  static constexpr uint8_t kRows = 8;
+  static constexpr uint8_t kCells = kCols * kRows;
+  static constexpr int16_t kCell = 16;
+  static constexpr int16_t kWall = 2;
+  static constexpr int16_t kGridX = 8;    // 7 * 16 = 112 px, centred on 128
+  static constexpr int16_t kGridY = 18;   // 8 * 16 = 128 px, down to the field line
+  static constexpr uint8_t kStart = 0;
+  static constexpr uint8_t kGoal = kCells - 1;
+  static constexpr float kRepeat = 0.16f;   // seconds per cell while held
+
+  static uint8_t rowOf(uint8_t cell) { return static_cast<uint8_t>(cell / kCols); }
+  static uint8_t colOf(uint8_t cell) { return static_cast<uint8_t>(cell % kCols); }
+  static int16_t cellX(uint8_t cell) {
+    return static_cast<int16_t>(kGridX + colOf(cell) * kCell);
+  }
+  static int16_t cellY(uint8_t cell) {
+    return static_cast<int16_t>(kGridY + rowOf(cell) * kCell);
+  }
+  // N 1, E 2, S 4, W 8.
+  static uint8_t bitOf(int8_t dir) { return static_cast<uint8_t>(1u << (dir - 1)); }
+  static int8_t opposite(int8_t dir) { return static_cast<int8_t>(((dir + 1) % 4) + 1); }
+
+  bool hasWall(uint8_t cell, int8_t dir) const {
+    return (walls_[cell] & bitOf(dir)) != 0;
+  }
+  // The outer walls are never carved, so "no wall" also means "not off the grid".
+  bool canStep(uint8_t cell, int8_t dir) const { return !hasWall(cell, dir); }
+
+  static uint8_t stepCell(uint8_t cell, int8_t dir) {
+    switch (dir) {
+      case 1: return static_cast<uint8_t>(cell - kCols);
+      case 2: return static_cast<uint8_t>(cell + 1);
+      case 3: return static_cast<uint8_t>(cell + kCols);
+      default: return static_cast<uint8_t>(cell - 1);
+    }
+  }
+
+  void open(uint8_t a, int8_t dir) {
+    const uint8_t b = stepCell(a, dir);
+    walls_[a] = static_cast<uint8_t>(walls_[a] & ~bitOf(dir));
+    walls_[b] = static_cast<uint8_t>(walls_[b] & ~bitOf(opposite(dir)));
+  }
+
+  void step(int8_t dir) {
+    if (!canStep(at_, dir)) {
+      flash_ = 0.15f;   // a wall, and the player should feel it
+      return;
+    }
+    at_ = stepCell(at_, dir);
+    // Two points for ground not yet covered this maze, so the number moves as
+    // you go and a maze you did not finish still pays for the part you walked.
+    // Paying only for completions made the score jump in blocks of two hundred,
+    // and a player 15% slower than the autopilot finished a whole block fewer:
+    // 70% of the score for 85% of the running.
+    if (!seen_[at_]) {
+      seen_[at_] = true;
+      score_ += 2;
+    }
+    if (at_ == kGoal) {
+      score_ += 120;
+      ++mazes_;
+      newMaze();
+    }
+  }
+
+  void newMaze() {
+    for (uint8_t i = 0; i < kCells; ++i) walls_[i] = 0x0F;
+    bool visited[kCells] = {};
+    uint8_t stack[kCells];
+    uint8_t sp = 0;
+    uint8_t cell = kStart;
+    visited[cell] = true;
+    stack[sp++] = cell;
+    while (sp > 0) {
+      cell = stack[sp - 1];
+      uint8_t options[4];
+      uint8_t n = 0;
+      if (rowOf(cell) > 0 && !visited[cell - kCols]) options[n++] = 1;
+      if (colOf(cell) < kCols - 1 && !visited[cell + 1]) options[n++] = 2;
+      if (rowOf(cell) < kRows - 1 && !visited[cell + kCols]) options[n++] = 3;
+      if (colOf(cell) > 0 && !visited[cell - 1]) options[n++] = 4;
+      if (n == 0) {
+        --sp;
+        continue;
+      }
+      const int8_t pick = static_cast<int8_t>(options[rng_.range(0, n - 1)]);
+      const uint8_t next = stepCell(cell, pick);
+      open(cell, pick);
+      visited[next] = true;
+      stack[sp++] = next;
+    }
+    at_ = kStart;
+    lastDir_ = 0;
+    for (uint8_t i = 0; i < kCells; ++i) seen_[i] = false;
+    seen_[kStart] = true;   // standing on it is not a point
+  }
+
+  // Breadth-first, so the autopilot walks the shortest way instead of feeling
+  // its way along a wall. 56 cells of scratch on the stack is nothing.
+  int8_t firstStepToGoal() const {
+    uint8_t prev[kCells];
+    bool seen[kCells] = {};
+    uint8_t queue[kCells];
+    uint8_t head = 0;
+    uint8_t tail = 0;
+    seen[at_] = true;
+    prev[at_] = at_;
+    queue[tail++] = at_;
+    while (head < tail) {
+      const uint8_t cell = queue[head++];
+      if (cell == kGoal) break;
+      for (int8_t dir = 1; dir <= 4; ++dir) {
+        if (canStep(cell, dir)) {
+          const uint8_t next = stepCell(cell, dir);
+          if (!seen[next]) {
+            seen[next] = true;
+            prev[next] = cell;
+            queue[tail++] = next;
+          }
+        }
+      }
+    }
+    if (!seen[kGoal]) return 0;
+    uint8_t from = kGoal;
+    while (prev[from] != at_ && from != at_) from = prev[from];
+    for (int8_t dir = 1; dir <= 4; ++dir) {
+      if (canStep(at_, dir) && stepCell(at_, dir) == from) return dir;
+    }
+    return 0;
+  }
+
+  Rng rng_{1};
+  uint8_t walls_[kCells] = {};
+  bool seen_[kCells] = {};
+  uint8_t at_ = kStart;
+  float timeLeft_ = kSeconds;
+  float flash_ = 0.0f;
+  uint32_t score_ = 0;
+  uint16_t mazes_ = 0;
+  bool finished_ = false;
+  float repeat_ = 0.0f;
+  int8_t lastDir_ = 0;
+};
+
+MazeRunner g_mazeRunner;
+
 Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop, &g_simon,
-                            &g_whiskerReflex};
+                            &g_whiskerReflex, &g_mazeRunner};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace

@@ -217,7 +217,8 @@ void runScript(Harness& h, const char* script) {
 // minigameCount(), because reading past the end of this table is a segfault in
 // a tool - and adding a sixth game did exactly that: "beat" matched before the
 // loop could run off the end, "--dump 'Beat Drop'" did not.
-const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat", "simon", "whisker"};
+const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat",
+                                  "simon",  "whisker", "maze"};
 constexpr uint8_t kShortCount = sizeof(kGameShort) / sizeof(kGameShort[0]);
 
 // How many pixels differ between two frames, counting only the play field - the
@@ -246,6 +247,7 @@ int humanHoldFrames(uint8_t game) {
     case 1: return 4;   // Nuzzle: wiggling, but a hand reverses this fast
     case 2: return 3;   // Tail Chase: steering
     case 3: return 2;   // Beat Drop: pressing
+    case 6: return 3;   // Maze Runner: steering, and it repeats while held
     default: return 3;  // Simon Squeak: pushing a direction
   }
 }
