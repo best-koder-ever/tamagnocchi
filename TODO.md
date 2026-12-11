@@ -12,6 +12,13 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 - [ ] **M2 - the pet moves to the Pico.** Screens, joystick and speaker are
       already there; the S3 becomes the radio. Gate: 30 fps on TFT A, OLED shows
       age and mood, link loss only stops time sync.
+- [x] **M2 - coins from play.** `core/session` bridges a finished run to the
+      wallet and the pet: the daily cap, the per-game first-play bonus and the
+      happiness reward all live in tested code. The payout rate was wrong and is
+      fixed - 1 coin/100 points paid 2 coins for a good 200-point run against
+      food priced 5-40, so the catalogue was unreachable; it is now 1/10.
+      Gate met: 182 host checks, and `session_award` on the board plays Cheese
+      Rush to the buzzer and shows `score=60 coins=9 joy=5/9`.
 - [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms

@@ -132,7 +132,13 @@ What it covers today:
 | `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **and rejects a flipped byte** |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
 | `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
+| `session_award` | the whole chain on the device: play Cheese Rush to the buzzer, award the score, and see coins in the wallet and joy on the rat |
 | `frame_budget` | drawing a frame costs the CPU microseconds, not milliseconds |
+
+One contract that has already cost two flash cycles: `tama::Input` is
+**-100..100**, where 100 units is ~90 px/s. Feeding `+-1` moves the rat
+0.9 px/s, so a game looks broken when it is not. `test/host/main.cpp` pins both
+halves of that (`+-1` scores nothing, full deflection scores).
 
 The MANUAL rule matters: a visual check that silently "passes" is worse than no
 check, because it buys false confidence.

@@ -103,6 +103,12 @@ class Pet {
   bool play();
   bool clean();
   bool pet();                       // nuzzle / stroke: pure affection
+
+  // Affection that costs no energy, for something nice the rat did not have to
+  // spend itself on - winning a minigame, a treat. Refuses unless Alive, so a
+  // fainted rat gains nothing. Returns the happiness actually gained, which is
+  // less than `amount` when the meter is near full.
+  int8_t cheer(float amount);
   bool toggleSleep();
 
   // --- revival: three routes, per plan 5.3 ----------------------------------

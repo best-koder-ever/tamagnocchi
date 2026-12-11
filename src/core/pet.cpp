@@ -203,6 +203,15 @@ bool Pet::feed() {
   return true;
 }
 
+int8_t Pet::cheer(float amount) {
+  if (state_ != State::Alive || sleeping_ || amount <= 0.0f) return 0;
+  const float before = happiness_;
+  happiness_ = clampf(happiness_ + amount, 0.0f, 100.0f);
+  careQuality_ = clampf(careQuality_ + amount * 0.25f, 0.0f, 100.0f);
+  carePoints_ += amount * 0.25f;
+  return static_cast<int8_t>(happiness_ - before + 0.5f);
+}
+
 bool Pet::play() {
   if (state_ != State::Alive || sleeping_) return false;
   if (energy_ < 10.0f) return false;

@@ -18,7 +18,9 @@
 #include <SPI.h>
 
 #include "core/pet.h"
+#include "core/minigame.h"
 #include "core/save.h"
+#include "core/session.h"
 #include "core/shop.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
@@ -293,6 +295,54 @@ void tSimDays(SdFs& sd, bool mounted) {
 }
 
 // --- 10. how long does drawing a frame cost the CPU ------------------------
+// The full chain on the real board: play a game to the buzzer, award the
+// score, and check that coins and happiness both moved. The host tests prove
+// the rules; this proves the rules survive contact with the device.
+void tSession() {
+  tama::Pet pet;
+  tama::Wallet wallet;
+  tama::Session session;
+  session.setDay(1);
+
+  const uint8_t idx = tama::minigameIndexOf("Cheese Rush");
+  tama::Minigame* game = tama::makeMinigame(idx);
+  if (game == nullptr) {
+    report("session_award", false, "Cheese Rush missing");
+    return;
+  }
+  // Static instance, not ours to free.
+  game->reset(7);
+
+  // Cheese Rush only scores if the rat actually reaches a cheese and the
+  // positions are private, so drive it in a rolling diagonal. Note the Input
+  // contract in minigame.h: -100..100, where 100 units is ~90 px/s. Feeding
+  // +-1 here moves the rat 0.9 px/s and scores nothing - which is exactly the
+  // mistake this test made on its first run.
+  constexpr float kDt = 1.0f / 60.0f;
+  tama::Input in;
+  for (int i = 0; i < 31 * 60; ++i) {
+    const float t = i * kDt;
+    in.x = (static_cast<int>(t * 2.5f) % 2) ? -100 : 100;
+    in.y = (static_cast<int>(t * 0.5f) % 2) ? 100 : -100;
+    game->update(in, kDt);
+  }
+
+  const float joyBefore = pet.happiness();
+  const tama::RunAward a = session.award(idx, game->score(), pet, wallet);
+
+  char buf[96];
+  snprintf(buf, sizeof buf, "score=%u coins=%u joy=%d/%u",
+           static_cast<unsigned>(game->score()), static_cast<unsigned>(a.coins),
+           static_cast<int>(a.happiness), static_cast<unsigned>(wallet.coins));
+  // The score is deterministic for this seed and input pattern, so requiring a
+  // nonzero one is safe and catches a game that silently scores nothing.
+  const bool paidCorrectly = a.coins == tama::payoutForScore(game->score(), true);
+  report("session_award", game->finished() && game->score() > 0 && a.coins >= 1 &&
+                              paidCorrectly && wallet.coins == a.coins &&
+                              pet.happiness() >= joyBefore && a.happiness >= 0,
+         buf);
+}
+
 void tFrameBudget() {
   const uint32_t t0 = micros();
   for (int i = 0; i < 10; ++i) {
@@ -343,6 +393,7 @@ void setup() {
   tSave(sd, mounted);
   tPetFuzz();
   tSimDays(sd, mounted);
+  tSession();
   tFrameBudget();
 
   // Leave the colour card on screen for a moment: the one check that needs eyes.

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 echo "== core tests =="
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude \
-    src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp \
+    src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp src/core/session.cpp \
     test/host/main.cpp -o build/host_test
 ./build/host_test
 

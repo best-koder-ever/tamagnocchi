@@ -13,6 +13,7 @@
 #include <initializer_list>
 
 #include "core/pet.h"
+#include "core/session.h"
 #include "core/save.h"
 #include "core/minigame.h"
 #include "core/shop.h"
@@ -277,9 +278,9 @@ void testShop() {
 
   // payout
   check(tama::payoutForScore(0, false) == 0, "zero score pays nothing");
-  check(tama::payoutForScore(50, false) == 1, "a completed run pays at least 1");
-  check(tama::payoutForScore(300, false) == 3, "300 points pays 3");
-  check(tama::payoutForScore(300, true) == 4, "variety bonus adds 50%");
+  check(tama::payoutForScore(4, false) == 1, "a completed run pays at least 1");
+  check(tama::payoutForScore(200, false) == 20, "a good run pays 20");
+  check(tama::payoutForScore(200, true) == 30, "variety bonus adds 50%");
 }
 
 void testShopFloorItem() {
@@ -523,6 +524,26 @@ void testMinigames() {
     // Run the full 30 s with no input: the timer must end the run.
     for (int i = 0; i < 31 * 60; ++i) rush->update(in, 1.0f / 60.0f);
     check(rush->finished(), "the timer ends the run");
+
+    // Input is -100..100, where 100 units is ~90 px/s. The first on-board run
+    // of the session test fed +-1, moved the rat 0.9 px/s and scored zero.
+    // Both halves are pinned here so the scale cannot drift silently.
+    rush->reset(7);
+    tama::Input nudged;
+    nudged.x = 1;
+    nudged.y = 1;
+    for (int i = 0; i < 31 * 60; ++i) rush->update(nudged, 1.0f / 60.0f);
+    check(rush->score() == 0, "a +-1 input moves nothing and so scores nothing");
+
+    rush->reset(7);
+    tama::Input full;
+    for (int i = 0; i < 31 * 60; ++i) {
+      const float t = i / 60.0f;
+      full.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
+      full.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+      rush->update(full, 1.0f / 60.0f);
+    }
+    check(rush->score() > 0, "full deflection actually reaches cheese");
     check(rush->score() <= 100000, "score is a sane value");
 
     // Two identical seeds must produce identical scores with identical input.
@@ -558,6 +579,147 @@ void testMinigames() {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// The session layer: a finished run turning into coins and joy, and the
+// economy invariants that keep the shop reachable.
+// ---------------------------------------------------------------------------
+void testSessionAward() {
+  section("session (plan 6.2)");
+
+  tama::Pet pet;
+  tama::Wallet wallet;
+  tama::Session s;
+  s.setDay(100);
+
+  const tama::RunAward first = s.award(0, 200, pet, wallet);
+  check(first.coins == 30, "first run of the day pays the variety bonus");
+  check(first.firstToday, "and says so");
+  check(wallet.coins == 30, "the wallet actually received it");
+  check(first.happiness > 0, "the rat enjoyed it");
+
+  const float afterFirst = pet.happiness();
+  const tama::RunAward again = s.award(0, 200, pet, wallet);
+  check(!again.firstToday, "a repeat run earns no bonus");
+  check(again.coins == 20, "a repeat run pays the base rate");
+  check(wallet.coins == 50, "takings accumulate");
+  check(pet.happiness() > afterFirst, "and the rat gets happier again");
+
+  const tama::RunAward other = s.award(1, 200, pet, wallet);
+  check(other.firstToday, "a different game is a first play again");
+  check(other.coins == 30, "so it earns the bonus too");
+
+  const tama::RunAward nothing = s.award(2, 0, pet, wallet);
+  check(nothing.coins == 0, "a zero-score run pays nothing");
+  check(s.playedToday(2), "but it still counts as played today");
+}
+
+void testSessionDailyCap() {
+  section("session: the daily cap");
+
+  tama::Pet pet;
+  tama::Wallet wallet;
+  tama::Session s;
+  s.setDay(1);
+  check(s.remainingToday() == tama::kDailyCoinCap, "a fresh day has the full allowance");
+
+  // 200 points pays 20, so 15 runs is exactly the 300 cap.
+  uint32_t paid = 0;
+  uint8_t bonuses = 0;
+  for (int i = 0; i < 30; ++i) {
+    const tama::RunAward a = s.award(static_cast<uint8_t>(i % tama::kMaxGames), 200, pet, wallet);
+    paid += a.coins;
+    if (a.firstToday) ++bonuses;
+  }
+  check(paid == tama::kDailyCoinCap, "30 runs cannot exceed the daily cap");
+  check(wallet.coins == tama::kDailyCoinCap, "and the wallet matches");
+  check(s.earnedToday() == tama::kDailyCoinCap, "the session agrees");
+  check(s.remainingToday() == 0, "nothing is left today");
+  check(bonuses == 30, "each of the 30 distinct games played paid its bonus exactly once");
+
+  // Past the cap the game must still work: joy, but no coins.
+  const float joy = pet.happiness();
+  const tama::RunAward over = s.award(3, 500, pet, wallet);
+  check(over.coins == 0, "a run past the cap earns no coins");
+  check(over.cappedByDaily, "and reports being capped rather than silently paying zero");
+  check(pet.happiness() >= joy, "the rat still gets the happiness");
+  check(wallet.coins == tama::kDailyCoinCap, "the wallet is untouched");
+
+  s.setDay(2);
+  check(s.earnedToday() == 0, "a new day resets the takings");
+  check(!s.playedToday(0), "and the bonus mask");
+  check(s.remainingToday() == tama::kDailyCoinCap, "with the allowance back");
+}
+
+void testSessionCapBoundary() {
+  section("session: cap boundary and bad input");
+
+  tama::Pet pet;
+  tama::Wallet wallet;
+  tama::Session s;
+  s.setDay(7);
+  s.restoreDay(7, tama::kDailyCoinCap - 5, 0);
+
+  const tama::RunAward part = s.award(0, 200, pet, wallet);
+  check(part.coins == 5, "a run that would overshoot pays only the remainder");
+  check(part.cappedByDaily, "and says it was capped");
+  check(s.earnedToday() == tama::kDailyCoinCap, "landing exactly on the cap");
+
+  tama::Session fresh;
+  fresh.setDay(1);
+  tama::Wallet w2;
+  const tama::RunAward wild = fresh.award(200, 100, pet, w2);  // id out of range
+  check(wild.coins > 0, "an out-of-range game id still pays the player");
+  check(!wild.firstToday, "but cannot claim the bonus bit");
+  check(fresh.playedMask() == 0, "and cannot corrupt the mask");
+
+  fresh.restoreDay(9, 99999, 0xFFFFFFFFu);
+  check(fresh.earnedToday() == tama::kDailyCoinCap, "a corrupt earned value is clamped on restore");
+}
+
+void testEconomyReachable() {
+  section("economy (plan 6.2): the shop must be worth playing");
+
+  const tama::ItemDef* items = tama::catalogue();
+  uint32_t cheapest = 0xFFFFFFFFu, dearest = 0;
+  for (uint8_t i = 0; i < tama::catalogueSize(); ++i) {
+    if (items[i].price < cheapest) cheapest = items[i].price;
+    if (items[i].price > dearest) dearest = items[i].price;
+  }
+
+  // A competent 30 s run of Cheese Rush scores about 200.
+  const uint32_t goodRun = tama::payoutForScore(200, false);
+  check(goodRun >= cheapest, "one good run can buy the cheapest item");
+  check(goodRun >= 3 * cheapest, "and a few runs cover food comfortably");
+
+  // Ten varied runs a day is a reasonable session for a handheld.
+  uint32_t day = 0;
+  for (uint8_t g = 0; g < 10; ++g) day += tama::payoutForScore(200, true);
+  check(day <= tama::kDailyCoinCap, "a normal day stays under the cap");
+  check(day * 2 >= dearest, "two days of normal play reaches the dearest item");
+  check(day >= cheapest * 10, "and a day is never a struggle for food");
+
+  // The cap must still bite, or it is decoration.
+  check(tama::payoutForScore(100000, true) > tama::kDailyCoinCap,
+        "a huge score would exceed the cap, so the cap is load-bearing");
+}
+
+void testCheer() {
+  section("pet: cheer");
+
+  tama::Pet pet;
+  const float before = pet.happiness();
+  check(pet.cheer(10.0f) > 0, "cheer raises happiness");
+  check(pet.happiness() > before, "observably");
+
+  tama::Pet full;
+  tama::Snapshot sn = full.snapshot();
+  sn.happiness = 100.0f;
+  full.restore(sn);
+  check(full.cheer(10.0f) == 0, "cheering a full rat gains nothing");
+  check(full.happiness() <= 100.0f, "and never overflows past 100");
+  check(pet.cheer(-5.0f) == 0, "a negative cheer is refused");
+}
+
 int main() {
   std::printf("tamagnocchi core tests\n");
 
@@ -579,6 +741,11 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testSessionAward();
+  testSessionDailyCap();
+  testSessionCapBoundary();
+  testEconomyReachable();
+  testCheer();
 
   std::printf("\n%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

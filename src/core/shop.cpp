@@ -139,7 +139,12 @@ bool consume(const Wallet& current, uint8_t itemId, Wallet& out) {
 }
 
 uint32_t payoutForScore(uint32_t score, bool firstTimeToday) {
-  uint32_t coins = score / 100u;
+  // 1 coin per 10 points, not per 100. A good 30 s run of Cheese Rush scores
+  // about 200 (10 a pickup), so per-100 paid 2 coins against food priced at
+  // 5-40: the catalogue was unreachable and the 300/day cap would have needed
+  // 30 000 points. Per-10 makes a good run worth ~20 and the priciest item
+  // (150) about a week of normal play.
+  uint32_t coins = score / 10u;
   if (coins == 0 && score > 0) coins = 1;    // a completed run always pays 1
   if (firstTimeToday) coins += coins / 2u;   // the +50% variety bonus
   return coins;
