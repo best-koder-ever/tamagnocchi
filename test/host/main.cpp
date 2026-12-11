@@ -417,6 +417,90 @@ void testSaveChooseNewest() {
   check(out.wallet.coins == 2, "sequence wrap is handled as newer");
 }
 
+
+// ---------------------------------------------------------------------------
+// The same scenarios the on-board suite runs (src/tests/autotest), so a
+// regression is caught in CI before anyone reaches for the board.
+void testFuzzInvariants() {
+  section("fuzz: invariants hold under random input");
+  uint32_t rng = 0x12345678u;
+  auto next = [&rng]() {
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return rng;
+  };
+
+  Pet pet;
+  int faults = 0;
+  for (int i = 0; i < 3000; ++i) {
+    switch (next() % 7) {
+      case 0: pet.feed(); break;
+      case 1: pet.play(); break;
+      case 2: pet.clean(); break;
+      case 3: pet.pet(); break;
+      case 4: pet.toggleSleep(); break;
+      case 5: pet.reviveFree(next() % 4); break;
+      default: pet.update(static_cast<float>(next() % 240)); break;
+    }
+    const float vals[] = {pet.hunger(), pet.happiness(), pet.energy(),
+                          pet.hygiene(), pet.health(), pet.discipline()};
+    for (float v : vals) {
+      if (!(v >= 0.0f && v <= 100.0f)) ++faults;   // catches NaN as well
+    }
+    if (pet.hearts() > 5) ++faults;
+  }
+  check(faults == 0, "3000 random actions leave every stat in range");
+  check(pet.hearts() <= 5, "hearts never exceed the maximum");
+}
+
+void testThreeDaysOfCare() {
+  section("sim: three in-game days of care");
+  Pet pet;
+  int faults = 0;
+  int saves = 0;
+  for (int minute = 0; minute < 3 * 24 * 60; ++minute) {
+    pet.update(60.0f);
+    if (pet.hunger() > 55.0f) pet.feed();
+    if (pet.happiness() < 45.0f) pet.play();
+    if (pet.poops() > 0) pet.clean();
+    if (pet.health() < 40.0f) pet.pet();
+
+    if (minute % 720 == 0) {
+      tama::save::Record rec;
+      rec.pet = pet.snapshot();
+      uint8_t bytes[tama::save::kRecordSize];
+      tama::save::encode(rec, bytes);
+      tama::save::Record out;
+      if (!tama::save::decode(bytes, out)) {
+        ++faults;
+      } else {
+        Pet copy;
+        copy.restore(out.pet);
+        if (copy.stage() != pet.stage()) ++faults;
+        ++saves;
+      }
+    }
+  }
+  check(faults == 0, "save/load every 12 h never disagrees with the live pet");
+  check(saves >= 6, "at least six save round-trips happened");
+  check(pet.stage() >= Stage::Adult, "a cared-for rat reaches Adult in 3 days");
+  check(pet.isAlive(), "a cared-for rat is still alive after 3 days");
+}
+
+void testNeglectIsSurvivable() {
+  section("sim: neglect faints but never erases");
+  Config c;
+  Pet pet(c);
+  // Ignore it entirely for 8 hours.
+  for (int i = 0; i < 8 * 60; ++i) pet.update(60.0f);
+  check(pet.isFainted() || pet.isAlive(), "8 h of neglect does not reach Gone");
+  check(!pet.isGone(), "the pet is never silently erased");
+  if (pet.isFainted()) {
+    check(pet.reviveFree(1), "it can still be brought back");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -436,6 +520,9 @@ int main() {
   testSaveRejectsCorruption();
   testSaveFuzzEveryOffset();
   testSaveChooseNewest();
+  testFuzzInvariants();
+  testThreeDaysOfCare();
+  testNeglectIsSurvivable();
 
   std::printf("\n%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

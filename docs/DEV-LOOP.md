@@ -106,12 +106,58 @@ these, and they are exactly the failures that destroy a player's pet.
 
 ---
 
+## The scenario suite — testing the whole game, not just the code
+
+`src/tests/autotest` is firmware whose job is to run every scenario the hardware
+can judge by itself, then print one machine-readable line per check:
+
+```
+TEST <name> PASS|FAIL|MANUAL <detail>
+AUTOTEST SUMMARY <n> passed <n> failed <n> manual
+```
+
+`tools/hwtest.py` flashes it, reads the serial port and returns an **exit code**,
+so "does the device still work?" becomes a command instead of a manual poke.
+
+What it covers today:
+
+| Check | What it proves |
+| --- | --- |
+| `boot` | runtime sane, and how much RAM is actually free |
+| `display_blit` | a full frame on **both** panels, timed (catches a slow bus or a dead CS line) |
+| `display_visual` | **MANUAL** — a labelled colour card; a check that needs eyes is never counted as a pass |
+| `input_rails` | the joystick reads inside 8..4087, i.e. not a shorted or floating input |
+| `audio_tone` | the tone path returns instead of hanging |
+| `sd_mount` / `sd_roundtrip` | a real card mounts and a real file round-trips byte-for-byte |
+| `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **and rejects a flipped byte** |
+| `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
+| `sim_days` | three in-game days of care, saving and reloading every 12 h, ending at Adult |
+| `frame_budget` | drawing a frame costs the CPU microseconds, not milliseconds |
+
+The MANUAL rule matters: a visual check that silently "passes" is worse than no
+check, because it buys false confidence.
+
+### The same scenarios run three ways
+
+The scenario *logic* is deliberately in `core/`, which has no Arduino in it. So
+identical scenarios run:
+
+| Where | How | Catches |
+| --- | --- | --- |
+| **CI (host)** | `test/host/main.cpp` has the fuzz, three-day and neglect scenarios | logic regressions, in under a second |
+| **Emulator** | the firmware builds and runs in Wokwi | boot failures, peripheral init |
+| **Real board** | `tools/hwtest.py` | wiring, bus speed, card, audio, timing |
+
+A bug found at the lowest level costs seconds; the same bug found on the bench
+after three milestones costs an evening.
+
 ## What to add, in order
 
 | Priority | Tool | Effort | Payoff |
 | --- | --- | --- | --- |
 | 1 | **Framebuffer simulator** (T0) | small, reuses gfx | see both screens without flashing; golden images for CI |
 | 2 | `tools/check.sh` (T0) | **done** | catches logic regressions in <1 s |
+| 2b | **Scenario suite + `hwtest.py`** | **done** | flashes once, returns an exit code; MANUAL checks never fake a pass |
 | 3 | **Fake HAL** (T0) | small | play the whole game on the desktop |
 | 4 | **picotool RAM load** (T2) | trivial | faster, no flash wear |
 | 5 | **Wokwi diagram** (T1) | medium | the whole rig, including SPI and audio |

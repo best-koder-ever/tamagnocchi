@@ -1,0 +1,346 @@
+// Automated scenario suite for the real board.
+//
+// Runs every check the hardware can answer by itself and prints one
+// machine-readable line per check, so tools/hwtest.py can parse it and return
+// an exit code. Nothing here needs a human - except the one visual card, which
+// is reported as MANUAL rather than pretending to be a pass.
+//
+//   pio run -e autotest -t upload && pio device monitor
+//   tools/hwtest.py                       # or: run it and parse for you
+//
+// Output contract:
+//   AUTOTEST v1
+//   TEST <name> PASS|FAIL|MANUAL <detail>
+//   AUTOTEST SUMMARY <n> passed <n> failed <n> manual
+#include <Adafruit_ST7735.h>
+#include <Arduino.h>
+#include <SdFat.h>
+#include <SPI.h>
+
+#include "core/pet.h"
+#include "core/save.h"
+#include "core/shop.h"
+#include "gfx/canvas.h"
+#include "gfx/sprite.h"
+#include "hal/display.h"
+
+namespace {
+
+int g_pass = 0;
+int g_fail = 0;
+int g_manual = 0;
+
+// Two framebuffers, as globals: 40 kB each is far too much for the stack.
+uint16_t g_bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+uint16_t g_bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+tama::gfx::Canvas g_A(g_bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+tama::gfx::Canvas g_B(g_bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+// Deterministic PRNG so a failure can be reproduced by re-running with a seed.
+uint32_t g_rng = 0x12345678u;
+uint32_t nextRand() {
+  g_rng ^= g_rng << 13;
+  g_rng ^= g_rng >> 17;
+  g_rng ^= g_rng << 5;
+  return g_rng;
+}
+
+void report(const char* name, bool ok, const char* detail) {
+  Serial.print(F("TEST "));
+  Serial.print(name);
+  Serial.print(ok ? F(" PASS ") : F(" FAIL "));
+  Serial.println(detail);
+  if (ok) ++g_pass; else ++g_fail;
+}
+
+void manual(const char* name, const char* detail) {
+  Serial.print(F("TEST "));
+  Serial.print(name);
+  Serial.print(F(" MANUAL "));
+  Serial.println(detail);
+  ++g_manual;
+}
+
+// --- 1. is the CPU and runtime sane -----------------------------------------
+void tBoot() {
+  char buf[96];
+  snprintf(buf, sizeof buf, "free=%luB f_cpu=%luMHz", static_cast<unsigned long>(rp2040.getFreeHeap()),
+           static_cast<unsigned long>(F_CPU / 1000000));
+  report("boot", rp2040.getFreeHeap() > 60000, buf);
+}
+
+// --- 2. can we push a full frame, and how long does it take -----------------
+void tDisplayBlit(tama::hal::DualPanel& panels) {
+  char buf[80];
+  // A recognisable card on A: bands + text, so a broken panel is obvious to the
+  // eye as well as to the clock.
+  for (int i = 0; i < 8; ++i) {
+    const uint16_t col = tama::gfx::rgb565(static_cast<uint8_t>(i * 30), 90,
+                                           static_cast<uint8_t>(255 - i * 30));
+    g_A.rect(0, static_cast<int16_t>(i * 20), tama::gfx::kPanelWidth, 20, col);
+  }
+  tama::gfx::drawTextCentred(g_A, "PANEL A", 64, 70, tama::gfx::kWhite, 2);
+  g_B.fill(tama::gfx::rgb565(20, 24, 30));
+  tama::gfx::drawTextCentred(g_B, "PANEL B", 64, 70, tama::gfx::kYellow, 2);
+
+  panels.a().present(g_A);
+  panels.b().present(g_B);
+  const uint32_t aUs = panels.a().lastBlitMicros();
+  const uint32_t bUs = panels.b().lastBlitMicros();
+
+  snprintf(buf, sizeof buf, "A=%luus B=%lus total=%luus", static_cast<unsigned long>(aUs),
+           static_cast<unsigned long>(bUs),
+           static_cast<unsigned long>(aUs + bUs));
+  // A full 128x160 frame is ~40.9 kB; anything under 40 ms means the bus is
+  // clocked somewhere sane rather than crawling.
+  report("display_blit", aUs < 40000 && bUs < 40000, buf);
+  manual("display_visual", "A=colour bands + 'PANEL A', B='PANEL B'");
+}
+
+// --- 3. does the joystick read inside the rails -----------------------------
+void tInput() {
+  const int x = analogRead(26);
+  const int y = analogRead(27);
+  const int sw = digitalRead(22);
+  char buf[64];
+  snprintf(buf, sizeof buf, "x=%d y=%d sw=%d", x, y, sw);
+  // Stuck at a rail means a wiring fault, not a centred stick.
+  const bool plausible = x > 8 && x < 4087 && y > 8 && y < 4087;
+  report("input_rails", plausible, buf);
+}
+
+// --- 4. does the audio path return at all -----------------------------------
+void tAudio() {
+  const uint32_t t0 = millis();
+  tone(6, 880, 120);
+  delay(160);
+  noTone(6);
+  char buf[48];
+  snprintf(buf, sizeof buf, "%lums", static_cast<unsigned long>(millis() - t0));
+  report("audio_tone", (millis() - t0) < 2000, buf);
+}
+
+// --- 5,6. storage: mount, then a real round-trip ----------------------------
+void tStorage(SdFs& sd, bool mounted) {
+  report("sd_mount", mounted, mounted ? "mounted" : "no card");
+  if (!mounted) return;
+
+  char buf[96];
+  const char* path = "/tama/.autotest";
+  uint8_t wrote[64];
+  for (uint8_t i = 0; i < sizeof wrote; ++i) wrote[i] = static_cast<uint8_t>(i * 7 + 3);
+
+  FsFile f;
+  bool ok = false;
+  if (f.open(path, O_RDWR | O_CREAT | O_TRUNC)) {
+    ok = f.write(wrote, sizeof wrote) == static_cast<int>(sizeof wrote);
+    f.close();
+  }
+  uint8_t readBack[64] = {0};
+  bool readOk = false;
+  if (f.open(path, O_RDONLY)) {
+    readOk = f.read(readBack, sizeof readBack) == static_cast<int>(sizeof readBack);
+    f.close();
+  }
+  sd.remove(path);
+
+  bool same = readOk;
+  for (uint8_t i = 0; i < sizeof wrote; ++i) {
+    if (wrote[i] != readBack[i]) same = false;
+  }
+  snprintf(buf, sizeof buf, "w=%d r=%d bytes=%u", ok ? 1 : 0, readOk ? 1 : 0,
+           static_cast<unsigned>(sizeof wrote));
+  report("sd_roundtrip", ok && readOk && same, buf);
+}
+
+// --- 7. the save format, on a real file, on a real card --------------------
+void tSave(SdFs& sd, bool mounted) {
+  if (!mounted) { report("save_roundtrip", false, "skipped, no card"); return; }
+
+  tama::Pet pet;
+  pet.update(600.0f);
+  pet.feed();
+  tama::save::Record rec;
+  rec.pet = pet.snapshot();
+  rec.wallet.coins = 42;
+  rec.sequence = 3;
+
+  uint8_t bytes[tama::save::kRecordSize];
+  tama::save::encode(rec, bytes);
+
+  const char* path = "/tama/.savetest";
+  FsFile f;
+  bool wrote = false, readOk = false;
+  if (f.open(path, O_RDWR | O_CREAT | O_TRUNC)) {
+    wrote = f.write(bytes, sizeof bytes) == static_cast<int>(sizeof bytes);
+    f.close();
+  }
+  uint8_t back[tama::save::kRecordSize] = {0};
+  if (f.open(path, O_RDONLY)) {
+    readOk = f.read(back, sizeof back) == static_cast<int>(sizeof back);
+    f.close();
+  }
+
+  tama::save::Record out;
+  const bool decoded = readOk && tama::save::decode(back, out);
+  const bool same = decoded && out.wallet.coins == 42 && out.sequence == 3;
+
+  // Corrupt one byte; decode must refuse rather than return nonsense.
+  back[20] ^= 0xFF;
+  tama::save::Record junk;
+  const bool rejected = !tama::save::decode(back, junk);
+
+  sd.remove(path);
+  char buf[64];
+  snprintf(buf, sizeof buf, "w=%d r=%d ok=%d rejected=%d", wrote ? 1 : 0, readOk ? 1 : 0,
+           same ? 1 : 0, rejected ? 1 : 0);
+  report("save_roundtrip", wrote && readOk && same && rejected, buf);
+}
+
+// --- 8. hammer the pet rules with random input -----------------------------
+void tPetFuzz() {
+  tama::Pet pet;
+  int faults = 0;
+  const int kSteps = 3000;
+  for (int i = 0; i < kSteps; ++i) {
+    switch (nextRand() % 7) {
+      case 0: pet.feed(); break;
+      case 1: pet.play(); break;
+      case 2: pet.clean(); break;
+      case 3: pet.pet(); break;
+      case 4: pet.toggleSleep(); break;
+      case 5: pet.reviveFree(static_cast<uint32_t>(nextRand() % 4)); break;
+      default: pet.update(static_cast<float>(nextRand() % 240)); break;
+    }
+    // Invariants that must always hold, whatever the input order.
+    const float vals[] = {pet.hunger(), pet.happiness(), pet.energy(),
+                          pet.hygiene(), pet.health(), pet.discipline()};
+    for (float v : vals) {
+      if (!(v >= 0.0f && v <= 100.0f)) ++faults;   // catches NaN too
+    }
+    if (pet.hearts() > 5) ++faults;
+    const int st = static_cast<int>(pet.state());
+    if (st < 0 || st > 2) ++faults;
+  }
+  char buf[64];
+  snprintf(buf, sizeof buf, "%d steps, %d faults", kSteps, faults);
+  report("pet_fuzz", faults == 0, buf);
+}
+
+// --- 9. play three in-game days, saving and reloading ----------------------
+void tSimDays(SdFs& sd, bool mounted) {
+  tama::Pet pet;
+  int faults = 0;
+  uint32_t saves = 0;
+
+  // 3 days at 1 simulated minute per tick, caring for it as a player would.
+  for (int minute = 0; minute < 3 * 24 * 60; ++minute) {
+    pet.update(60.0f);
+    if (pet.hunger() > 55.0f) pet.feed();
+    if (pet.happiness() < 45.0f) pet.play();
+    if (pet.poops() > 0) pet.clean();
+    if (pet.health() < 40.0f) pet.pet();
+
+    if (minute % 720 == 0) {   // every 12 hours
+      tama::save::Record rec;
+      rec.pet = pet.snapshot();
+      uint8_t bytes[tama::save::kRecordSize];
+      tama::save::encode(rec, bytes);
+      tama::save::Record out;
+      if (!tama::save::decode(bytes, out)) {
+        ++faults;
+      } else {
+        const tama::Snapshot restored = out.pet;
+        tama::Pet copy;
+        copy.restore(restored);
+        if (copy.stage() != pet.stage()) ++faults;
+        ++saves;
+      }
+    }
+  }
+
+  const bool evolved = pet.stage() >= tama::Stage::Adult;
+  char buf[80];
+  snprintf(buf, sizeof buf, "stage=%s saves=%lu faults=%d", tama::stageName(pet.stage()),
+           static_cast<unsigned long>(saves), faults);
+  (void)sd;
+  (void)mounted;
+  report("sim_days", evolved && faults == 0, buf);
+}
+
+// --- 10. how long does drawing a frame cost the CPU ------------------------
+void tFrameBudget() {
+  const uint32_t t0 = micros();
+  for (int i = 0; i < 10; ++i) {
+    g_A.fill(tama::gfx::rgb565(90, 140, 200));
+    g_A.ellipse(40, 100, 30, 20, tama::gfx::kGreen);
+    for (int h = 0; h < 5; ++h) {
+      g_A.circle(static_cast<int16_t>(20 + h * 20), 20, 5, tama::gfx::kRed);
+    }
+    tama::gfx::drawText(g_A, "FRAME", 10, 60, tama::gfx::kWhite);
+  }
+  const uint32_t perFrame = (micros() - t0) / 10;
+  char buf[48];
+  snprintf(buf, sizeof buf, "%luus/frame", static_cast<unsigned long>(perFrame));
+  // Drawing must never be the bottleneck; the bus is (constitution 1.3).
+  report("frame_budget", perFrame < 5000, buf);
+}
+
+}  // namespace
+
+void setup() {
+  Serial.begin(115200);
+  // Native USB on this core: give the host a moment to attach so the first
+  // lines are not lost.
+  const uint32_t start = millis();
+  while (!Serial && (millis() - start) < 3000) delay(10);
+
+  Serial.println(F("AUTOTEST v1"));
+  Serial.flush();
+
+  static tama::hal::DualPanel panels;
+  panels.begin();
+
+  SdFs sd;
+  bool mounted = false;
+  SdSpiConfig cfg(13, DEDICATED_SPI, SD_SCK_MHZ(12), &SPI1);
+  SPI1.setRX(12);
+  SPI1.setCS(13);
+  SPI1.setSCK(14);
+  SPI1.setTX(15);
+  SPI1.begin();
+  mounted = sd.begin(cfg);
+
+  tBoot();
+  tDisplayBlit(panels);
+  tInput();
+  tAudio();
+  tStorage(sd, mounted);
+  tSave(sd, mounted);
+  tPetFuzz();
+  tSimDays(sd, mounted);
+  tFrameBudget();
+
+  // Leave the colour card on screen for a moment: the one check that needs eyes.
+  panels.a().present(g_A);
+  panels.b().present(g_B);
+
+  Serial.print(F("AUTOTEST SUMMARY "));
+  Serial.print(g_pass);
+  Serial.print(F(" passed "));
+  Serial.print(g_fail);
+  Serial.print(F(" failed "));
+  Serial.print(g_manual);
+  Serial.println(F(" manual"));
+  Serial.flush();
+}
+
+void loop() {
+  // Heartbeat so the host can tell "finished" from "hung".
+  static uint32_t last = 0;
+  if (millis() - last > 2000) {
+    last = millis();
+    Serial.println(F("AUTOTEST alive"));
+  }
+  delay(50);
+}
