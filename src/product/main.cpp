@@ -368,6 +368,7 @@ const char* screenName(tama::app::Screen s) {
     case tama::app::Screen::Result: return "result";
     case tama::app::Screen::Stats: return "stats";
     case tama::app::Screen::Music: return "music";
+    case tama::app::Screen::Comic: return "comic";
   }
   return "?";
 }
@@ -602,6 +603,13 @@ bool handleSerial(tama::Input& in) {
                     static_cast<unsigned>(g_songCount), static_cast<unsigned>(app.songIndex()),
                     app.songPlaying() ? 1 : 0, static_cast<unsigned>(w.hz[1]),
                     static_cast<unsigned>(w.hz[2]));
+      return false;
+    }
+    case 'c': {
+      Serial.printf("comic: %u page(s), on page %u, error=%d\n",
+                    static_cast<unsigned>(app.comicPages()),
+                    static_cast<unsigned>(app.comicPage()),
+                    static_cast<int>(app.comicError()));
       return false;
     }
     case 'j': {
