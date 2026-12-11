@@ -138,6 +138,13 @@ void App::setSongList(const char* const* names, uint8_t count) {
   if (songIndex_ >= songCount_) songIndex_ = 0;
 }
 
+const char* App::gameHint() const {
+  // Two and a half seconds is long enough to read four words and short enough
+  // that it is gone before it gets in the way.
+  if (screen_ != Screen::Game || game_ == nullptr || gameClock_ > kGameIntro) return "";
+  return game_->hint();
+}
+
 uint8_t App::takeSongRequest() {
   const uint8_t r = songRequest_;
   songRequest_ = 0xFF;
@@ -282,9 +289,22 @@ void App::goBack() {
   game_ = nullptr;
 }
 
+bool App::gameInputForTest(Input& out) const {
+  return game_ != nullptr && game_->demoInput(out);
+}
+
+bool App::gameOverForTest() const { return game_ == nullptr || game_->finished(); }
+
+void App::playGame(uint8_t gameIndex) {
+  screen_ = Screen::Games;
+  sel_ = gameIndex;
+  startGame(gameIndex);
+}
+
 void App::startGame(uint8_t gameIndex) {
   if (gameIndex >= minigameCount()) return;
   gameSlot_ = gameIndex;
+  gameClock_ = 0.0f;
   game_ = makeMinigame(gameSlot_);
   if (game_ == nullptr) return;
   // A different seed every run, so the field is never the same twice.
@@ -421,10 +441,14 @@ void App::activate() {
 // ---------------------------------------------------------------------------
 
 void App::tickGame(float dt, const Input& in) {
+  gameClock_ += dt;
   if (game_ == nullptr) {
     goBack();
     return;
   }
+  // The instruction owns the panel until it has been read, and the game does not
+  // run underneath it: whatever it hid would be a thing the player never saw.
+  if (gameClock_ <= kGameIntro) return;
   game_->update(in, dt);
   if (!game_->finished()) return;
 
@@ -630,6 +654,17 @@ void App::drawMain(gfx::Canvas& c) const {
 
     case Screen::Game: {
       if (game_ != nullptr) game_->draw(c);
+      // The instruction, over a strip of its own so it reads against anything.
+      const char* hint = gameHint();
+      if (hint[0] != '\0') {
+        // A card across the middle, not a strip over the bottom: the field is
+        // frozen while this is up, so the player is reading an instruction and
+        // not playing past it.
+        c.rect(0, 64, gfx::kPanelWidth, 32, gfx::rgb565(18, 16, 26));
+        c.rect(0, 64, gfx::kPanelWidth, 1, kAccent);
+        c.rect(0, 95, gfx::kPanelWidth, 1, kAccent);
+        gfx::drawTextCentred(c, hint, 64, 73, kAccent, 2);
+      }
       break;
     }
 

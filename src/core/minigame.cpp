@@ -31,6 +31,7 @@ struct Rng {
 class CheeseRush final : public Minigame {
  public:
   const char* name() const override { return "Cheese Rush"; }
+  const char* hint() const override { return "eat the cheese"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -181,6 +182,7 @@ class CheeseRush final : public Minigame {
 class Nuzzle final : public Minigame {
  public:
   const char* name() const override { return "Nuzzle"; }
+  const char* hint() const override { return "stroke the rat"; }
 
   void reset(uint32_t) override {
     score_ = 0;
@@ -312,6 +314,7 @@ class Nuzzle final : public Minigame {
 class TailChase final : public Minigame {
  public:
   const char* name() const override { return "Tail Chase"; }
+  const char* hint() const override { return "chase the tail"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -349,9 +352,12 @@ class TailChase final : public Minigame {
     tipDrawX_ = tipX_ + 2.0f * sinf(t_ * 6.0f);
     tipDrawY_ = tipY_ + 2.0f * cosf(t_ * 5.0f);
 
-    const float dx = px_ - tipX_;
-    const float dy = py_ - tipY_;
-    if (dx * dx + dy * dy < 13.0f * 13.0f) {
+    // Measure to where the tip is *drawn*, not where it logically is: the
+    // twitch above is up to 2.8 px of pure lie, which was 20% of the catching
+    // tolerance spent on something the player could see and not touch.
+    const float dx = px_ - tipDrawX_;
+    const float dy = py_ - tipDrawY_;
+    if (dx * dx + dy * dy < 15.0f * 15.0f) {
       ++catches_;
       // Later catches are worth more, so a slow start is recoverable.
       score_ += 8 + catches_;
@@ -435,6 +441,7 @@ class TailChase final : public Minigame {
 class BeatDrop final : public Minigame {
  public:
   const char* name() const override { return "Beat Drop"; }
+  const char* hint() const override { return "press on green"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -547,6 +554,7 @@ BeatDrop g_beatDrop;
 class SimonSqueak final : public Minigame {
  public:
   const char* name() const override { return "Simon Squeak"; }
+  const char* hint() const override { return "copy the squeak"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);

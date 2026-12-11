@@ -21,6 +21,16 @@ g++ -std=c++17 -Wall -Wextra -Iinclude \
 python3 tools/sim/golden.py
 
 echo
+echo "== playable simulator =="
+# Built here so it cannot go stale: a tool that silently stops matching the
+# firmware is worse than no tool, because it reports yesterday's game.
+g++ -std=c++17 -Wall -Wextra -Iinclude \
+    src/app/app.cpp src/app/rat.cpp src/core/pet.cpp src/core/minigame.cpp \
+    src/core/shop.cpp src/core/save.cpp src/core/session.cpp src/core/song.cpp \
+    tools/sim/playtest.cpp -o build/playtest
+./build/playtest --probe
+
+echo
 echo "== pico build =="
 pio run -e pico >/dev/null
 echo "pico: OK"

@@ -1605,6 +1605,97 @@ void testAppMusic() {
   check(app.screen() == tama::app::Screen::Menu, "holding left goes back to the menu");
 }
 
+// A game that appears with no words is the difference between "it does not work"
+// and "I did not know what to do" - and only one of those is the player's fault.
+void testEveryGameExplainsItself() {
+  section("minigame: every game says what to do");
+
+  for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    const char* hint = m->hint();
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s has an instruction", tama::minigameName(g));
+    check(hint != nullptr && hint[0] != '\0', msg);
+
+    const int width = tama::gfx::textWidth(hint, 2);
+    snprintf(msg, sizeof msg, "%s's instruction fits the panel (%d px)", tama::minigameName(g),
+             width);
+    check(width > 0 && width <= 118, msg);
+  }
+
+  // And the app shows it only at the start of a run, not for ever.
+  tama::app::App app;
+  app.begin(9);
+  app.playGame(0);
+  check(app.gameHint()[0] != '\0', "the hint shows as the run begins");
+  for (int i = 0; i < 120; ++i) {   // four seconds
+    tama::Input in;
+    app.tick(kFrame, in);
+  }
+  check(app.gameHint()[0] == '\0', "and gets out of the way afterwards");
+}
+
+// A game that takes input and cannot be won by a hand is broken, and the perfect
+// autopilot cannot tell you that - it already knows the answer before the frame
+// starts. So the model here is a person: look, decide, hold the stick for a
+// moment. Without this, the dead joystick left every game technically "winnable"
+// and completely unplayable, and nothing failed.
+int framesAPersonHolds(uint8_t game) {
+  switch (game) {
+    case 0: return 3;   // steering
+    case 1: return 4;   // wiggling, but a hand reverses this fast
+    case 2: return 3;   // steering
+    case 3: return 2;   // pressing
+    default: return 3;  // pushing a direction
+  }
+}
+
+uint32_t playLikeAPerson(tama::app::App& app, int hold, int maxFrames) {
+  tama::Input latched;
+  bool pendingPress = false;
+  int frames = 0;
+  while (frames < maxFrames) {
+    tama::Input want;
+    if (!app.gameInputForTest(want)) break;
+    if (frames % hold == 0) {
+      latched = want;
+      // A press is an edge, not a state: deliver it once.
+      pendingPress = want.pressed;
+      latched.button = want.button;
+    }
+    latched.pressed = pendingPress;
+    pendingPress = false;
+    app.tick(1.0f / 30.0f, latched);
+    ++frames;
+    if (app.gameOverForTest()) break;
+  }
+  return app.lastScore();
+}
+
+void testGamesArePlayableByAHand() {
+  section("minigames: playable by a hand, not just by the autopilot");
+
+  const uint8_t n = tama::minigameCount();
+  for (uint8_t g = 0; g < n; ++g) {
+    tama::app::App quick;
+    quick.begin(9);
+    quick.playGame(g);
+    const uint32_t perfect = playLikeAPerson(quick, 1, 60 * 30);
+
+    tama::app::App human;
+    human.begin(9);
+    human.playGame(g);
+    const uint32_t score = playLikeAPerson(human, framesAPersonHolds(g), 60 * 30);
+
+    char msg[128];
+    snprintf(msg, sizeof msg, "%s scores %u of %u played like a person (%u%%)",
+             tama::minigameName(g), static_cast<unsigned>(score),
+             static_cast<unsigned>(perfect),
+             static_cast<unsigned>(perfect ? score * 100 / perfect : 0));
+    check(perfect > 0 && score * 100 >= perfect * 80, msg);
+  }
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -2123,6 +2214,8 @@ int main() {
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
+  testEveryGameExplainsItself();
+  testGamesArePlayableByAHand();
   testAppMusic();
   testSongParsing();
   testSongPlayback();

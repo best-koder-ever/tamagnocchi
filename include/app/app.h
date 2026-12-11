@@ -32,6 +32,12 @@ enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Musi
 // to - which it did the first time.
 constexpr uint8_t kMenuItems = 8;
 
+// How long a game shows its instruction before the clock starts. The panel is
+// small: an instruction drawn over a field that is already moving hides the
+// bottom of that field for the first two seconds, which is exactly when the
+// player is trying to look at it.
+constexpr float kGameIntro = 2.5f;
+
 constexpr uint8_t kMaxSongs = 8;
 constexpr uint8_t kSongNameLength = 24;
 
@@ -77,7 +83,21 @@ class App {
   // The track main.cpp should load now, or 0xFF. Cleared once taken.
   uint8_t takeSongRequest();
   void provideSong(const Song& song);
+  // For the playtester and the simulator: jump straight into a game instead of
+  // walking the menu, and read back what the last run scored.
+  void playGame(uint8_t index);
+  uint32_t lastScore() const { return lastScore_; }
+  // What a competent player would do this frame, and whether the run is over.
+  // Both exist so the playtester can model a *slow* player: the same knowledge,
+  // arriving a few frames late, which is the difference between "winnable" and
+  // "playable".
+  bool gameInputForTest(Input& out) const;
+  bool gameOverForTest() const;
+
   uint8_t songIndex() const { return songIndex_; }
+
+  // The running game's one-line instruction, while it is still worth showing.
+  const char* gameHint() const;
   bool songPlaying() const { return player_.playing() && !player_.paused(); }
 
   // --- saving ---
@@ -131,6 +151,7 @@ class App {
   uint8_t songCount_ = 0;
   uint8_t songIndex_ = 0;
   uint8_t songRequest_ = 0xFF;
+  float gameClock_ = 0.0f;   // seconds into the current run
   bool songLoaded_ = false;
   Song song_;
   SongPlayer player_;

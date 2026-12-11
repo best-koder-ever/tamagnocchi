@@ -49,6 +49,11 @@ class Minigame {
   enum class Reaction : uint8_t { Cheering, Neutral, Worried };
   virtual Reaction reaction() const { return Reaction::Neutral; }
 
+  // One line telling the player what to do, drawn over the game for the first
+  // few seconds. Every game must have one: a field appearing with no words is
+  // how "the games do not work" happens even when the code is perfect.
+  virtual const char* hint() const { return ""; }
+
   // The pitch the game wants sounded right now, or 0 for silence. A game should
   // not know that a pin exists, so it names a frequency and the app hands it to
   // the mixer - which is how Simon Squeak can squeak at you.
