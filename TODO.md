@@ -23,6 +23,16 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       Gate met: 191 host checks, `session_award` on the board plays Cheese Rush
       to the buzzer showing `score=60 coins=9 joy=5/9`, and `save_roundtrip`
       reports `cap=1`.
+- [x] **M2 - the product firmware.** `src/app/` holds the whole interface as
+      pure logic and drawing; `src/product/main.cpp` is only pins, clock and SD.
+      That is why the simulator, the host tests and the board run the same code.
+      Six screens, a joystick-driven menu, shop, stats, two minigames, coins,
+      and saves that survive a reset - verified on the board at `app_screens
+      menu=1 play=1 done=1 coins=6 draw=10110us`, with a real frame costing
+      10.1 ms of drawing plus 30.5 ms of bus, matching the 40.5 ms measured.
+      Three bugs the board found: the joystick rests at 512 not 2048; `dt` was
+      the blit time rather than the frame interval, so the game clock ran at
+      ~60% of real time; and every lowercase glyph was blank.
 - [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms

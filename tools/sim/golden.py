@@ -19,8 +19,16 @@ ROOT = Path(__file__).resolve().parents[2]
 SIM = ROOT / "build/sim"
 GOLDEN_DIR = ROOT / "test/golden"
 
-# scene name -> extra simulator argument
-SCENES = {"idle": None, "game": "game"}
+# scene name -> the screen the simulator should drive the app to. These are the
+# real screens of the real app, so a golden change means the product changed.
+SCENES = {
+    "home": "home",
+    "menu": "menu",
+    "shop": "shop",
+    "stats": "stats",
+    "game": "game",
+    "result": "result",
+}
 
 
 def main():

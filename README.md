@@ -1,49 +1,74 @@
-# tamagnocchi 🐣
+# tamagnocchi 🐀
 
-A pocket-sized Tamagotchi-style virtual pet that runs on an **ESP32** with a 128×64 I²C OLED, three buttons and a piezo buzzer.
+A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
+1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
-> **Status:** working firmware skeleton. The game rules are complete and unit-tested; the hardware layer is a first pass that you can extend with sprites, sound effects and persistence.
+> **Status:** the game rules, the economy, the save format and the interface are
+> written and tested — **220 host checks, 12 on-board hardware checks**. The
+> product firmware (`src/product/`) runs on the real board: home, menu, shop,
+> stats, two minigames, coins, and saves that survive a power cut.
 >
-> **Working with an AI agent?** Point it at [AGENTS.md](AGENTS.md) first — it records the verified hardware facts and the flashing failures we already hit.
+> **Working with an AI agent?** Point it at [AGENTS.md](AGENTS.md) first — it
+> records the verified hardware facts and the flashing failures already hit.
 
-## Features
+## Why two screens
 
-- Four stats: **fullness**, **joy**, **power (energy)** and **HP**
-- Stats decay in real time — neglect your pet and it gets sick, then dies
-- Three-button care loop: feed, play, sleep, each with audible feedback
-- Sleep mode recovers energy while hunger only creeps up
-- GAME OVER screen; press any button to hatch a new pet
-- Pet rules live in a dependency-free C++ class, so they are unit-tested on your PC
-- Reproducible builds with PlatformIO for **ESP32**, **ESP32-S3** and **RP2040 (Pico)**
-- Debounced buttons plus an analog-stick input layer, ready for mini-games
-- Snake mini-game logic (pure grid simulation, host-tested)
-- Optional two-board setup: Pico runs the toy, ESP32-S3 adds Wi-Fi time sync and telemetry — see [docs/dual-board.md](docs/dual-board.md)
-- Checksummed binary link between the boards (`PET_STATE` 30 Hz, `IMU` 100 Hz) — see [docs/architecture.md](docs/architecture.md)
-- Documented plan for running several screens side by side — see [docs/screens.md](docs/screens.md)
+The upper panel belongs to the rat, the lower one to you. During a minigame the
+rat reacts on its own screen while the game runs on the other — it cheers when
+you do well and worries when you don't. That single decision is why this project
+wants two panels rather than one bigger one.
+
+## What works
+
+- **A pet with a lifecycle:** egg → pinky → fuzz → adult → elder, nine moods,
+  five hearts, hygiene, discipline, weight, and a faint you can always recover
+  from. There is no permadeath: neglect faints the rat, it does not erase it.
+- **Two minigames** (Cheese Rush, Nuzzle) that pay coins, with a 300/day cap and
+  a first-play bonus. The economy is asserted by tests, not hoped for.
+- **A shop** of 16 items — food, medicine, toys, accessories, scenery.
+- **Saves that cannot be lost:** two alternating slots, magic + version + CRC32,
+  and the day's takings stored too, so pulling the cable is not a way to farm
+  coins.
+- **Two displays at 15 fps**, a rat drawn from vector primitives so expressions
+  cost nothing, and a 3×5 font.
+- **Nothing invented:** every pin, timing and capacity in these docs was measured
+  on the real board. Where a number was guessed, it says so.
+
+## What it looks like
+
+Both panels for each screen, rendered by the desktop simulator from the real
+drawing code — nothing here is a mock-up.
+
+| Screen | Panel A | Panel B |
+| --- | --- | --- |
+| Home | ![](docs/renders/screen-home.png) | *(same file: left half is A, right half is B)* |
+| Menu | ![](docs/renders/screen-menu.png) | |
+| Shop | ![](docs/renders/screen-shop.png) | |
+| Stats | ![](docs/renders/screen-stats.png) | |
+| Minigame | ![](docs/renders/screen-game.png) | |
+| Result | ![](docs/renders/screen-result.png) | |
+
+Regenerate them with `./build/sim out.ppm <screen>`, or check them as golden
+images with `python3 tools/sim/golden.py`.
 
 ## Hardware
 
 | Part | Notes |
 | --- | --- |
-| ESP32 devkit (ESP32-WROOM-32) | any 30/38-pin DevKitC clone works |
-| SSD1306 OLED, 128×64, I²C | address `0x3C` (the usual default) |
-| 3× momentary push buttons | wired to GND, internal pull-ups used |
-| Piezo buzzer | passive or active, driven by `tone()` |
-| Breadboard + jumper wires | |
+| RP2040 "Pico" 40-pin clone | 264 kB RAM, 2 MB flash, no radio, no RTC |
+| 2× KMR-1.8 TFT, ST7735, 128×160 | shared SPI0, separate chip selects |
+| KY-023 joystick | analogue, read and **calibrated at boot** |
+| PAM8403 amplifier + 3 W speaker | driven from one PWM pin |
+| microSD module | on **SPI1**, so a card read never stalls a pixel |
+
+Full pin table, the traps and the measured numbers: [docs/pins.md](docs/pins.md)
+and [docs/hardware.md](docs/hardware.md).
 
 ### Wiring
 
-| Signal | ESP32 pin |
-| --- | --- |
-| OLED SDA | GPIO 21 |
-| OLED SCL | GPIO 22 |
-| OLED VCC / GND | 3V3 / GND |
-| Button A — feed | GPIO 32 → GND |
-| Button B — play | GPIO 33 → GND |
-| Button C — sleep | GPIO 25 → GND |
-| Buzzer | GPIO 26 → GND |
-
-See [docs/hardware.md](docs/hardware.md) for an ASCII wiring diagram and pin-change notes.
+Every wire is drawn as its own numbered sheet below. The authoritative pin table
+is [docs/pins.md](docs/pins.md); change it there first and then in
+`src/product/main.cpp`.
 
 ## Wiring diagrams
 
@@ -70,18 +95,15 @@ GitHub renders the `.svg` files directly. In VS Code, open one and press
 pin tables, the module's own silkscreen names and the traps are in
 [docs/hardware.md](docs/hardware.md#pico-tft--joystick-two-separate-sheets).
 
-## Displays
+## The two panels
 
-The firmware drives a 128×64 SSD1306 OLED. Other screens are planned and mapped
-out in [docs/screens.md](docs/screens.md):
-
-| Screen | Role |
+| Panel | Role |
 | --- | --- |
-| 0.96" SSD1306 OLED (128×64, I²C) | status HUD — mood, bars, age |
-| 1.8" ST7735 TFT (128×160, SPI) | main pet and animation |
-| 2.4"/2.8" ILI9341 TFT (240×320, SPI + SD) | dashboard, menus, saves |
-| Nokia 5110 (84×48, PCD8544) | retro 1-bit HUD |
-| Uno TFT shields (5 V, parallel) | driven by an Uno node over UART |
+| **A** (upper) | the rat: mood, hearts, expression, reactions during a game |
+| **B** (lower) | everything else: home status, menu, shop, stats, the minigame itself |
+
+A full frame on both panels is ~30 ms of SPI, so both screens refresh at 15 fps
+and nothing animates full-screen on both at once (specs/constitution.md 1.3).
 
 ## Getting started
 
@@ -91,25 +113,40 @@ You need [PlatformIO](https://platformio.org/) (the VS Code extension, or `pip i
 git clone https://github.com/best-koder-ever/tamagnocchi.git
 cd tamagnocchi
 
-pio run -e esp32dev -t upload    # classic ESP32 devkit
-pio run -e esp32s3 -t upload     # ESP32-S3 devkit (8 MB flash)
-pio run -e esp32s3_supermini -t upload   # ESP32-S3 SuperMini (4 MB flash)
-pio run -e selftest -t upload    # board bring-up: chip info + GPIO2 blink
-pio run -e hello_screen -t upload # screen bring-up: I2C scan + hello-world card
-pio run -e beep_test -t upload    # audio bring-up: plays every effect on GPIO8
-pio run -e buzzer_test -t upload  # passive buzzer: resonance sweep + tunes
-pio run -e pico                  # RP2040 Pico — then copy firmware.uf2 to RPI-RP2
-pio run -e s3_bridge -t upload   # ESP32-S3 companion: Wi-Fi time + telemetry
-pio device monitor               # 115200 baud serial log
+# the product firmware (dual TFT, joystick, speaker, SD)
+pio run -e pico -t upload
+
+# the on-board test suite: flashes and prints one line per check
+python3 tools/hwtest.py
+
+# everything that can be checked without the board
+bash tools/check.sh
 ```
 
 ## Controls
 
-| Button | Action | Effect |
-| --- | --- | --- |
-| A | Feed | −30 hunger, +5 joy (refused while asleep or full) |
-| B | Play | +20 joy, −10 energy, +5 hunger (needs ≥10 energy) |
-| C | Sleep / wake | Swaps to sleep mode: +8 energy/min, hunger rises slowly |
+The joystick is the whole controller: up/down move the cursor, the button
+confirms, and **holding left goes back**.
+
+| Screen | Up / down | Button | Hold left |
+| --- | --- | --- | --- |
+| Home | — | open the menu | — |
+| Menu | pick Feed, Play, Clean, Nuzzle, Shop, Stats | do it | back |
+| Shop | pick an item | buy it | back |
+| Game | steer the rat | — | — |
+| Result | — | dismiss | back |
+
+### Driving it over USB
+
+The product firmware accepts single-character commands on the serial port, which
+is how the screens were verified without looking at them:
+
+| Key | Effect |
+| --- | --- |
+| `s` | print one `STATE ...` line: screen, stage, mood, hearts, coins, day, frame time |
+| `b` | inject a button press |
+| `u` / `d` | inject joystick up / down |
+| `l` / `r` | inject joystick left / right |
 
 ## Input & mini-games
 

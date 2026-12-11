@@ -60,6 +60,45 @@ GLYPHS = {
     '>': ["#..",".#.","..#",".#.","#.."],
 }
 
+# Lowercase is drawn as small capitals. A 3x5 cell has no room for true
+# x-height plus a descender, and the first version of this file simply left
+# a-z undefined, so every lowercase glyph rendered blank and most of the UI
+# was invisible. Small caps are legible and never empty.
+for _upper, _lower in zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"):
+    GLYPHS[_lower] = GLYPHS[_upper]
+
+# Punctuation the interface actually uses, so no printable character is blank.
+GLYPHS.update({
+    '"': [".#.",".#.","...","...","..."],
+    "'": [".#.",".#.","...","...","..."],
+    '(': ["..#",".#.",".#.",".#.","..#"],
+    ')': ["#..",".#.",".#.",".#.","#.."],
+    '*': ["...","#.#",".#.","#.#","..."],
+    '=': ["...","###","...","###","..."],
+    '_': ["...","...","...","...","###"],
+    '&': [".#.","#.#",".#.","#.#",".#."],
+    '@': ["###","#.#","###","#..","###"],
+    '#': ["#.#","###","#.#","###","#.#"],
+    '$': [".#.","###","#..","###",".#."],
+    ';': ["...",".#.","...",".#.","#.."],
+    ':': ["...",".#.","...",".#.","..."],
+    '[': ["##.",".#.",".#.",".#.","##."],
+    ']': [".##",".#.",".#.",".#.",".##"],
+    '|': [".#.",".#.",".#.",".#.",".#."],
+    '~': ["...","##.","..#","...","..."],
+    '\\': ["#..",".#.","...",".#.","#.."],
+    '^': [".#.","#.#","...","...","..."],
+    '`': [".#.","...","...","...","..."],
+    '{': ["..#",".#.","#..",".#.","..#"],
+    '}': ["#..",".#.","..#",".#.","#.."],
+})
+
+# Every printable character must have at least one lit pixel, or a stray
+# string silently disappears from the screen.
+_missing = [chr(c) for c in range(0x21, 0x7F) if chr(c) not in GLYPHS]
+if _missing:
+    raise SystemExit("no glyph art for: %r" % ("".join(_missing),))
+
 ORDER = sorted(GLYPHS.keys())
 
 
@@ -80,8 +119,8 @@ def main():
     out.append("")
     out.append("// Indexed by (c - kFontFirst), 5 rows each.")
     out.append("constexpr uint8_t kFontData[][5] = {")
-    # Emit printable ASCII 0x20..0x7E, using a blank glyph for anything we
-    # have not drawn. Keeps lookup a simple subtraction.
+    # Emit printable ASCII 0x20..0x7E. Anything missing was already rejected
+    # above, so this cannot silently emit a blank glyph again.
     for code in range(0x20, 0x7F):
         ch = chr(code)
         rows = GLYPHS.get(ch, ["..."] * 5)

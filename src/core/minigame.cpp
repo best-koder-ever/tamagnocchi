@@ -246,6 +246,10 @@ constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 uint8_t minigameCount() { return kGameCount; }
 
+const char* minigameName(uint8_t index) {
+  return index < kGameCount ? kGames[index]->name() : "";
+}
+
 Minigame* makeMinigame(uint8_t index) {
   return index < kGameCount ? kGames[index] : nullptr;
 }

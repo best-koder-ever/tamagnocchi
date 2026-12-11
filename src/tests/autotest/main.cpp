@@ -18,6 +18,7 @@
 #include <SPI.h>
 
 #include "core/pet.h"
+#include "app/app.h"
 #include "core/minigame.h"
 #include "core/save.h"
 #include "core/session.h"
@@ -303,6 +304,64 @@ void tSimDays(SdFs& sd, bool mounted) {
 // The full chain on the real board: play a game to the buzzer, award the
 // score, and check that coins and happiness both moved. The host tests prove
 // the rules; this proves the rules survive contact with the device.
+// The whole product, on the device: drive the real App through real screens with
+// the joystick it will actually be given, and time a real UI frame while doing
+// it. This is the check that would catch a UI that crashes or crawls.
+void tApp() {
+  tama::app::App a;
+  a.begin(4321);
+
+  // Cost of drawing a genuine frame: the rat plus the interface.
+  const uint32_t t0 = micros();
+  a.drawTop(g_A);
+  a.drawMain(g_B);
+  const uint32_t drawUs = micros() - t0;
+
+  constexpr float dt = 1.0f / 15.0f;
+  auto press = [&]() {
+    tama::Input in;
+    in.button = true;
+    in.pressed = true;
+    a.tick(dt, in);
+    in.pressed = false;
+    a.tick(dt, in);
+  };
+
+  press();                                  // home -> menu
+  const bool menu = a.screen() == tama::app::Screen::Menu;
+  {
+    tama::Input in;                         // Feed -> Play
+    in.y = -100;
+    a.tick(dt, in);
+    in.y = 0;
+    a.tick(dt, in);
+  }
+  press();                                  // start the run
+  const bool playing = a.screen() == tama::app::Screen::Game;
+
+  // Play it out with a rolling diagonal, exactly as the host test does.
+  tama::Input in;
+  for (int i = 0; i < 33 * 15 && a.screen() == tama::app::Screen::Game; ++i) {
+    const float t = i * dt;
+    in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
+    in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+    a.tick(dt, in);
+  }
+  const bool finished = a.screen() == tama::app::Screen::Result;
+
+  char buf[96];
+  snprintf(buf, sizeof buf, "menu=%d play=%d done=%d coins=%u draw=%luus", menu ? 1 : 0,
+           playing ? 1 : 0, finished ? 1 : 0, static_cast<unsigned>(a.wallet().coins),
+           static_cast<unsigned long>(drawUs));
+  // 20 ms for both panels leaves the rest of the 66 ms frame for the bus.
+  report("app_screens", menu && playing && finished && drawUs < 20000, buf);
+
+  // Leave the real home screen on the panels, so the next check has something
+  // honest to look at.
+  a.drawTop(g_A);
+  a.drawMain(g_B);
+}
+
 void tSession() {
   tama::Pet pet;
   tama::Wallet wallet;
@@ -398,6 +457,7 @@ void setup() {
   tSave(sd, mounted);
   tPetFuzz();
   tSimDays(sd, mounted);
+  tApp();
   tSession();
   tFrameBudget();
 

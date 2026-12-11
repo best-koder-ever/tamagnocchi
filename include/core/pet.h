@@ -126,6 +126,10 @@ class Pet {
   float weight() const { return weight_; }
   float careQuality() const { return careQuality_; }  // 0..100 rolling
 
+  // The tuning this pet was built with. The UI needs maxHearts; keeping it
+  // here means the heart row never drifts from the rule that fills it.
+  const Config& config() const { return config_; }
+
   // health rendered the way it is shown: integer hearts, 0..maxHearts
   uint8_t hearts() const;
 

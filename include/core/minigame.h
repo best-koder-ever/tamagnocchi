@@ -44,4 +44,8 @@ uint8_t minigameCount();
 Minigame* makeMinigame(uint8_t index);   // returns a static instance, or nullptr
 uint8_t minigameIndexOf(const char* name);
 
+// The display name of the game at `index`, or "" out of range. Lets a menu be
+// built from the registry without instantiating every game.
+const char* minigameName(uint8_t index);
+
 }  // namespace tama

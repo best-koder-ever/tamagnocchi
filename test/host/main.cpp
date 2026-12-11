@@ -14,6 +14,9 @@
 
 #include "core/pet.h"
 #include "core/session.h"
+#include "app/app.h"
+#include "gfx/font.h"
+#include "gfx/sprite.h"
 #include "core/save.h"
 #include "core/minigame.h"
 #include "core/shop.h"
@@ -583,6 +586,202 @@ void testMinigames() {
 // The session layer: a finished run turning into coins and joy, and the
 // economy invariants that keep the shop reachable.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// The font. Every lowercase letter was once defined as a blank glyph, so the
+// whole interface rendered as empty space and no test noticed. This is the
+// guard that would have caught it.
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// The app shell: the screens, the navigation and the wiring between a finished
+// run and the wallet. Driven the way the shell drives it, one frame at a time.
+// ---------------------------------------------------------------------------
+namespace {
+
+constexpr float kFrame = 1.0f / 15.0f;
+
+void press(tama::app::App& app) {
+  tama::Input in;
+  in.button = true;
+  in.pressed = true;
+  app.tick(kFrame, in);
+  in.pressed = false;
+  app.tick(kFrame, in);
+}
+
+// Positive steps move down the list.
+void moveDown(tama::app::App& app, int steps) {
+  for (int i = 0; i < steps; ++i) {
+    tama::Input in;
+    in.y = -100;
+    app.tick(kFrame, in);
+    in.y = 0;
+    app.tick(kFrame, in);
+  }
+}
+
+void settle(tama::app::App& app, int frames = 2) {
+  tama::Input in;
+  for (int i = 0; i < frames; ++i) app.tick(kFrame, in);
+}
+
+}  // namespace
+
+void testAppNavigation() {
+  section("app: navigation");
+
+  tama::app::App app;
+  app.begin(1);
+  check(app.screen() == tama::app::Screen::Home, "it starts at home");
+
+  press(app);
+  check(app.screen() == tama::app::Screen::Menu, "the button opens the menu");
+  check(app.selection() == 0, "with the cursor on the first item");
+
+  moveDown(app, 1);
+  check(app.selection() == 1, "down moves to the next item");
+  moveDown(app, 1);
+  check(app.selection() == 2, "and again");
+
+  // Wrapping keeps the cursor on screen instead of running off the end.
+  moveDown(app, tama::app::kMenuItems);
+  check(app.selection() == 2, "a full lap of the menu returns to the same item");
+
+  // Hold the stick left to go back.
+  {
+    tama::Input in;
+    in.x = -100;
+    for (int i = 0; i < 30; ++i) app.tick(kFrame, in);
+    check(app.screen() == tama::app::Screen::Home, "holding left goes back");
+  }
+}
+
+void testAppActions() {
+  section("app: the menu does what it says");
+
+  tama::app::App app;
+  app.begin(1);
+  settle(app, 2);
+  const float hungerBefore = app.pet().hunger();
+
+  press(app);          // home -> menu, cursor on Feed
+  press(app);          // Feed
+  check(app.pet().hunger() < hungerBefore, "Feed reduces hunger");
+  check(app.screen() == tama::app::Screen::Menu, "and stays in the menu");
+
+  // Play starts a run and parks the app on the game screen.
+  moveDown(app, 1);
+  press(app);
+  check(app.screen() == tama::app::Screen::Game, "Play starts a minigame");
+
+  // Run it to the buzzer with a rolling diagonal, exactly as the simulator does.
+  tama::Input in;
+  for (int i = 0; i < 33 * 15 && app.screen() == tama::app::Screen::Game; ++i) {
+    const float t = i * kFrame;
+    in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
+    in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+    app.tick(kFrame, in);
+  }
+  check(app.screen() == tama::app::Screen::Result, "the run ends on the result screen");
+  check(app.wallet().coins > 0, "and pays coins into the wallet");
+  check(app.session().earnedToday() == app.wallet().coins,
+        "the day's takings match the wallet for a first run");
+
+  press(app);          // result -> menu
+  check(app.screen() == tama::app::Screen::Menu, "the result screen dismisses to the menu");
+}
+
+void testAppShop() {
+  section("app: the shop");
+
+  tama::app::App app;
+  app.begin(1);
+  // Give the wallet something to spend without writing a whole save.
+  tama::save::Record seed;
+  app.toRecord(seed, 0, 1);
+  seed.wallet.coins = 60;
+  app.fromRecord(seed);
+
+  press(app);           // home -> menu
+  moveDown(app, 4);     // Feed, Play, Clean, Nuzzle -> Shop
+  press(app);
+  check(app.screen() == tama::app::Screen::Shop, "the shop opens from the menu");
+
+  const uint32_t before = app.wallet().coins;
+  press(app);           // buy whatever is under the cursor (Cheese, 5)
+  check(app.wallet().coins == before - 5, "buying Cheese costs 5 coins");
+  check(app.wallet().owns(1), "and the receipt says so");
+
+  // An unaffordable item must leave the wallet alone.
+  tama::save::Record poor;
+  app.toRecord(poor, 0, 2);
+  poor.wallet.coins = 0;
+  app.fromRecord(poor);
+  press(app);           // home -> menu
+  moveDown(app, 4);
+  press(app);           // shop
+  moveDown(app, 3);     // Cake, 40
+  const uint32_t broke = app.wallet().coins;
+  press(app);
+  check(app.wallet().coins == broke, "an unaffordable purchase changes nothing");
+  check(!app.wallet().owns(4), "and does not grant the item");
+}
+
+void testAppSaveRoundtrip() {
+  section("app: a save survives the round trip");
+
+  tama::app::App app;
+  app.begin(1);
+  app.setDay(5);
+  press(app);           // home -> menu
+  moveDown(app, 1);
+  press(app);           // start a run so there is something worth saving
+  tama::Input in;
+  for (int i = 0; i < 33 * 15 && app.screen() == tama::app::Screen::Game; ++i) {
+    const float t = i * kFrame;
+    in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
+    in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+    app.tick(kFrame, in);
+  }
+  check(app.consumeDirty(), "a finished run marks the save dirty");
+  check(!app.consumeDirty(), "and the flag clears once");
+
+  tama::save::Record rec;
+  app.toRecord(rec, 1, 77);
+  uint8_t bytes[tama::save::kRecordSize];
+  tama::save::encode(rec, bytes);
+  tama::save::Record back;
+  check(tama::save::decode(bytes, back), "the record decodes");
+
+  tama::app::App rebooted;
+  rebooted.begin(9);
+  rebooted.fromRecord(back);
+  check(rebooted.wallet().coins == app.wallet().coins, "coins survive a restart");
+  check(rebooted.session().earnedToday() == app.session().earnedToday(),
+        "so does the day's takings");
+  check(rebooted.screen() == tama::app::Screen::Home, "and it boots to home");
+}
+
+void testFontCoverage() {
+  section("font: no invisible characters");
+
+  int blank = 0;
+  for (int code = 0x21; code < 0x7F; ++code) {   // printable, space excluded
+    const uint8_t* rows = tama::gfx::kFontData[code - tama::gfx::kFontFirst];
+    bool lit = false;
+    for (uint8_t r = 0; r < tama::gfx::kFontHeight; ++r) {
+      if (rows[r] != 0) lit = true;
+    }
+    if (!lit) ++blank;
+  }
+  check(blank == 0, "every printable ASCII character has a glyph");
+
+  // The lookup is a subtraction, so the table must be exactly the ASCII range.
+  check(tama::gfx::kFontCount == 0x7F - 0x20, "the glyph table covers 0x20..0x7E");
+  check(tama::gfx::textWidth("abc", 1) > 0, "lowercase has width");
+  check(tama::gfx::textWidth("abc", 2) == 2 * tama::gfx::textWidth("abc", 1),
+        "scale 2 is twice as wide");
+}
+
 void testSessionAward() {
   section("session (plan 6.2)");
 
@@ -784,6 +983,11 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testAppNavigation();
+  testAppActions();
+  testAppShop();
+  testAppSaveRoundtrip();
+  testFontCoverage();
   testSessionAward();
   testSessionDailyCap();
   testSessionCapBoundary();

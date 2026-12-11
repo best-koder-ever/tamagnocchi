@@ -12,6 +12,10 @@ T2  real board               ~10 s      picotool / picoprobe
 T3  soak + power-loss        24 h       the board, once per milestone
 ```
 
+The product firmware is `src/product/`. `pico` builds it; every other env builds
+the older single-OLED prototype in `src/main.cpp`, which is kept only because the
+ESP32 targets still point at that hardware.
+
 ## T0 — Desktop: the real code, no board
 
 Two things run here.
@@ -132,6 +136,7 @@ What it covers today:
 | `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **rejects a flipped byte**, and keeps the day's coin takings (so a power cut cannot refund the daily cap) |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
 | `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
+| `app_screens` | the real `app::App` driven through home → menu → game → result on the device, and a real UI frame timed (it costs ~10 ms of drawing; the bus adds ~30 ms) |
 | `session_award` | the whole chain on the device: play Cheese Rush to the buzzer, award the score, and see coins in the wallet and joy on the rat |
 | `frame_budget` | drawing a frame costs the CPU microseconds, not milliseconds |
 
@@ -156,6 +161,40 @@ identical scenarios run:
 
 A bug found at the lowest level costs seconds; the same bug found on the bench
 after three milestones costs an evening.
+
+### Seeing a screen without looking at it
+
+`build/sim` renders the real app — the same `app::App`, `core::Pet` and
+`gfx::Canvas` the board runs — after driving it with synthetic joystick frames:
+
+```bash
+./build/sim out.ppm            # home
+./build/sim out.ppm shop       # home menu shop stats game result
+```
+
+The six screens are also golden-image tests (`tools/sim/golden.py`), so a change
+that alters what the player sees has to be accepted on purpose.
+
+Two things this caught that a hash cannot:
+
+- **Every lowercase letter was a blank glyph.** The font had uppercase, digits
+  and punctuation only; a-z emitted zeros, so most of the interface was invisible
+  and the goldens happily hashed empty space. `tools/make_font.py` now refuses to
+  emit a missing glyph and `test/host/main.cpp` asserts every printable character
+  has one.
+- **The joystick rests near 512, not 2048.** Assuming mid-scale made a resting
+  stick read as "held hard left", which the app correctly took as "go back", so
+  every screen exited the instant it opened. `src/product/main.cpp` now measures
+  the rest position at boot.
+
+### Driving the device over USB
+
+The product firmware answers single characters, which is how the screens were
+verified without a camera: `s` prints one `STATE ...` line (screen, stage, mood,
+hearts, coins, day, frame time), and `b` / `u` / `d` / `l` / `r` inject a button
+press or a joystick deflection.
+
+---
 
 ## Preparing the SD card
 
