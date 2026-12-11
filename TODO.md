@@ -4,6 +4,25 @@ Working list. Pins for every planned item are reserved in
 [pins.md](docs/pins.md#planned-not-wired-yet), and the architecture behind the
 ordering is in [architecture.md](docs/architecture.md) section 14.
 
+## Paused here (11 Dec)
+
+Where things stand, so the next session does not start by guessing.
+
+- **Everything is committed**: `0c0e937` is the tip. Host suite 408 checks, board
+  suite 18 checks, both green. The board is running the product firmware at
+  30 fps with zero frames over the budget.
+- **The joystick scale bug is fixed** (10-bit ADC vs 12-bit maths, see
+  [hardware.md](docs/hardware.md) "If the screen stays black and the stick reads
+  near zero"). One thing is still unconfirmed by a human hand: that pushing the
+  physical stick moves the cursor. If it does not, send `j` over serial and the
+  raw counts plus the learned span say whether it is wiring or scaling.
+- **M4 audio is parked in a git stash**, not on main:
+  `git stash list` -> "M4 audio engine: mixer + PWM DAC + DMA (half done)".
+  It holds `core/mixer` (3 voices, click-free envelopes, sine table),
+  `core/wave.h`, per-effect waveforms in `sfx`, and a half-written
+  `hal/audio.cpp` that has not been compiled against a fixed `tick()`. Restore
+  with `git stash pop` when resuming; expect to fix it before it builds.
+
 ## Next up
 
 - [ ] **M1 - the 3-wire link.** Pico GP0/GP1 to S3 GPIO12/11 plus GND, 115200.
