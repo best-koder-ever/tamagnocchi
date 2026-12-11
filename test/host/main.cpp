@@ -954,6 +954,85 @@ void testGamesAreWinnable() {
   }
 }
 
+// Text that does not fit does not crash - it loses letters off an edge, which is
+// how a layout change goes wrong without anyone noticing until a player says
+// "the words are cut". Every screen the app can show is rendered here and the
+// drawing layer's own overflow counter has to stay at zero.
+void testTextFitsEveryScreen() {
+  section("app: no screen draws text it cannot show");
+
+  static uint16_t bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas a(bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas b(bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  tama::app::App app;
+  app.begin(4242);
+  tama::gfx::resetTextGuard();
+
+  auto render = [&]() {
+    app.drawTop(a);
+    app.drawMain(b);
+  };
+  auto clipped = [](const char* where) {
+    const tama::gfx::TextGuard& g = tama::gfx::textGuard();
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s fits (%u strings, widest %u)", where,
+             static_cast<unsigned>(g.drawn), static_cast<unsigned>(g.widest));
+    check(g.clipped == 0, msg);
+  };
+
+  render();
+  clipped("home");
+
+  press(app);
+  render();
+  clipped("menu");
+
+  // Walk the whole menu, because a longer label lower down is exactly the one
+  // that would overflow.
+  for (int i = 0; i < tama::app::kMenuItems; ++i) {
+    moveDown(app, 1);
+    render();
+    clipped("every menu item");
+  }
+  moveDown(app, tama::app::kMenuItems);
+  clipped("the menu after a full lap");
+
+  // The shop, with the cursor on every row and with a price it cannot afford.
+  tama::app::App shop;
+  shop.begin(4242);
+  tama::gfx::resetTextGuard();
+  press(shop);
+  moveDown(shop, 4);
+  press(shop);
+  for (int i = 0; i < 20; ++i) {
+    moveDown(shop, 1);
+    shop.drawTop(a);
+    shop.drawMain(b);
+  }
+  const tama::gfx::TextGuard& sg = tama::gfx::textGuard();
+  char sMsg[96];
+  snprintf(sMsg, sizeof sMsg, "shop fits (%u strings, widest %u)",
+           static_cast<unsigned>(sg.drawn), static_cast<unsigned>(sg.widest));
+  check(sg.clipped == 0, sMsg);
+
+  // The stats card, the longest-lived information screen.
+  tama::app::App stats;
+  stats.begin(4242);
+  tama::gfx::resetTextGuard();
+  press(stats);
+  moveDown(stats, 5);
+  press(stats);
+  stats.drawTop(a);
+  stats.drawMain(b);
+  const tama::gfx::TextGuard& tg = tama::gfx::textGuard();
+  char tMsg[96];
+  snprintf(tMsg, sizeof tMsg, "stats fits (%u strings, widest %u '%s')",
+           static_cast<unsigned>(tg.drawn), static_cast<unsigned>(tg.widest), tg.widestText);
+  check(tg.clipped == 0, tMsg);
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -1412,6 +1491,7 @@ int main() {
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
+  testTextFitsEveryScreen();
   testAppNavigation();
   testAppActions();
   testItemsActuallyWork();

@@ -57,5 +57,9 @@ uint32_t payoutForScore(uint32_t score, bool firstTimeToday);
 
 // Soft daily cap applied by the caller; exposed so the number lives in one place.
 constexpr uint32_t kDailyCoinCap = 300;
+// The stats screen prints "today N of CAP" in the 6x10 font, where 16 characters
+// are 126 of the panel's 128 pixels. Three digits each way is what that fits;
+// a larger cap would be silently clipped, so it fails here instead.
+static_assert(kDailyCoinCap <= 999, "the stats screen cannot print a four-digit daily cap");
 
 }  // namespace tama

@@ -19,6 +19,13 @@ constexpr uint16_t kGood = gfx::rgb565(122, 212, 132);
 constexpr uint16_t kBad = gfx::rgb565(232, 112, 112);
 constexpr uint16_t kHeart = gfx::rgb565(234, 92, 112);
 
+// Text sizes. The font is 3x5 at scale 1, which is 5 pixels tall on a 128x160
+// panel: legible only up close. Scale 3 (9x15) is what the player reads, and
+// scale 2 is the floor for a sentence that must fit the width.
+constexpr uint8_t kReadScale = 3;    // labels and numbers the player must not guess
+constexpr uint8_t kNoteScale = 2;    // sentences and hints
+constexpr uint8_t kBrandScale = 2;   // 'TAMAGNOCCHI' at scale 3 is 129px, 1 too wide
+
 constexpr int8_t kNavDeadzone = 55;
 constexpr int8_t kBackDeflection = -70;
 constexpr float kRepeatDelay = 0.20f;
@@ -30,15 +37,19 @@ uint16_t barColour(float v) {
   return kGood;
 }
 
-void bar(gfx::Canvas& c, int16_t x, int16_t y, int16_t w, const char* label, float value,
-         uint16_t colour) {
-  gfx::drawText(c, label, x, y, kDim, 1);
-  const int16_t bx = static_cast<int16_t>(x + 30);
-  const int16_t bw = static_cast<int16_t>(w - 30);
+
+// Label on its own line, value bar underneath. Used where the label is a real
+// word ('Discipline') rather than a two-letter code, because a word plus a bar
+// side by side does not fit 128 pixels at a readable size.
+void stackedBar(gfx::Canvas& c, int16_t x, int16_t y, const char* label, float value,
+                uint16_t colour) {
+  gfx::drawText(c, label, x, y, kInk, kReadScale);
+  const int16_t by = static_cast<int16_t>(y + gfx::kFontHeight * kReadScale + 1);
+  const int16_t bw = static_cast<int16_t>(gfx::kPanelWidth - x * 2);
   float v = value < 0.0f ? 0.0f : (value > 100.0f ? 100.0f : value);
-  c.frameRect(bx, static_cast<int16_t>(y - 1), bw, 7, kDim);
+  c.frameRect(x, by, bw, 7, kDim);
   const int16_t fill = static_cast<int16_t>(bw * v / 100.0f);
-  if (fill > 2) c.rect(static_cast<int16_t>(bx + 1), y, static_cast<int16_t>(fill - 2), 5, colour);
+  if (fill > 2) c.rect(static_cast<int16_t>(x + 1), by, static_cast<int16_t>(fill - 2), 5, colour);
 }
 
 void heartIcon(gfx::Canvas& c, int16_t x, int16_t y, bool full) {
@@ -388,12 +399,12 @@ void App::drawTop(gfx::Canvas& c) const {
     heartIcon(c, static_cast<int16_t>(8 + i * 12), 6, i < hearts);
   }
 
-  c.rect(0, 146, gfx::kPanelWidth, 14, kCard);
+  c.rect(0, 144, gfx::kPanelWidth, 16, kCard);
   const char* mood = moodName(pet_.mood());
-  gfx::drawTextCentred(c, mood, 64, 150, kInk, 1);
+  gfx::drawTextCentred(c, mood, 64, 147, kInk, kNoteScale);
 
   if (toastTime_ > 0.0f && toast_[0] != '\0') {
-    gfx::drawTextCentred(c, toast_, 64, 132, kAccent, 1);
+    gfx::drawTextCentred(c, toast_, 64, 130, kAccent, kNoteScale);
   }
 }
 
@@ -402,27 +413,34 @@ void App::drawMain(gfx::Canvas& c) const {
 
   switch (screen_) {
     case Screen::Home: {
-      gfx::drawTextCentred(c, "TAMAGNOCCHI", 64, 8, kAccent, 2);
-      gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 28, kInk, 1);
+      gfx::drawTextCentred(c, "TAMAGNOCCHI", 64, 2, kAccent, kBrandScale);
+      gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 16, kInk, kReadScale);
 
-      c.rect(6, 40, 116, 46, kCard);
-      bar(c, 12, 48, 104, "Fd", pet_.hunger(), barColour(100.0f - pet_.hunger()));
-      bar(c, 12, 62, 104, "Hp", pet_.happiness(), barColour(pet_.happiness()));
-      bar(c, 12, 76, 104, "En", pet_.energy(), barColour(pet_.energy()));
+      // Words, not codes: 'Fd', 'Hp' and 'En' made the player decode the screen.
+      // Food shows how *fed* the rat is, so a full bar is a good thing - the pet
+      // stores hunger, which runs the other way.
+      c.rect(2, 34, 124, 78, kCard);
+      stackedBar(c, 6, 36, "Food", 100.0f - pet_.hunger(), barColour(100.0f - pet_.hunger()));
+      stackedBar(c, 6, 62, "Happy", pet_.happiness(), barColour(pet_.happiness()));
+      stackedBar(c, 6, 88, "Energy", pet_.energy(), barColour(pet_.energy()));
 
       char buf[32];
       snprintf(buf, sizeof buf, "%u coins", static_cast<unsigned>(wallet_.coins));
-      gfx::drawTextCentred(c, buf, 64, 96, kAccent, 1);
+      gfx::drawTextCentred(c, buf, 64, 116, kAccent, kReadScale);
 
+      const unsigned long mins = static_cast<unsigned long>(pet_.ageMinutes());
       char age[32];
-      snprintf(age, sizeof age, "%luh %lum", static_cast<unsigned long>(pet_.ageMinutes() / 60),
-               static_cast<unsigned long>(pet_.ageMinutes()) % 60);
-      gfx::drawTextCentred(c, age, 64, 110, kDim, 1);
+      if (mins >= 60) {
+        snprintf(age, sizeof age, "%lu hours %lu min", mins / 60, mins % 60);
+      } else {
+        snprintf(age, sizeof age, "%lu min old", mins);
+      }
+      gfx::drawTextCentred(c, age, 64, 133, kDim, kNoteScale);
 
       if (pet_.state() != State::Alive) {
-        gfx::drawTextCentred(c, "needs help", 64, 126, kBad, 1);
+        gfx::drawTextCentred(c, "needs help", 64, 133, kBad, kNoteScale);
       }
-      gfx::drawTextCentred(c, "press to start", 64, 142, kDim, 1);
+      gfx::drawTextCentred(c, "press to start", 64, 148, kDim, kNoteScale);
       break;
     }
 
@@ -436,7 +454,7 @@ void App::drawMain(gfx::Canvas& c) const {
         gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, 1);
         if (i == 1) gfx::drawText(c, "games", 100, y, kDim, 1);
       }
-      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, 1);
+      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
       break;
     }
 
@@ -450,7 +468,7 @@ void App::drawMain(gfx::Canvas& c) const {
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
         gfx::drawText(c, minigameName(i), 22, y, on ? kInk : kDim, 1);
       }
-      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, 1);
+      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
       break;
     }
 
@@ -510,21 +528,33 @@ void App::drawMain(gfx::Canvas& c) const {
 
     case Screen::Stats: {
       char buf[40];
-      gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 6, kAccent, 1);
-      bar(c, 8, 24, 112, "Hp", pet_.health(), barColour(pet_.health()));
-      bar(c, 8, 38, 112, "Hy", pet_.hygiene(), barColour(pet_.hygiene()));
-      bar(c, 8, 52, 112, "Ds", pet_.discipline(), barColour(pet_.discipline()));
-      bar(c, 8, 66, 112, "Wt", pet_.weight(), kAccent);
+      gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 1, kAccent, kReadScale);
+
+      // Four full words stacked with their bars, because 'Hp Hy Ds Wt' in a row
+      // asked the player to remember what each letter meant.
+      stackedBar(c, 6, 18, "Health", pet_.health(), barColour(pet_.health()));
+      stackedBar(c, 6, 43, "Hygiene", pet_.hygiene(), barColour(pet_.hygiene()));
+      stackedBar(c, 6, 68, "Discipline", pet_.discipline(), barColour(pet_.discipline()));
+      stackedBar(c, 6, 93, "Weight", pet_.weight(), kAccent);
+
       snprintf(buf, sizeof buf, "care %u%%", static_cast<unsigned>(pet_.careQuality()));
-      gfx::drawText(c, buf, 8, 86, kInk, 1);
+      gfx::drawText(c, buf, 6, 120, kInk, kNoteScale);
       snprintf(buf, sizeof buf, "poops %u", static_cast<unsigned>(pet_.poops()));
-      gfx::drawText(c, buf, 8, 100, kDim, 1);
-      snprintf(buf, sizeof buf, "today %u/%u", static_cast<unsigned>(session_.earnedToday()),
+      gfx::drawText(c, buf, 70, 120, kDim, kNoteScale);
+
+      // 16 characters is 126 px at this size - the widest this line can ever be,
+      // because the cap is three digits by construction (see the static_assert
+      // in core/session.h). Anything longer would be clipped, and the text guard
+      // in gfx/sprite.h would fail the build's tests rather than lose letters.
+      snprintf(buf, sizeof buf, "today %u of %u", static_cast<unsigned>(session_.earnedToday()),
                static_cast<unsigned>(kDailyCoinCap));
-      gfx::drawText(c, buf, 8, 114, kDim, 1);
-      snprintf(buf, sizeof buf, "age %luh", static_cast<unsigned long>(pet_.ageMinutes() / 60));
-      gfx::drawText(c, buf, 8, 128, kDim, 1);
-      gfx::drawTextCentred(c, "left = back", 64, 148, kDim, 1);
+      gfx::drawTextCentred(c, buf, 64, 131, kDim, kNoteScale);
+
+      const unsigned long mins = static_cast<unsigned long>(pet_.ageMinutes());
+      snprintf(buf, sizeof buf, "age %lu hours", mins / 60);
+      gfx::drawTextCentred(c, buf, 64, 141, kDim, kNoteScale);
+
+      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
       break;
     }
   }

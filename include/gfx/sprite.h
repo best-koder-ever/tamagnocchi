@@ -39,6 +39,24 @@ inline void blit(Canvas& c, const Sprite& s, int16_t x, int16_t y) {
   }
 }
 
+// Text that does not fit is the failure mode of every layout change: it does not
+// crash, it just silently loses letters off an edge. One branch per string (not
+// per pixel) records the widest text drawn and how many were clipped, so a test
+// can assert "nothing overflows" for every screen instead of trusting the eye.
+struct TextGuard {
+  uint16_t drawn = 0;
+  uint16_t clipped = 0;
+  uint16_t widest = 0;
+  char widestText[24] = {0};
+};
+
+inline TextGuard& textGuard() {
+  static TextGuard guard;
+  return guard;
+}
+
+inline void resetTextGuard() { textGuard() = TextGuard{}; }
+
 // Text in the 3x5 font. `scale` multiplies both axes, so 2 gives 6x10.
 inline int16_t textWidth(const char* text, uint8_t scale = 1) {
   if (text == nullptr) return 0;
@@ -71,6 +89,18 @@ inline void drawChar(Canvas& c, char ch, int16_t x, int16_t y, uint16_t colour,
 inline void drawText(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t colour,
                      uint8_t scale = 1) {
   if (text == nullptr) return;
+  TextGuard& g = textGuard();
+  const int16_t w = textWidth(text, scale);
+  ++g.drawn;
+  if (x < 0 || y < 0 || x + w > c.width() || y + kFontHeight * scale > c.height()) {
+    ++g.clipped;
+  }
+  if (w > g.widest) {
+    g.widest = static_cast<uint16_t>(w);
+    uint8_t i = 0;
+    for (; text[i] != '\0' && i < sizeof(g.widestText) - 1; ++i) g.widestText[i] = text[i];
+    g.widestText[i] = '\0';
+  }
   int16_t cx = x;
   const int16_t advance = static_cast<int16_t>((kFontWidth + 1) * scale);
   for (const char* p = text; *p != '\0'; ++p) {

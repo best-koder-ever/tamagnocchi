@@ -15,6 +15,7 @@
 #include "app/app.h"
 #include "core/minigame.h"
 #include "gfx/canvas.h"
+#include "gfx/sprite.h"
 
 using tama::app::App;
 using tama::app::Screen;
@@ -174,6 +175,11 @@ int main(int argc, char** argv) {
 
   std::printf("wrote %s  (%dx%d, both panels) screen=%s\n", out, g::kPanelWidth * 2,
               g::kPanelHeight, screenName(app.screen()));
+  // Text that does not fit is silent data loss, so say it out loud: the widest
+  // string drawn and how many were clipped by an edge.
+  const g::TextGuard& tg = g::textGuard();
+  std::printf("text drawn=%u clipped=%u widest=%u \"%s\"\n", static_cast<unsigned>(tg.drawn),
+              static_cast<unsigned>(tg.clipped), static_cast<unsigned>(tg.widest), tg.widestText);
   std::printf("pet: %s, %s, %d hearts, mood %s, coins %u\n", tama::stageName(app.pet().stage()),
               tama::stateName(app.pet().state()), static_cast<int>(app.pet().hearts()),
               tama::moodName(app.pet().mood()), static_cast<unsigned>(app.wallet().coins));
