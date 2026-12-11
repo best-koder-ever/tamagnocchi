@@ -1062,6 +1062,62 @@ void testAppNavigation() {
   }
 }
 
+// "Back" must always be able to reach home. It used to be a field that was
+// written on the way in and never rewound, so the first trip into a sub-screen
+// left it pointing at the menu: back did nothing after that, and the only way
+// out was a power cycle. One level was tested; the second was not.
+void testBackReachesHomeFromEveryScreen() {
+  section("app: back always gets home");
+
+  // Hold left until the screen actually changes, then let go - rather than
+  // holding for a fixed number of frames and hoping that lands on exactly one
+  // "back". A fixed count is one frame away from skipping a level, which would
+  // make this test pass or fail on arithmetic instead of on behaviour.
+  auto holdLeft = [](tama::app::App& app) {
+    const tama::app::Screen from = app.screen();
+    tama::Input in;
+    in.x = -100;
+    for (int i = 0; i < 60 && app.screen() == from; ++i) app.tick(kFrame, in);
+    in.x = 0;
+    app.tick(kFrame, in);   // release, so the hold timer restarts
+  };
+
+  auto backTo = [&](tama::app::App& app, const char* where, tama::app::Screen goal) {
+    for (int guard = 0; guard < 6 && app.screen() != goal; ++guard) holdLeft(app);
+    char msg[96];
+    snprintf(msg, sizeof msg, "back from %s reaches home", where);
+    check(app.screen() == goal, msg);
+  };
+
+  // Menu, straight back.
+  {
+    tama::app::App app;
+    app.begin(11);
+    press(app);
+    backTo(app, "the menu", tama::app::Screen::Home);
+  }
+
+  // Each sub-screen, and then back again from the menu it returns to.
+  const char* names[3] = {"games", "shop", "stats"};
+  const int picks[3] = {1, 4, 5};
+  for (int i = 0; i < 3; ++i) {
+    tama::app::App app;
+    app.begin(11);
+    press(app);
+    moveDown(app, picks[i]);
+    press(app);
+    char entered[96];
+    snprintf(entered, sizeof entered, "a press opens %s", names[i]);
+    check(app.screen() != tama::app::Screen::Menu, entered);
+    holdLeft(app);
+    char cameBack[96];
+    snprintf(cameBack, sizeof cameBack, "back from %s returns to the menu", names[i]);
+    check(app.screen() == tama::app::Screen::Menu, cameBack);
+    // The second press of back is the one that used to fail.
+    backTo(app, names[i], tama::app::Screen::Home);
+  }
+}
+
 void testAppActions() {
   section("app: the menu does what it says");
 
@@ -1492,6 +1548,7 @@ int main() {
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testTextFitsEveryScreen();
+  testBackReachesHomeFromEveryScreen();
   testAppNavigation();
   testAppActions();
   testItemsActuallyWork();

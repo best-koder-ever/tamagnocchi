@@ -65,6 +65,7 @@ class App {
   bool animating() const { return animating_; }
 
  private:
+  static Screen parentOf(Screen screen);
   void goBack();
   void activate();
   void startGame(uint8_t gameIndex);
@@ -81,7 +82,6 @@ class App {
   uint8_t gameSlot_ = 0;
 
   Screen screen_ = Screen::Home;
-  Screen back_ = Screen::Home;
   uint8_t sel_ = 0;
   uint32_t seed_ = 1;
 

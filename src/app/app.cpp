@@ -108,7 +108,6 @@ void App::begin(uint32_t seed) {
   game_ = nullptr;
   gameSlot_ = 0;
   screen_ = Screen::Home;
-  back_ = Screen::Home;
   sel_ = 0;
   anim_ = 0.0f;
   navTimer_ = 0.0f;
@@ -153,7 +152,6 @@ void App::fromRecord(const save::Record& rec) {
   wallet_ = rec.wallet;
   session_.restoreDay(rec.day, rec.earnedToday, rec.playedMask);
   screen_ = Screen::Home;
-  back_ = Screen::Home;
   sel_ = 0;
   game_ = nullptr;
   dirty_ = false;
@@ -163,8 +161,29 @@ void App::fromRecord(const save::Record& rec) {
 // actions
 // ---------------------------------------------------------------------------
 
+// Where "back" goes, derived from the screen itself. This used to be a field
+// written on the way in and *not* rewound on the way out, so Home -> Menu ->
+// Shop -> back landed on Menu with back_ still pointing at Menu: the stick then
+// did nothing and the player was stuck in the menu for good. A parent that is a
+// function of the screen cannot go stale.
+Screen App::parentOf(Screen screen) {
+  switch (screen) {
+    case Screen::Menu:
+    case Screen::Games:
+    case Screen::Shop:
+    case Screen::Stats:
+      return screen == Screen::Menu ? Screen::Home : Screen::Menu;
+    case Screen::Game:
+    case Screen::Result:
+      return Screen::Games;
+    case Screen::Home:
+      break;
+  }
+  return Screen::Home;
+}
+
 void App::goBack() {
-  screen_ = back_;
+  screen_ = parentOf(screen_);
   sel_ = 0;
   game_ = nullptr;
 }
@@ -177,7 +196,6 @@ void App::startGame(uint8_t gameIndex) {
   // A different seed every run, so the field is never the same twice.
   game_->reset(seed_ + static_cast<uint32_t>(anim_ * 60.0f) * 2654435761u);
   sfx_ = Sfx::Play;
-  back_ = Screen::Games;
   screen_ = Screen::Game;
 }
 
@@ -211,7 +229,6 @@ bool App::useBestItem(ItemKind kind) {
 void App::activate() {
   switch (screen_) {
     case Screen::Home:
-      back_ = Screen::Home;
       screen_ = Screen::Menu;
       sel_ = 0;
       sfx_ = Sfx::Blip;
@@ -235,7 +252,7 @@ void App::activate() {
             sfx_ = Sfx::No;
           }
           break;
-        case 1: back_ = Screen::Menu; screen_ = Screen::Games; sel_ = 0; break;
+        case 1: screen_ = Screen::Games; sel_ = 0; break;
         case 2:
           if (pet_.clean()) { note("so clean"); sfx_ = Sfx::Yes; } else { note("not now"); sfx_ = Sfx::No; }
           dirty_ = true;
@@ -244,8 +261,8 @@ void App::activate() {
           if (pet_.pet()) { note("brrrp"); sfx_ = Sfx::Yes; } else { note("not now"); sfx_ = Sfx::No; }
           dirty_ = true;
           break;
-        case 4: back_ = Screen::Menu; screen_ = Screen::Shop; sel_ = 0; break;
-        case 5: back_ = Screen::Menu; screen_ = Screen::Stats; sel_ = 0; break;
+        case 4: screen_ = Screen::Shop; sel_ = 0; break;
+        case 5: screen_ = Screen::Stats; sel_ = 0; break;
         case 6:
           if (useBestItem(ItemKind::Health)) {
             note("better!");
@@ -288,7 +305,6 @@ void App::activate() {
     case Screen::Result:
       // Back to the game list, so playing again is one press away.
       screen_ = Screen::Games;
-      back_ = Screen::Menu;
       sel_ = gameSlot_;
       game_ = nullptr;
       sfx_ = Sfx::Blip;
