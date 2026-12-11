@@ -539,7 +539,221 @@ CheeseRush g_cheeseRush;
 Nuzzle g_nuzzle;
 TailChase g_tailChase;
 BeatDrop g_beatDrop;
-Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop};
+// =============================================================================
+// Simon Squeak - four quadrants, four notes. The pet squeaks a phrase, you
+// squeak it back with the stick. This is the game the audio engine was for: each
+// quadrant has its own pitch, so the phrase is as much heard as seen.
+// =============================================================================
+class SimonSqueak final : public Minigame {
+ public:
+  const char* name() const override { return "Simon Squeak"; }
+
+  void reset(uint32_t seed) override {
+    Rng rng(seed);
+    length_ = 0;
+    for (uint8_t i = 0; i < kMaxLength; ++i) seq_[i] = static_cast<uint8_t>(rng.range(0, 3));
+    length_ = 2;
+    showPos_ = 0;
+    inputPos_ = 0;
+    phase_ = Phase::Show;
+    flash_ = 0.0f;
+    since_ = 0.0f;
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    streak_ = 0;
+    finished_ = false;
+    lastDir_ = 0;
+    note_ = 0;
+    demoOdd_ = false;
+    demoDir_ = 0;
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      note_ = 0;
+      return;
+    }
+
+    if (phase_ == Phase::Show) {
+      since_ += dt;
+      // Flash each note in turn: it lights the quadrant and holds the pitch.
+      const uint8_t g = seq_[showPos_];
+      if (since_ < kFlash) {
+        flash_ = 1.0f;
+        note_ = noteOf(g);
+      } else if (since_ < kFlash + kGap) {
+        flash_ = 0.0f;
+        note_ = 0;
+      } else {
+        since_ = 0.0f;
+        flash_ = 0.0f;
+        if (++showPos_ >= length_) {
+          showPos_ = 0;
+          inputPos_ = 0;
+          phase_ = Phase::Wait;
+          note_ = 0;
+        }
+      }
+      return;
+    }
+
+    // Waiting for the player. A push counts once: the direction has to return
+    // near centre before the next one, so holding the stick cannot repeat a note.
+    const int8_t dir = directionOf(in);
+    if (dir == 0) {
+      lastDir_ = 0;
+      return;
+    }
+    if (dir == lastDir_) return;
+    lastDir_ = dir;
+
+    if (dir == static_cast<int8_t>(seq_[inputPos_]) + 1) {
+      note_ = noteOf(dir - 1);
+      ++streak_;
+      // 40 a note: a perfect eight-note run is 1400, in line with Cheese Rush
+      // (1330) and Beat Drop (1560) rather than dwarfing them.
+      score_ = static_cast<uint32_t>(streak_) * 40;
+      if (++inputPos_ >= length_) {
+        if (length_ >= kMaxLength) {
+          finished_ = true;   // the whole phrase, no mistakes: a win
+          note_ = 0;
+          return;
+        }
+        ++length_;
+        showPos_ = 0;
+        inputPos_ = 0;
+        since_ = 0.0f;
+        phase_ = Phase::Show;
+      }
+    } else {
+      // A wrong note ends the run, which is what makes the phrase worth holding
+      // in your head.
+      note_ = 0;
+      finished_ = true;
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    c.fill(gfx::rgb565(24, 22, 34));
+
+    // The four quadrants fill the field. Lighting one is the whole feedback, so
+    // they are large and separated rather than a small grid in the middle.
+    const int16_t x0 = 6, y0 = 22, w = 56, h = 58, gap = 4;
+    for (uint8_t i = 0; i < 4; ++i) {
+      const int16_t qx = static_cast<int16_t>(x0 + (i % 2) * (w + gap));
+      const int16_t qy = static_cast<int16_t>(y0 + (i / 2) * (h + gap));
+      const bool lit = litIndex() == i;
+      const uint16_t base[4] = {gfx::rgb565(70, 96, 120), gfx::rgb565(120, 84, 96),
+                                gfx::rgb565(96, 116, 76), gfx::rgb565(110, 96, 132)};
+      const uint16_t bright[4] = {gfx::rgb565(150, 210, 240), gfx::rgb565(240, 180, 190),
+                                  gfx::rgb565(190, 230, 150), gfx::rgb565(210, 190, 250)};
+      c.rect(qx, qy, w, h, lit ? bright[i] : base[i]);
+      c.frameRect(qx, qy, w, h, gfx::rgb565(20, 18, 28));
+    }
+
+    // Directions written on the quadrants, so the mapping never has to be guessed.
+    gfx::drawTextCentred(c, "up", static_cast<int16_t>(x0 + w / 2), static_cast<int16_t>(y0 + 24),
+                         gfx::rgb565(20, 18, 28), 1);
+    gfx::drawTextCentred(c, "right", static_cast<int16_t>(x0 + w + gap + w / 2),
+                         static_cast<int16_t>(y0 + 24), gfx::rgb565(20, 18, 28), 1);
+    gfx::drawTextCentred(c, "down", static_cast<int16_t>(x0 + w / 2),
+                         static_cast<int16_t>(y0 + h + gap + 24), gfx::rgb565(20, 18, 28), 1);
+    gfx::drawTextCentred(c, "left", static_cast<int16_t>(x0 + w + gap + w / 2),
+                         static_cast<int16_t>(y0 + h + gap + 24), gfx::rgb565(20, 18, 28), 1);
+
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawTextCentred(c, buf, 64, 4, gfx::rgb565(240, 236, 220), 2);
+    snprintf(buf, sizeof buf, "%u notes", static_cast<unsigned>(length_));
+    gfx::drawTextCentred(c, buf, 64, 146, gfx::rgb565(160, 156, 176), 1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return streak_ >= 6 ? Reaction::Cheering
+                        : (finished_ && streak_ == 0 ? Reaction::Worried : Reaction::Neutral);
+  }
+
+  // The pitch the game wants sounded this frame, or 0. The app hands this to the
+  // mixer, which is how a game gets audio without knowing a pin exists.
+  uint16_t toneHz() const override { return note_; }
+
+  uint8_t lengthNow() const { return length_; }
+
+  bool demoInput(Input& out) const override {
+    // A push and a release on alternate frames: the game only counts an edge, so
+    // holding a direction would answer one note and then stall.
+    out.x = 0;
+    out.y = 0;
+    demoOdd_ = !demoOdd_;
+    if (!demoOdd_) return true;   // released: no deflection
+    if (phase_ != Phase::Wait) return true;
+    // Answer the note it is waiting for. Doing it perfectly is the point: the
+    // test asks whether the game is winnable, not whether it is hard.
+    demoDir_ = static_cast<int8_t>(seq_[inputPos_] + 1);
+    out.x = demoDir_ == 2 ? 100 : (demoDir_ == 4 ? -100 : 0);
+    out.y = demoDir_ == 1 ? 100 : (demoDir_ == 3 ? -100 : 0);
+    return true;
+  }
+
+ private:
+  enum class Phase : uint8_t { Show, Wait };
+
+  // Eight notes is a real memory challenge and, at 0.44 s a note, the whole
+  // growing phrase (2+3+...+8 = 35 notes) is shown in about 15 s - short enough
+  // to finish inside a test's patience and inside one sit-down.
+  static constexpr uint8_t kMaxLength = 8;
+  static constexpr float kFlash = 0.34f;
+  static constexpr float kGap = 0.10f;
+  static constexpr float kSeconds = 45.0f;
+
+  static uint16_t noteOf(uint8_t quadrant) {
+    static const uint16_t kNotes[4] = {523, 659, 784, 1047};   // C5 E5 G5 C6
+    return kNotes[quadrant & 3];
+  }
+
+  // 1 up, 2 right, 3 down, 4 left; 0 for nothing.
+  static int8_t directionOf(const Input& in) {
+    constexpr int8_t kPush = 45;
+    const int ax = in.x > 0 ? in.x : -in.x;
+    const int ay = in.y > 0 ? in.y : -in.y;
+    if (ax < kPush && ay < kPush) return 0;
+    if (ax >= ay) return in.x > 0 ? 2 : 4;
+    return in.y > 0 ? 1 : 3;
+  }
+
+  uint8_t litIndex() const {
+    if (phase_ == Phase::Show && flash_ > 0.0f) return seq_[showPos_];
+    if (note_ != 0 && lastDir_ != 0) return static_cast<uint8_t>(lastDir_ - 1);
+    return 0xFF;
+  }
+
+  uint8_t seq_[kMaxLength] = {0};
+  uint8_t length_ = 2;
+  uint8_t showPos_ = 0;
+  uint8_t inputPos_ = 0;
+  Phase phase_ = Phase::Show;
+  float flash_ = 0.0f;
+  float since_ = 0.0f;
+  float timeLeft_ = kSeconds;
+  uint32_t score_ = 0;
+  uint8_t streak_ = 0;
+  bool finished_ = false;
+  int8_t lastDir_ = 0;
+  uint16_t note_ = 0;
+  mutable bool demoOdd_ = false;
+  mutable int8_t demoDir_ = 0;
+};
+
+SimonSqueak g_simon;
+
+Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop, &g_simon};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace

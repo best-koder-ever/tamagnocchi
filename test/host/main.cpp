@@ -1094,6 +1094,8 @@ void testGamesAnimateAcrossThePanel() {
 
   const FieldExpectation kExpected[] = {
       {"Cheese Rush", 90, 75}, {"Nuzzle", 90, 70}, {"Tail Chase", 90, 80}, {"Beat Drop", 75, 60},
+      // Simon flashes whole quadrants, so it should light up most of the field.
+      {"Simon Squeak", 88, 60},
   };
 
   for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
@@ -1298,6 +1300,87 @@ void testStickAxisMapsBothAdcWidths() {
   tama::hal::StickRange spike;
   spike.observe(centre + 20000, centre);
   check(spike.span == tama::hal::kStickHalfRange, "a nonsense reading is clamped to the ADC range");
+}
+
+// Simon Squeak is the game the mixer was built for: the phrase is heard as well
+// as seen, so the pitches have to be right, distinct, and only sound when the
+// game says so.
+void testSimonSqueak() {
+  section("minigame: Simon Squeak squeaks in four pitches");
+
+  tama::Minigame* m = tama::makeMinigame(tama::minigameIndexOf("Simon Squeak"));
+  check(m != nullptr, "the game is in the catalogue");
+  if (m == nullptr) return;
+
+  m->reset(99);
+  check(!m->finished(), "a fresh run is not over");
+
+  // Play a whole run and watch what it sounds. Measuring this over the first
+  // phrase only is not enough: two notes can legitimately be the same pitch, and
+  // then "it plays more than one note" fails for a perfectly good game.
+  const uint16_t kAllowed[4] = {523, 659, 784, 1047};
+  bool sawOn = false, sawOff = false, allAllowed = true;
+  std::vector<uint16_t> heard;
+  int frames = 0;
+  while (!m->finished() && frames < 50 * 60) {
+    tama::Input demo;
+    if (!m->demoInput(demo)) break;
+    m->update(demo, 1.0f / 60.0f);
+    ++frames;
+    const uint16_t hz = m->toneHz();
+    if (hz == 0) {
+      sawOff = true;
+      continue;
+    }
+    sawOn = true;
+    bool ok = false;
+    for (uint16_t a : kAllowed) ok = ok || (a == hz);
+    if (!ok) allAllowed = false;
+    bool known = false;
+    for (uint16_t h : heard) known = known || (h == hz);
+    if (!known) heard.push_back(hz);
+  }
+  check(allAllowed, "every pitch is one of the four notes");
+  check(sawOn && sawOff, "the game alternates between sounding and silence");
+  check(heard.size() >= 3, "and a whole run uses most of the four pitches");
+
+  // A wrong note ends the run. Push right when it wants something else.
+  tama::Minigame* bad = tama::makeMinigame(tama::minigameIndexOf("Simon Squeak"));
+  bad->reset(7);
+  tama::Input in;
+  int guard = 0;
+  while (!bad->finished() && guard < 600) {
+    ++guard;
+    bad->update(in, 1.0f / 60.0f);
+    // Hold a direction for a while; whatever the game wants, this will be wrong
+    // for at least one of its notes.
+    in.x = (guard % 20 == 0) ? 0 : 100;
+  }
+  check(bad->finished(), "pushing the wrong way ends the run");
+
+  // Holding a direction counts once: the note has to be released before it will
+  // count again, so a stuck stick cannot answer a whole phrase.
+  tama::Minigame* hold = tama::makeMinigame(tama::minigameIndexOf("Simon Squeak"));
+  hold->reset(5);
+  tama::Input push;
+  push.x = 100;
+  const int before = static_cast<int>(hold->score());
+  for (int i = 0; i < 600; ++i) hold->update(push, 1.0f / 60.0f);
+  const int after = static_cast<int>(hold->score());
+  check(after - before <= 40, "holding one direction scores at most one note");
+
+  // And a competent player can finish it.
+  tama::Minigame* play = tama::makeMinigame(tama::minigameIndexOf("Simon Squeak"));
+  play->reset(11);
+  frames = 0;
+  while (!play->finished() && frames < 50 * 60) {
+    tama::Input demo;
+    if (!play->demoInput(demo)) break;
+    play->update(demo, 1.0f / 60.0f);
+    ++frames;
+  }
+  check(play->finished(), "a played run reaches the buzzer");
+  check(play->score() >= 1000, "and remembers a long enough phrase to be worth it");
 }
 
 void testAppNavigation() {
@@ -1818,6 +1901,7 @@ int main() {
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
+  testSimonSqueak();
   testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();
   testBackReachesHomeFromEveryScreen();

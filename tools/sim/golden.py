@@ -28,6 +28,7 @@ SCENES = {
     "stats": "stats",
     "games": "games",
     "game": "game",
+    "simon": "simon",
     "result": "result",
 }
 

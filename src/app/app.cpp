@@ -126,6 +126,10 @@ void App::begin(uint32_t seed) {
 
 void App::setDay(uint32_t day) { session_.setDay(day); }
 
+uint16_t App::gameTone() const {
+  return (screen_ == Screen::Game && game_ != nullptr) ? game_->toneHz() : 0;
+}
+
 Sfx App::takeSfx() {
   const Sfx s = sfx_;
   sfx_ = Sfx::Count;

@@ -49,6 +49,11 @@ class Minigame {
   enum class Reaction : uint8_t { Cheering, Neutral, Worried };
   virtual Reaction reaction() const { return Reaction::Neutral; }
 
+  // The pitch the game wants sounded right now, or 0 for silence. A game should
+  // not know that a pin exists, so it names a frequency and the app hands it to
+  // the mixer - which is how Simon Squeak can squeak at you.
+  virtual uint16_t toneHz() const { return 0; }
+
   // The input a competent player would give this frame. This is how the
   // simulator and the hardware tests play at a human level instead of flailing,
   // and how "is this game winnable at all?" becomes an assertion rather than an

@@ -53,6 +53,11 @@ class App {
   // a pin, so this is how it stays testable.
   Sfx takeSfx();
 
+  // The pitch the running minigame wants sounded right now, or 0. Effects and
+  // game tones are different voices: a squeak during a coin sound must not cut
+  // the coin short.
+  uint16_t gameTone() const;
+
   // --- saving ---
   void toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const;
   void fromRecord(const save::Record& rec);

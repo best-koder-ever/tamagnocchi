@@ -115,6 +115,7 @@ Two numbers per game, both asserted by the host tests:
 | Nuzzle | analog stroke | 800 | 100% W × 82% H | was 16% H — the rat did not move at all |
 | Tail Chase | top-down chase | 999 | 98% W × 91% H | |
 | Beat Drop | timing bar | 1560 | 84% W × 69% H | a horizontal meter by design |
+| Simon Squeak | memory, 4 quadrants | 1400 | 89% W × 91% H | four notes, four quadrants; the phrase is heard as well as seen |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
@@ -124,7 +125,7 @@ counter.
 
 | Game | Genre | Verdict |
 | --- | --- | --- |
-| Simon Squeak | memory, 4 quadrants | fine — quadrants are naturally square |
+| Simon Squeak | memory, 4 quadrants | done — and now it *squeaks*: the mixer gives each quadrant its own pitch (C5 E5 G5 C6) |
 | Whisker Reflex | reaction | fine — one signal, one press |
 | Maze Runner | top-down maze | **portrait is the better shape** — arcade heritage |
 | Snake | grid chase | fine — grid is orientation-agnostic; portrait gives 16×20 cells |
@@ -135,3 +136,25 @@ Nothing on that list needs landscape. The rule for a new game: it must declare
 its expected animation coverage in `test/host/main.cpp`, so a game that ends up
 squeezed into a band — or one that looks frozen — fails the build instead of
 looking wrong on the device.
+
+## Simon Squeak, and why it needed the mixer
+
+The phrase is played twice: once in light, once in sound. Each quadrant has its
+own pitch - C5, E5, G5, C6, a pentatonic fourth apart - so a wrong note is
+audible before it is visible and the player can look away while listening.
+
+That is the first game to use `Minigame::toneHz()`: a game names a frequency for
+the current frame and the app hands it to the mixer on its own voice, so a coin
+sound and a squeak can overlap instead of cutting each other off. A game still
+knows nothing about pins, which is what lets the whole thing be tested on the
+desktop.
+
+Two rules the test holds it to, both learned the hard way:
+
+- **A push counts once.** The direction must return near centre before the next
+  note counts, so a stuck stick cannot answer a whole phrase - and the demo input
+  pushes and releases on alternate frames to match.
+- **The phrase has to fit a sitting.** Eight notes, 0.44 s each, means the whole
+  growing phrase (35 notes across 2..8) is shown in about fifteen seconds. The
+  first version ran to twenty notes, which took 108 seconds to show and could not
+  be finished inside a test's patience - the test caught it, not the player.

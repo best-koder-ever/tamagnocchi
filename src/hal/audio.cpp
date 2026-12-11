@@ -116,6 +116,17 @@ void AudioEngine::begin(uint8_t pin) {
 
 void AudioEngine::setVolume(uint8_t percent) { mixer_.setVolume(percent); }
 
+void AudioEngine::tone(uint16_t hz) {
+  if (hz == toneHz_) return;
+  toneHz_ = hz;
+  if (hz == 0) {
+    mixer_.noteOff(1);
+  } else {
+    // Voice 1, so an effect on voice 0 keeps playing underneath it.
+    mixer_.noteOn(1, hz, 150, Wave::Triangle);
+  }
+}
+
 uint16_t AudioEngine::level() const {
   const uint32_t cc = pwm_hw->slice[slice_].cc;
   return static_cast<uint16_t>(channelB_ ? (cc >> 16) & 0xFFFF : cc & 0xFFFF);

@@ -624,6 +624,7 @@ void loop() {
   // The app only names a sound; this is the only place that touches the pin.
   const tama::Sfx wanted = app.takeSfx();
   if (wanted != tama::Sfx::Count) buzzer.play(wanted);
+  buzzer.tone(app.gameTone());
   buzzer.tick(nowUs);
 
   if (g_diag) {
