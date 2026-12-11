@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The gate. Run before every commit and before calling a milestone done.
+#   1. core tests on the host (fast, catches almost everything)
+#   2. the firmware still builds for the real board
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== core tests =="
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude \
+    src/core/pet.cpp src/core/shop.cpp src/core/save.cpp \
+    test/host/main.cpp -o build/host_test
+./build/host_test
+
+echo
+echo "== pico build =="
+pio run -e pico >/dev/null
+echo "pico: OK"

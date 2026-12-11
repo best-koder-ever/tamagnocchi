@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  firmware:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,14 +18,26 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Build firmware
+      - name: Build every environment
         run: pio run -e esp32dev -e esp32s3 -e esp32s3_supermini -e s3_bridge -e pico -e selftest
 
-      - name: Run host unit tests
+      # The gate that stops milestone N+1 breaking milestone N. Runs in under a
+      # second, so there is no excuse to skip it.
+      - name: Core rules, shop and save (host)
         run: |
-          g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o host_test
+          g++ -std=c++17 -Wall -Wextra -Iinclude \
+              src/core/pet.cpp src/core/shop.cpp src/core/save.cpp \
+              test/host/main.cpp -o host_test
           ./host_test
-          g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp test/host/games.cpp -o games_test
+
+      - name: Games (host)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Iinclude src/input.cpp src/snake.cpp \
+              test/host/games.cpp -o games_test
           ./games_test
-          g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp test/host/protocol.cpp -o protocol_test
+
+      - name: Protocol between the boards (host)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Iinclude src/protocol.cpp \
+              test/host/protocol.cpp -o protocol_test
           ./protocol_test

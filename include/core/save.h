@@ -1,0 +1,41 @@
+// The save format. Fixed 128 bytes, explicit little-endian, CRC32, and two
+// alternating slots so a power cut can never destroy the only copy (plan 8.1).
+//
+// This file is pure logic: it never touches a filesystem. storage/ hands it
+// bytes; the host tests feed it fuzzed ones.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "core/pet.h"
+#include "core/shop.h"
+
+namespace tama {
+namespace save {
+
+constexpr size_t kRecordSize = 128;
+constexpr uint8_t kVersion = 1;
+constexpr uint32_t kMagic = 0x414D4154;  // "TAMA" little-endian
+
+struct Record {
+  Snapshot pet;
+  Wallet wallet;
+  uint8_t slot = 0;
+  uint16_t sequence = 0;
+};
+
+uint32_t crc32(const uint8_t* data, size_t length);
+void encode(const Record& rec, uint8_t out[kRecordSize]);
+
+// Returns false when the magic, version or CRC is wrong - a caller must treat
+// that as "no save here", never as a fatal error.
+bool decode(const uint8_t in[kRecordSize], Record& out);
+
+// Picks the newest *valid* record from the two slots. Returns false if neither
+// slot holds a valid record (a brand-new card).
+bool chooseNewest(const uint8_t a[kRecordSize], const uint8_t b[kRecordSize],
+                  Record& out, bool& usedSlotB);
+
+}  // namespace save
+}  // namespace tama

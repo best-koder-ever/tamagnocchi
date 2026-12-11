@@ -1,14 +1,2 @@
-.pio/
-.pioenvs/
-.piolibdeps/
-.vscode/
-*.bin
-*.elf
-*.map
-host_test
-src/bridge/secrets.h
-games_test
-protocol_test
 build/
-__pycache__/
-*.pyc
+.pio/

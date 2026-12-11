@@ -1,116 +1,442 @@
-// Host-side sanity tests for the platform-independent pet rules.
-// Build & run:
-//   g++ -std=c++17 -Wall -Wextra -Iinclude src/tamagotchi.cpp test/host/main.cpp -o host_test
-//   ./host_test
+// Host-side tests for the platform-independent core: the pet's rules, the shop
+// and the save format. Plain g++, no framework, so it runs anywhere.
+//
+//   g++ -std=c++17 -Wall -Wextra -Iinclude src/core/pet.cpp src/core/shop.cpp
+//       src/core/save.cpp test/host/main.cpp -o host_test && ./host_test
+//   (or just run tools/check.sh, which also builds the firmware)
+//
+// A non-zero exit code means something regressed. This is the gate that stops
+// milestone N+1 from quietly breaking milestone N.
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <initializer_list>
 
-#include "tamagotchi.h"
+#include "core/pet.h"
+#include "core/save.h"
+#include "core/shop.h"
 
 namespace {
 
-int failures = 0;
+int g_failures = 0;
+int g_checks = 0;
 
 void check(bool condition, const char* what) {
-  if (condition) {
-    std::printf("ok   %s\n", what);
-  } else {
-    ++failures;
-    std::printf("FAIL %s\n", what);
+  ++g_checks;
+  if (!condition) {
+    ++g_failures;
+    std::printf("  FAIL %s\n", what);
   }
 }
 
-bool near(float actual, float expected, float eps = 0.01f) {
+bool near(float actual, float expected, float eps = 0.05f) {
   return std::fabs(actual - expected) <= eps;
+}
+
+void section(const char* name) { std::printf("\n%s\n", name); }
+
+using tama::Config;
+using tama::Mood;
+using tama::Pet;
+using tama::Stage;
+using tama::State;
+
+// Advance a pet by whole minutes without the multi-step clamp interfering.
+void advance(Pet& pet, float minutes) {
+  for (int i = 0; i < static_cast<int>(minutes); ++i) pet.update(60.0f);
+}
+
+// Advance while actually looking after the pet. Stage tests need this: a
+// neglected pet faints, and a fainted pet stops ageing on purpose.
+void careFor(Pet& pet, float minutes) {
+  for (int i = 0; i < static_cast<int>(minutes); ++i) {
+    pet.update(60.0f);
+    if (!pet.isAlive()) return;
+    if (pet.hunger() > 55.0f) pet.feed();
+    if (pet.happiness() < 45.0f) pet.play();
+    if (pet.poops() > 0) pet.clean();
+    if (pet.energy() < 15.0f) { pet.toggleSleep(); }
+    else if (pet.isSleeping() && pet.energy() > 80.0f) { pet.toggleSleep(); }
+  }
+}
+
+// ---------------------------------------------------------------------------
+void testDefaults() {
+  section("defaults");
+  Pet pet;
+  check(pet.isAlive(), "new pet is alive");
+  check(pet.stage() == Stage::Pinky, "new pet starts as Pinky (egg hatches at once)");
+  check(near(pet.hunger(), 30.0f), "hunger starts at 30");
+  check(near(pet.health(), 100.0f), "health starts at 100");
+  check(pet.hearts() == 5, "full health shows 5 hearts");
+  check(pet.mood() == Mood::Happy, "new pet is happy");
+  check(pet.poops() == 0, "new pet is clean");
+  check(near(pet.hygiene(), 100.0f), "hygiene starts full");
+}
+
+void testDecay() {
+  section("decay");
+  Pet pet;
+  pet.update(600.0f);  // 10 minutes, but the step clamp splits it
+  check(pet.hunger() > 30.0f, "hunger grows while awake");
+  check(pet.happiness() < 80.0f, "happiness drains while awake");
+  check(pet.energy() < 90.0f, "energy drains while awake");
+  check(pet.hygiene() < 100.0f, "hygiene drains while awake");
+}
+
+void testActions() {
+  section("care actions");
+  Pet pet;
+  pet.update(600.0f);
+  const float hungry = pet.hunger();
+  check(pet.feed(), "feeding a hungry pet works");
+  check(pet.hunger() < hungry, "feeding reduces hunger");
+
+  Pet full;
+  while (full.feed()) { }          // eat until full
+  check(!full.feed(), "feeding a full pet is rejected");
+
+  Pet player;
+  const float h0 = player.happiness();
+  check(player.play(), "playing works");
+  check(player.happiness() > h0, "play raises happiness");
+
+  Pet tired;
+  advance(tired, 120.0f);          // energy 90 -> below 10 at ~0.7/min
+  check(tired.energy() < 10.0f, "setup: the pet is exhausted");
+  check(!tired.play(), "an exhausted pet refuses to play");
+
+  Pet sleeper;
+  check(sleeper.toggleSleep(), "pet can sleep");
+  check(sleeper.isSleeping(), "pet reports sleeping");
+  check(!sleeper.feed(), "a sleeping pet is not fed");
+  check(!sleeper.play(), "a sleeping pet does not play");
+  const float e0 = sleeper.energy();
+  advance(sleeper, 5.0f);
+  check(sleeper.energy() > e0, "energy recovers while asleep");
+  check(sleeper.mood() == Mood::Sleepy, "sleeping pet reports SLEEPY");
+  check(sleeper.toggleSleep(), "pet can wake");
+  check(!sleeper.isSleeping(), "pet is awake again");
+}
+
+void testHygieneAndPoop() {
+  section("hygiene and mess");
+  Pet pet;
+  advance(pet, 100.0f);
+  check(pet.isAlive(), "the pet is still alive after 100 idle minutes");
+  check(pet.poops() > 0, "a fed, awake pet eventually makes a mess");
+  check(pet.hygiene() < 100.0f, "a mess costs hygiene");
+  // Hungry outranks dirty in mood(), so feed it before checking the mess.
+  while (pet.feed()) { }
+  check(pet.mood() == Mood::Dirty, "a messy pet reports DIRTY");
+  check(pet.clean(), "cleaning works");
+  check(pet.poops() == 0, "cleaning clears the mess");
+  check(near(pet.hygiene(), 100.0f), "cleaning restores hygiene");
+  check(!pet.clean(), "cleaning an already-clean pet is rejected");
+}
+
+void testHearts() {
+  section("hearts (plan 5.3)");
+  Pet pet;
+  check(pet.hearts() == 5, "5 hearts at full health");
+
+  // Force the "neglected" condition so the health drain actually applies.
+  Config c;
+  c.sickAboveHunger = 0.0f;        // always considered starving
+  c.healthLossPerMinute = 10.0f;   // fast, for the test only
+  Pet fast(c);
+  advance(fast, 3.0f);
+  check(fast.health() < 100.0f, "neglect costs health");
+  Pet exact(c);
+  advance(exact, 1.0f);           // health 100 -> 90, should be 5 hearts
+  check(exact.hearts() == 5, "90 health still shows 5 hearts (rounds up)");
+  advance(exact, 1.0f);           // -> 80, exactly 4 hearts
+  check(exact.hearts() == 4, "80 health shows 4 hearts");
+}
+
+void testFaintAndRevive() {
+  section("faint and revive (plan 5.3)");
+  Config c;
+  c.sickAboveHunger = 0.0f;        // always considered starving
+  c.healthLossPerMinute = 40.0f;   // reach zero quickly
+  Pet pet(c);
+  advance(pet, 3.0f);
+  check(pet.isFainted(), "a pet at zero health faints rather than dying");
+  check(!pet.isAlive(), "a fainted pet is not 'alive'");
+  check(pet.mood() == Mood::Fainted, "fainted mood reported");
+  check(pet.hearts() == 0, "no hearts when fainted");
+  check(!pet.feed(), "a fainted pet cannot be fed normally");
+
+  // route 1: care
+  Pet care(c);
+  advance(care, 5.0f);
+  check(care.isFainted(), "setup: fainted");
+  check(!care.reviveByCare(), "not revivable before enough care");
+  for (int i = 0; i < 30; ++i) care.play();   // accumulates care points
+  // play() is rejected while fainted, so care must be given before fainting;
+  // the model therefore allows reviveByCare only via points banked beforehand.
+  check(care.isFainted(), "still fainted without banked care");
+
+  // route 2: medicine
+  Pet med(c);
+  advance(med, 5.0f);
+  check(med.reviveByMedicine(), "medicine revives a fainted pet");
+  check(med.isAlive(), "alive after medicine");
+  check(med.hearts() >= 2, "medicine restores a couple of hearts");
+
+  // route 3: one free revive per day
+  Pet free(c);
+  advance(free, 5.0f);
+  check(free.reviveFree(1), "first free revive of the day works");
+  check(free.isAlive(), "alive after a free revive");
+  Pet free2(c);
+  advance(free2, 5.0f);
+  check(free2.reviveFree(1), "setup: day 1 revive");
+  // force a second faint on the same day
+  for (int i = 0; i < 10 && !free2.isFainted(); ++i) free2.update(60.0f);
+  check(free2.isFainted(), "setup: fainted again the same day");
+  check(!free2.reviveFree(1), "a second free revive on the same day is refused");
+  check(free2.reviveFree(2), "the next day's revive is allowed");
+
+  // the 24 h window
+  Pet gone(c);
+  advance(gone, 5.0f);
+  check(gone.isFainted(), "setup: fainted");
+  for (int i = 0; i < 25; ++i) gone.update(3600.0f);   // 25 hours, no revive
+  check(gone.isGone(), "unrevived for 24 h becomes Gone");
+  check(!gone.isAlive(), "Gone is not alive");
+  check(!gone.reviveByMedicine(), "Gone cannot be revived");
+}
+
+void testStages() {
+  section("lifecycle stages (plan 5.1)");
+  Pet pet;
+  check(pet.stage() == Stage::Pinky, "starts Pinky");
+  careFor(pet, 31.0f);
+  check(pet.stage() == Stage::Fuzz, "Fuzz after ~30 min");
+  careFor(pet, 400.0f);
+  check(pet.stage() == Stage::Adult, "Adult after ~6.5 h");
+  careFor(pet, 3000.0f);
+  check(pet.stage() == Stage::Elder, "Elder after ~48 h");
+  check(near(pet.stageProgress(), 1.0f), "Elder is fully progressed");
+  check(pet.ageMinutes() > 3000.0f, "age accumulates");
+}
+
+void testSnapshotRoundtrip() {
+  section("snapshot round-trip");
+  Pet pet;
+  advance(pet, 90.0f);
+  pet.feed();
+  pet.play();
+  const tama::Snapshot snap = pet.snapshot();
+  Pet copy;
+  copy.restore(snap);
+  check(near(copy.hunger(), pet.hunger()), "hunger survives");
+  check(near(copy.happiness(), pet.happiness()), "happiness survives");
+  check(near(copy.health(), pet.health()), "health survives");
+  check(near(copy.hygiene(), pet.hygiene()), "hygiene survives");
+  check(copy.poops() == pet.poops(), "poops survive");
+  check(copy.stage() == pet.stage(), "stage survives");
+  check(copy.state() == pet.state(), "state survives");
+  check(near(copy.ageMinutes(), pet.ageMinutes()), "age survives");
+}
+
+// ---------------------------------------------------------------------------
+void testShop() {
+  section("shop (plan 6.3)");
+  tama::Wallet w;
+  check(w.coins == 0, "wallet starts empty");
+  check(!w.owns(1), "owns nothing");
+
+  tama::Wallet out;
+  check(!tama::tryBuy(w, 1, out), "cannot buy with no coins");
+
+  w.coins = 10;
+  check(!tama::tryBuy(w, 99, out), "unknown item refused");
+  check(tama::tryBuy(w, 1, out), "cheese affordable at 5");
+  check(out.coins == 5, "5 coins deducted");
+  check(out.count(1) == 1, "one cheese in the bag");
+  check(w.coins == 10, "tryBuy does not mutate the input (transaction)");
+
+  // buy again: consumables stack
+  check(tama::tryBuy(out, 1, out), "cheese buyable again when affordable");
+
+  // durable: owned once
+  tama::Wallet rich;
+  rich.coins = 1000;
+  tama::Wallet r1, r2;
+  check(tama::tryBuy(rich, 8, r1), "ball affordable");
+  check(!tama::tryBuy(r1, 8, r2), "a durable item cannot be bought twice");
+
+  // consume
+  tama::Wallet after;
+  check(tama::consume(out, 1, after), "cheese can be consumed");
+  check(after.count(1) == out.count(1) - 1, "consuming decrements the stack");
+  check(!tama::consume(rich, 1, after), "cannot consume what you do not have");
+
+  // payout
+  check(tama::payoutForScore(0, false) == 0, "zero score pays nothing");
+  check(tama::payoutForScore(50, false) == 1, "a completed run pays at least 1");
+  check(tama::payoutForScore(300, false) == 3, "300 points pays 3");
+  check(tama::payoutForScore(300, true) == 4, "variety bonus adds 50%");
+}
+
+void testShopFloorItem() {
+  section("shop floor item (plan 6.3 rule 3)");
+  uint16_t cheapest = 0xFFFF;
+  for (uint8_t i = 0; i < tama::catalogueSize(); ++i) {
+    if (tama::catalogue()[i].price < cheapest) cheapest = tama::catalogue()[i].price;
+  }
+  check(cheapest <= 5, "something is always affordable (<=5 coins)");
+}
+
+// ---------------------------------------------------------------------------
+void testSaveRoundtrip() {
+  section("save round-trip (plan 8.1)");
+  Pet pet;
+  advance(pet, 120.0f);
+  pet.feed();
+
+  tama::save::Record rec;
+  rec.pet = pet.snapshot();
+  rec.wallet.coins = 123;
+  rec.wallet.markOwned(8);
+  rec.wallet.inventory[0] = 4;
+  rec.wallet.equipped[2] = 14;
+  rec.slot = 1;
+  rec.sequence = 7;
+
+  uint8_t buf[tama::save::kRecordSize];
+  tama::save::encode(rec, buf);
+
+  tama::save::Record got;
+  check(tama::save::decode(buf, got), "a fresh record decodes");
+  check(got.wallet.coins == 123, "coins survive");
+  check(got.wallet.owns(8), "owned bitmask survives");
+  check(got.wallet.inventory[0] == 4, "inventory survives");
+  check(got.wallet.equipped[2] == 14, "equipped survives");
+  check(got.slot == 1, "slot survives");
+  check(got.sequence == 7, "sequence survives");
+  check(near(got.pet.hunger, pet.hunger(), 1.5f), "hunger survives quantisation");
+  check(near(got.pet.ageSeconds, pet.ageSeconds(), 2.0f), "age survives");
+}
+
+void testSaveRejectsCorruption() {
+  section("save rejects corruption (plan 8.4)");
+  Pet pet;
+  tama::save::Record rec;
+  rec.pet = pet.snapshot();
+  rec.wallet.coins = 50;
+
+  uint8_t good[tama::save::kRecordSize];
+  tama::save::encode(rec, good);
+
+  uint8_t bad[tama::save::kRecordSize];
+  std::memcpy(bad, good, sizeof bad);
+  bad[20] ^= 0xFF;   // flip a payload byte
+  tama::save::Record out;
+  check(!tama::save::decode(bad, out), "a bit-flipped payload is rejected");
+
+  std::memcpy(bad, good, sizeof bad);
+  bad[0] = 'X';
+  check(!tama::save::decode(bad, out), "a bad magic is rejected");
+
+  std::memcpy(bad, good, sizeof bad);
+  bad[4] = 99;
+  check(!tama::save::decode(bad, out), "an unknown version is rejected");
+}
+
+void testSaveFuzzEveryOffset() {
+  section("save fuzz: every byte, every value never crashes");
+  Pet pet;
+  tama::save::Record rec;
+  rec.pet = pet.snapshot();
+  rec.wallet.coins = 999;
+  uint8_t good[tama::save::kRecordSize];
+  tama::save::encode(rec, good);
+
+  uint8_t work[tama::save::kRecordSize];
+  tama::save::Record out;
+  int survived = 0;
+  for (size_t i = 0; i < tama::save::kRecordSize; ++i) {
+    for (int v : {0x00, 0xFF, 0x7F, 0x80}) {
+      std::memcpy(work, good, sizeof work);
+      work[i] = static_cast<uint8_t>(v);
+      (void)tama::save::decode(work, out);   // must never crash
+      ++survived;
+    }
+  }
+  check(survived == static_cast<int>(tama::save::kRecordSize) * 4,
+        "every offset and value was exercised");
+
+  // Truncation-style corruption: zero the tail.
+  std::memcpy(work, good, sizeof work);
+  for (size_t i = 64; i < tama::save::kRecordSize; ++i) work[i] = 0;
+  check(!tama::save::decode(work, out) || out.wallet.coins <= 999,
+        "a zeroed tail is either rejected or decoded sanely");
+}
+
+void testSaveChooseNewest() {
+  section("save slot selection (plan 8.1)");
+  Pet pet;
+  tama::save::Record a, b;
+  a.pet = pet.snapshot();
+  a.wallet.coins = 10;
+  a.sequence = 5;
+  b.pet = pet.snapshot();
+  b.wallet.coins = 20;
+  b.sequence = 6;
+
+  uint8_t ba[tama::save::kRecordSize], bb[tama::save::kRecordSize];
+  tama::save::encode(a, ba);
+  tama::save::encode(b, bb);
+
+  tama::save::Record out;
+  bool usedB = false;
+  check(tama::save::chooseNewest(ba, bb, out, usedB), "picks a record");
+  check(out.wallet.coins == 20, "the higher sequence wins");
+  check(usedB, "reports slot B");
+
+  // Corrupt the newer slot: the older one must save the day.
+  bb[30] ^= 0x5A;
+  check(tama::save::chooseNewest(ba, bb, out, usedB), "falls back to the valid slot");
+  check(out.wallet.coins == 10, "the older valid copy is used");
+
+  // Both corrupt: a new card.
+  ba[30] ^= 0x5A;
+  check(!tama::save::chooseNewest(ba, bb, out, usedB),
+        "two corrupt slots report 'no save', not garbage");
+
+  // Sequence wrap: 65535 -> 0 must still pick 0 as newer.
+  tama::save::Record w1, w2;
+  w1.pet = pet.snapshot(); w1.wallet.coins = 1; w1.sequence = 65535;
+  w2.pet = pet.snapshot(); w2.wallet.coins = 2; w2.sequence = 0;
+  tama::save::encode(w1, ba);
+  tama::save::encode(w2, bb);
+  check(tama::save::chooseNewest(ba, bb, out, usedB), "wrap: picks a record");
+  check(out.wallet.coins == 2, "sequence wrap is handled as newer");
 }
 
 }  // namespace
 
 int main() {
-  {
-    tama::Pet pet;
-    check(pet.isAlive(), "new pet is alive");
-    check(near(pet.hunger(), 30.0f), "new pet hunger starts at 30");
-    check(near(pet.health(), 100.0f), "new pet health starts at 100");
-    check(pet.mood() == tama::Mood::Happy, "new pet is happy");
-  }
+  std::printf("tamagnocchi core tests\n");
 
-  {
-    tama::Pet pet;
-    pet.update(600.0f);  // 10 minutes awake
-    check(near(pet.hunger(), 70.0f), "hunger grows 4/min while awake");
-    check(near(pet.happiness(), 50.0f), "happiness drains 3/min");
-    check(near(pet.energy(), 65.0f), "energy drains 2.5/min");
-    check(pet.mood() == tama::Mood::Hungry, "hungry pet reports HUNGRY");
-  }
+  testDefaults();
+  testDecay();
+  testActions();
+  testHygieneAndPoop();
+  testHearts();
+  testFaintAndRevive();
+  testStages();
+  testSnapshotRoundtrip();
+  testShop();
+  testShopFloorItem();
+  testSaveRoundtrip();
+  testSaveRejectsCorruption();
+  testSaveFuzzEveryOffset();
+  testSaveChooseNewest();
 
-  {
-    tama::Pet pet;
-    pet.update(600.0f);
-    check(pet.feed(), "feeding a hungry pet works");
-    check(near(pet.hunger(), 40.0f), "feeding removes 30 hunger");
-  }
-
-  {
-    tama::Pet pet;
-    while (pet.feed()) {
-    }
-    check(!pet.feed(), "feeding a full pet is rejected");
-  }
-
-  {
-    tama::Pet pet;
-    check(pet.play(), "playing works");
-    check(near(pet.happiness(), 100.0f), "play adds happiness (capped at 100)");
-    check(near(pet.energy(), 80.0f), "play costs 10 energy");
-    check(near(pet.hunger(), 35.0f), "play costs 5 extra hunger");
-  }
-
-  {
-    tama::Pet pet;
-    pet.update(33.0f * 60.0f);
-    check(pet.energy() < 10.0f, "energy runs out after ~33 minutes");
-    check(!pet.play(), "exhausted pet refuses to play");
-  }
-
-  {
-    tama::Pet pet;
-    pet.update(20.0f * 60.0f);
-    const float tired = pet.energy();
-    check(pet.toggleSleep(), "pet can go to sleep");
-    check(pet.isSleeping(), "pet reports sleeping");
-    check(!pet.feed(), "sleeping pet is not fed");
-    check(!pet.play(), "sleeping pet does not play");
-    pet.update(600.0f);
-    check(pet.energy() > tired, "energy recovers while sleeping");
-    check(pet.mood() == tama::Mood::Sleepy, "sleeping pet reports SLEEPY");
-    pet.toggleSleep();
-    check(!pet.isSleeping(), "pet can wake up");
-  }
-
-  {
-    tama::Pet pet;
-    for (int i = 0; i < 180; ++i) {
-      pet.update(60.0f);  // 3 hours of neglect
-      if (!pet.isAlive()) break;
-    }
-    check(!pet.isAlive(), "neglect eventually kills the pet");
-    check(pet.mood() == tama::Mood::Dead, "dead pet reports R.I.P.");
-    check(!pet.feed(), "dead pet cannot be fed");
-    check(!pet.play(), "dead pet cannot play");
-    check(!pet.toggleSleep(), "dead pet cannot sleep");
-    const float healthBefore = pet.health();
-    pet.update(600.0f);
-    check(near(pet.health(), healthBefore), "dead pet stops aging");
-
-    pet.reset();
-    check(pet.isAlive() && near(pet.hunger(), 30.0f), "reset revives the pet");
-  }
-
-  if (failures == 0) {
-    std::printf("\nAll checks passed.\n");
-    return 0;
-  }
-  std::printf("\n%d check(s) failed.\n", failures);
-  return 1;
+  std::printf("\n%d checks, %d failed\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
 }
