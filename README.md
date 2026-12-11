@@ -4,7 +4,7 @@ A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
 1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
 > **Status:** the game rules, the economy, the save format and the interface are
-> written and tested — **244 host checks, 13 on-board hardware checks**. The
+> written and tested — **273 host checks, 14 on-board hardware checks**. The
 > product firmware (`src/product/`) runs on the real board: home, menu, shop,
 > stats, two minigames, coins, and saves that survive a power cut.
 >
@@ -23,8 +23,10 @@ wants two panels rather than one bigger one.
 - **A pet with a lifecycle:** egg → pinky → fuzz → adult → elder, nine moods,
   five hearts, hygiene, discipline, weight, and a faint you can always recover
   from. There is no permadeath: neglect faints the rat, it does not erase it.
-- **Two minigames** (Cheese Rush, Nuzzle) that pay coins, with a 300/day cap and
-  a first-play bonus. The economy is asserted by tests, not hoped for.
+- **Four minigames** — Cheese Rush, Nuzzle, Tail Chase and Beat Drop — that pay
+  coins, with a 300/day cap and a first-play bonus. The economy is asserted by
+  tests, not hoped for, and every game carries an autopilot so "can it be won?"
+  is a check on the board rather than an opinion (`games=4 winnable=4`).
 - **A shop** of 16 items — food, medicine, toys, accessories, scenery.
 - **Saves that cannot be lost:** two alternating slots, magic + version + CRC32,
   and the day's takings stored too, so pulling the cable is not a way to farm
@@ -46,6 +48,7 @@ drawing code — nothing here is a mock-up.
 | --- | --- | --- |
 | Home | ![](docs/renders/screen-home.png) | *(same file: left half is A, right half is B)* |
 | Menu | ![](docs/renders/screen-menu.png) | |
+| Game list | ![](docs/renders/screen-games.png) | |
 | Shop | ![](docs/renders/screen-shop.png) | |
 | Stats | ![](docs/renders/screen-stats.png) | |
 | Minigame | ![](docs/renders/screen-game.png) | |
@@ -135,6 +138,7 @@ confirms, and **holding left goes back**.
 | --- | --- | --- | --- |
 | Home | — | open the menu | — |
 | Menu | pick Feed, Play, Clean, Nuzzle, Shop, Stats | do it | back |
+| Games | pick one of the four minigames | start it | back |
 | Shop | pick an item | buy it | back |
 | Game | steer the rat | — | — |
 | Result | — | dismiss | back |

@@ -73,6 +73,12 @@ bool driveTo(App& app, const char* screen) {
     press(app);
     return true;
   }
+  if (std::strcmp(screen, "games") == 0) {
+    press(app);
+    move(app, 1);
+    press(app);
+    return true;
+  }
   if (std::strcmp(screen, "stats") == 0) {
     press(app);
     move(app, 5);        // -> Stats
@@ -82,7 +88,8 @@ bool driveTo(App& app, const char* screen) {
   if (std::strcmp(screen, "game") == 0) {
     press(app);          // home -> menu, cursor on Feed
     move(app, 1);        // -> Play
-    press(app);          // start Cheese Rush
+    press(app);          // opens the game list
+    press(app);          // start the highlighted game
     tama::Input in;
     in.x = 100;
     in.y = 40;
@@ -92,7 +99,8 @@ bool driveTo(App& app, const char* screen) {
   if (std::strcmp(screen, "result") == 0) {
     press(app);
     move(app, 1);
-    press(app);
+    press(app);          // game list
+    press(app);          // start
     tama::Input in;
     // Play the run out with a rolling diagonal, stopping the moment the result
     // screen appears: left deflection is "back", so carrying on would walk off
@@ -134,6 +142,7 @@ const char* screenName(Screen s) {
   switch (s) {
     case Screen::Home: return "home";
     case Screen::Menu: return "menu";
+    case Screen::Games: return "games";
     case Screen::Shop: return "shop";
     case Screen::Game: return "game";
     case Screen::Result: return "result";

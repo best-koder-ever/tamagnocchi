@@ -23,12 +23,10 @@
 namespace tama {
 namespace app {
 
-enum class Screen : uint8_t { Home, Menu, Shop, Game, Result, Stats };
+enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats };
 
 // Feed, Play, Clean, Nuzzle, Shop, Stats.
 constexpr uint8_t kMenuItems = 6;
-constexpr uint8_t kGameOrder[] = {0, 1};   // indices into the minigame registry
-constexpr uint8_t kGameOrderCount = sizeof(kGameOrder) / sizeof(kGameOrder[0]);
 
 class App {
  public:
@@ -63,7 +61,7 @@ class App {
  private:
   void goBack();
   void activate();
-  void startGame(uint8_t orderIndex);
+  void startGame(uint8_t gameIndex);
   void tickGame(float dt, const Input& in);
   void note(const char* message);
   uint8_t listLength() const;
@@ -78,7 +76,6 @@ class App {
   Screen screen_ = Screen::Home;
   Screen back_ = Screen::Home;
   uint8_t sel_ = 0;
-  uint8_t orderIndex_ = 0;
   uint32_t seed_ = 1;
 
   RunAward award_;

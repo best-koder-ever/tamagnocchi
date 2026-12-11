@@ -311,6 +311,35 @@ void tSimDays(SdFs& sd, bool mounted) {
 // Every effect, through the real HAL. What this proves is that the sequencer
 // terminates, that the pin is released, and that the durations are what the
 // tables claim - the things that hang a device or leave it buzzing.
+// Every game, played by its own autopilot on the device. This is the check that
+// says each game is winnable and terminates, not just that it compiles.
+void tGameAutoplay() {
+  const uint8_t n = tama::minigameCount();
+  uint8_t won = 0;
+  uint32_t best = 0;
+  uint32_t total = 0;
+  for (uint8_t g = 0; g < n; ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    if (m == nullptr) continue;
+    m->reset(7);
+    tama::Input in;
+    int frames = 0;
+    while (!m->finished() && frames < 45 * 60) {
+      if (!m->demoInput(in)) break;
+      m->update(in, 1.0f / 60.0f);
+      ++frames;
+    }
+    total += m->score();
+    if (m->score() > best) best = m->score();
+    if (m->finished() && m->score() > 100) ++won;
+  }
+
+  char buf[96];
+  snprintf(buf, sizeof buf, "games=%u winnable=%u best=%u total=%u", static_cast<unsigned>(n),
+           static_cast<unsigned>(won), static_cast<unsigned>(best), static_cast<unsigned>(total));
+  report("game_autoplay", won == n, buf);
+}
+
 void tSfx() {
   tama::hal::Buzzer bz;
   bz.begin(6);
@@ -369,7 +398,9 @@ void tApp() {
     in.y = 0;
     a.tick(dt, in);
   }
-  press();                                  // start the run
+  press();                                  // Play opens the game list
+  const bool picking = a.screen() == tama::app::Screen::Games;
+  press();                                  // start the highlighted game
   const bool playing = a.screen() == tama::app::Screen::Game;
 
   // Play it out with a rolling diagonal, exactly as the host test does.
@@ -383,11 +414,11 @@ void tApp() {
   const bool finished = a.screen() == tama::app::Screen::Result;
 
   char buf[96];
-  snprintf(buf, sizeof buf, "menu=%d play=%d done=%d coins=%u draw=%luus", menu ? 1 : 0,
-           playing ? 1 : 0, finished ? 1 : 0, static_cast<unsigned>(a.wallet().coins),
-           static_cast<unsigned long>(drawUs));
+  snprintf(buf, sizeof buf, "menu=%d pick=%d play=%d done=%d coins=%u draw=%luus", menu ? 1 : 0,
+           picking ? 1 : 0, playing ? 1 : 0, finished ? 1 : 0,
+           static_cast<unsigned>(a.wallet().coins), static_cast<unsigned long>(drawUs));
   // 20 ms for both panels leaves the rest of the 66 ms frame for the bus.
-  report("app_screens", menu && playing && finished && drawUs < 20000, buf);
+  report("app_screens", menu && picking && playing && finished && drawUs < 20000, buf);
 
   // Leave the real home screen on the panels, so the next check has something
   // honest to look at.
@@ -490,6 +521,7 @@ void setup() {
   tSave(sd, mounted);
   tPetFuzz();
   tSimDays(sd, mounted);
+  tGameAutoplay();
   tSfx();
   tApp();
   tSession();

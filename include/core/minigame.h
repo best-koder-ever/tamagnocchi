@@ -37,6 +37,15 @@ class Minigame {
   // The rat's reaction to how you are doing, for panel A.
   enum class Reaction : uint8_t { Cheering, Neutral, Worried };
   virtual Reaction reaction() const { return Reaction::Neutral; }
+
+  // The input a competent player would give this frame. This is how the
+  // simulator and the hardware tests play at a human level instead of flailing,
+  // and how "is this game winnable at all?" becomes an assertion rather than an
+  // opinion. Returns false for a game that cannot say.
+  virtual bool demoInput(Input& out) const {
+    (void)out;
+    return false;
+  }
 };
 
 // --- the catalogue -----------------------------------------------------------

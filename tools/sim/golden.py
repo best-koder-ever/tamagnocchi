@@ -26,6 +26,7 @@ SCENES = {
     "menu": "menu",
     "shop": "shop",
     "stats": "stats",
+    "games": "games",
     "game": "game",
     "result": "result",
 }

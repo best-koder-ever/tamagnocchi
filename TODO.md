@@ -33,6 +33,14 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       Three bugs the board found: the joystick rests at 512 not 2048; `dt` was
       the blit time rather than the frame interval, so the game clock ran at
       ~60% of real time; and every lowercase glyph was blank.
+- [x] **M2 - four minigames, and a hook that proves they work.** Cheese Rush,
+      Nuzzle, Tail Chase and Beat Drop, chosen from a game list. Each game
+      implements `demoInput()` - the input a competent player would give - so the
+      simulator, the host tests and the on-board suite can *play* rather than
+      flail. That turned two real design bugs into failing assertions: Tail
+      Chase paid 144 points for standing still, and the game list had no way to
+      prove any game was winnable at all. Gate met on the board:
+      `game_autoplay games=4 winnable=4 best=1760 total=5165`.
 - [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms

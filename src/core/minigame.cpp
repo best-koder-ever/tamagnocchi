@@ -1,5 +1,6 @@
 #include "core/minigame.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -132,6 +133,23 @@ class CheeseRush final : public Minigame {
     return timeLeft_ < 6.0f ? Reaction::Worried : Reaction::Cheering;
   }
 
+  bool demoInput(Input& out) const override {
+    float best = 1e9f, bx = 0.0f, by = 0.0f;
+    for (int i = 0; i < kCheeses; ++i) {
+      if (!cheese_[i].alive) continue;
+      const float dx = cheese_[i].x - px_;
+      const float dy = cheese_[i].y - py_;
+      const float d = dx * dx + dy * dy;
+      if (d < best) { best = d; bx = dx; by = dy; }
+    }
+    // Full deflection in the dominant direction: crude, but it is what a person
+    // does with a stick.
+    out.x = static_cast<int8_t>(bx < -4.0f ? -100 : (bx > 4.0f ? 100 : 0));
+    out.y = static_cast<int8_t>(by > 4.0f ? -100 : (by < -4.0f ? 100 : 0));
+    return true;
+  }
+
+
  private:
   static constexpr int kCheeses = 6;
   static constexpr float kSeconds = 30.0f;
@@ -228,6 +246,13 @@ class Nuzzle final : public Minigame {
     return score_ > 40 ? Reaction::Cheering : Reaction::Neutral;
   }
 
+  bool demoInput(Input& out) const override {   // Nuzzle: swing back and forth
+    ++demoPhase_;
+    const bool right = (demoPhase_ / 12) % 2 == 0;
+    out.x = static_cast<int8_t>(right ? 100 : -100);
+    return true;
+  }
+
  private:
   static constexpr float kSeconds = 20.0f;
   float timeLeft_ = kSeconds;
@@ -235,11 +260,245 @@ class Nuzzle final : public Minigame {
   bool finished_ = false;
   int8_t lastX_ = 0, lastY_ = 0;
   bool hasLast_ = false;
+  mutable uint32_t demoPhase_ = 0;   // only the demo autopilot touches this
+};
+
+
+// =============================================================================
+// Tail Chase - catch your own tail. 20 seconds. The tip hops away when caught,
+// and always far enough away that it cannot be caught by standing still. That
+// rule is what makes the score mean something: the first version paid 2 points
+// per frame for proximity, so doing nothing scored 144.
+// =============================================================================
+class TailChase final : public Minigame {
+ public:
+  const char* name() const override { return "Tail Chase"; }
+
+  void reset(uint32_t seed) override {
+    rng_ = Rng(seed | 1u);
+    t_ = 0.0f;
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    catches_ = 0;
+    finished_ = false;
+    px_ = 64.0f;
+    py_ = 110.0f;
+    tipX_ = 64.0f;
+    tipY_ = 40.0f;
+    placeTipAway();
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      return;
+    }
+    t_ += dt;
+
+    // 100 units is ~90 px/s, the same contract as Cheese Rush.
+    px_ += in.x * 0.9f * dt;
+    py_ -= in.y * 0.9f * dt;
+    px_ = px_ < 8 ? 8 : (px_ > kPanelW - 8 ? kPanelW - 8 : px_);
+    py_ = py_ < 20 ? 20 : (py_ > kPanelH - 8 ? kPanelH - 8 : py_);
+
+    // The tip twitches while it waits, so it looks alive without moving away.
+    tipDrawX_ = tipX_ + 2.0f * sinf(t_ * 6.0f);
+    tipDrawY_ = tipY_ + 2.0f * cosf(t_ * 5.0f);
+
+    const float dx = px_ - tipX_;
+    const float dy = py_ - tipY_;
+    if (dx * dx + dy * dy < 13.0f * 13.0f) {
+      ++catches_;
+      // Later catches are worth more, so a slow start is recoverable.
+      score_ += 8 + catches_;
+      placeTipAway();
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    c.fill(gfx::rgb565(30, 34, 30));
+    c.rect(0, kPanelH - 12, kPanelW, 12, gfx::rgb565(48, 54, 46));
+
+    const int16_t tx = static_cast<int16_t>(tipDrawX_);
+    const int16_t ty = static_cast<int16_t>(tipDrawY_);
+    c.circle(tx, ty, 11, gfx::rgb565(88, 68, 58));
+    c.circle(tx, ty, 5, gfx::rgb565(240, 176, 96));
+
+    c.circle(static_cast<int16_t>(px_), static_cast<int16_t>(py_), 7, gfx::rgb565(180, 170, 162));
+    c.circle(static_cast<int16_t>(px_), static_cast<int16_t>(py_) - 4, 3,
+             gfx::rgb565(238, 150, 160));
+
+    char buf[16];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawText(c, buf, 4, 4, gfx::rgb565(240, 236, 220), 1);
+    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
+    gfx::drawText(c, buf, 104, 4, gfx::rgb565(180, 176, 166), 1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return catches_ >= 8 ? Reaction::Cheering : (catches_ >= 3 ? Reaction::Neutral : Reaction::Worried);
+  }
+
+  bool demoInput(Input& out) const override {
+    const float dx = tipX_ - px_;
+    const float dy = tipY_ - py_;
+    out.x = static_cast<int8_t>(dx < -3.0f ? -100 : (dx > 3.0f ? 100 : 0));
+    out.y = static_cast<int8_t>(dy > 3.0f ? -100 : (dy < -3.0f ? 100 : 0));
+    return true;
+  }
+
+ private:
+  // Somewhere at least 45 px from the rat, so a stationary player never scores.
+  void placeTipAway() {
+    for (int attempt = 0; attempt < 24; ++attempt) {
+      const float x = static_cast<float>(rng_.range(14, static_cast<int>(kPanelW) - 14));
+      const float y = static_cast<float>(rng_.range(26, 126));
+      const float dx = x - px_;
+      const float dy = y - py_;
+      if (dx * dx + dy * dy >= 45.0f * 45.0f) {
+        tipX_ = x;
+        tipY_ = y;
+        return;
+      }
+    }
+    // Could not find room (a corner); put it in the opposite corner, which is
+    // always far enough away on a 128x160 panel.
+    tipX_ = px_ < kPanelW / 2 ? kPanelW - 16 : 16;
+    tipY_ = py_ < 73 ? 116 : 28;
+  }
+
+  static constexpr float kSeconds = 20.0f;
+  static constexpr float kPanelW = static_cast<float>(gfx::kPanelWidth);
+  static constexpr float kPanelH = static_cast<float>(gfx::kPanelHeight);
+  Rng rng_{1};
+  float t_ = 0.0f;
+  float timeLeft_ = kSeconds;
+  float px_ = 64.0f, py_ = 110.0f;
+  float tipX_ = 64.0f, tipY_ = 40.0f;
+  float tipDrawX_ = 64.0f, tipDrawY_ = 40.0f;
+  uint32_t score_ = 0;
+  uint16_t catches_ = 0;
+  bool finished_ = false;
+};
+
+// =============================================================================
+// Beat Drop - a marker sweeps, hit the button when it is over the sweet spot.
+// 20 seconds. Tests the button rather than the stick, and rewards rhythm.
+// =============================================================================
+class BeatDrop final : public Minigame {
+ public:
+  const char* name() const override { return "Beat Drop"; }
+
+  void reset(uint32_t seed) override {
+    Rng rng(seed);
+    speed_ = 0.55f + static_cast<float>(rng.range(0, 20)) * 0.02f;   // sweeps/s
+    pos_ = 0.0f;
+    dir_ = 1.0f;
+    timeLeft_ = kSeconds;
+    score_ = 0;
+    hits_ = 0;
+    misses_ = 0;
+    finished_ = false;
+    lastPressed_ = false;
+  }
+
+  void update(const Input& in, float dt) override {
+    if (finished_) return;
+    timeLeft_ -= dt;
+    if (timeLeft_ <= 0.0f) {
+      timeLeft_ = 0.0f;
+      finished_ = true;
+      return;
+    }
+
+    pos_ += dir_ * speed_ * dt;
+    if (pos_ > 1.0f) { pos_ = 2.0f - pos_; dir_ = -1.0f; }
+    if (pos_ < 0.0f) { pos_ = -pos_; dir_ = 1.0f; }
+
+    // Only an edge counts, and it is consumed, so holding the button cannot
+    // farm hits.
+    const bool edge = in.pressed && !lastPressed_;
+    lastPressed_ = in.pressed;
+    if (!edge) return;
+
+    const float d = fabsf(pos_ - 0.5f);   // the sweet spot is the middle
+    if (d < 0.05f) {
+      score_ += 30;
+      ++hits_;
+    } else if (d < 0.14f) {
+      score_ += 12;
+      ++hits_;
+    } else if (d < 0.28f) {
+      score_ += 3;
+    } else {
+      ++misses_;   // no penalty beyond the wasted press
+    }
+  }
+
+  void draw(gfx::Canvas& c) const override {
+    c.fill(gfx::rgb565(28, 26, 40));
+
+    // the track and the sweet spot
+    const int16_t y = 96;
+    c.rect(12, y, 104, 10, gfx::rgb565(52, 48, 70));
+    c.rect(56, y, 16, 10, gfx::rgb565(120, 210, 130));
+
+    // the marker
+    const int16_t mx = static_cast<int16_t>(12 + pos_ * 104.0f);
+    c.rect(static_cast<int16_t>(mx - 2), static_cast<int16_t>(y - 8), 4, 26,
+           gfx::rgb565(240, 200, 96));
+
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
+    gfx::drawTextCentred(c, buf, 64, 16, gfx::rgb565(240, 236, 220), 2);
+    snprintf(buf, sizeof buf, "%u hits %u miss", static_cast<unsigned>(hits_),
+             static_cast<unsigned>(misses_));
+    gfx::drawTextCentred(c, buf, 64, 44, gfx::rgb565(160, 156, 176), 1);
+    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
+    gfx::drawTextCentred(c, buf, 64, 122, gfx::rgb565(160, 156, 176), 1);
+    gfx::drawTextCentred(c, "press on the green", 64, 140, gfx::rgb565(120, 210, 130), 1);
+  }
+
+  bool finished() const override { return finished_; }
+  uint32_t score() const override { return score_; }
+
+  Reaction reaction() const override {
+    return hits_ >= 8 ? Reaction::Cheering : (hits_ >= 3 ? Reaction::Neutral : Reaction::Worried);
+  }
+
+  bool demoInput(Input& out) const override {
+    // The game only counts an edge, so holding "pressed" in the window scores
+    // once and then waits, exactly like a person tapping.
+    const bool inWindow = fabsf(pos_ - 0.5f) < 0.04f;
+    out.pressed = inWindow && !lastPressed_;
+    out.button = inWindow;
+    return true;
+  }
+
+ private:
+  static constexpr float kSeconds = 20.0f;
+  float speed_ = 0.6f;
+  float pos_ = 0.0f;
+  float dir_ = 1.0f;
+  float timeLeft_ = kSeconds;
+  uint32_t score_ = 0;
+  uint16_t hits_ = 0;
+  uint16_t misses_ = 0;
+  bool finished_ = false;
+  bool lastPressed_ = false;
 };
 
 CheeseRush g_cheeseRush;
 Nuzzle g_nuzzle;
-Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle};
+TailChase g_tailChase;
+BeatDrop g_beatDrop;
+Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle, &g_tailChase, &g_beatDrop};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace

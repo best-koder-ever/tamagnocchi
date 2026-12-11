@@ -136,8 +136,9 @@ What it covers today:
 | `save_roundtrip` | the 128-byte save encodes, writes, reads, decodes, **rejects a flipped byte**, and keeps the day's coin takings (so a power cut cannot refund the daily cap) |
 | `pet_fuzz` | 3 000 random actions; every stat stays in range (NaN included) and hearts never exceed 5 |
 | `sim_days` | three in-game days of care, saving and reloading every 12 h; must still be alive and at least Adult (it reaches Elder, since Adult starts at 48 h and Elder at 54.5 h) |
+| `game_autoplay` | every minigame played by its own autopilot on the device: each one terminates and scores |
 | `sfx_playback` | every effect through the real buzzer: the sequencer terminates, the pin is released, and the time taken matches the tables |
-| `app_screens` | the real `app::App` driven through home → menu → game → result on the device, and a real UI frame timed (it costs ~10 ms of drawing; the bus adds ~30 ms) |
+| `app_screens` | the real `app::App` driven through home → menu → game list → game → result on the device, and a real UI frame timed (it costs ~10 ms of drawing; the bus adds ~30 ms) |
 | `session_award` | the whole chain on the device: play Cheese Rush to the buzzer, award the score, and see coins in the wallet and joy on the rat |
 | `frame_budget` | drawing a frame costs the CPU microseconds, not milliseconds |
 

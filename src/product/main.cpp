@@ -167,6 +167,7 @@ const char* screenName(tama::app::Screen s) {
   switch (s) {
     case tama::app::Screen::Home: return "home";
     case tama::app::Screen::Menu: return "menu";
+    case tama::app::Screen::Games: return "games";
     case tama::app::Screen::Shop: return "shop";
     case tama::app::Screen::Game: return "game";
     case tama::app::Screen::Result: return "result";

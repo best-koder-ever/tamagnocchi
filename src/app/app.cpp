@@ -70,6 +70,7 @@ const char* App::menuLabel(uint8_t i) const {
 uint8_t App::listLength() const {
   switch (screen_) {
     case Screen::Menu: return kMenuItems;
+    case Screen::Games: return minigameCount();
     case Screen::Shop: return catalogueSize();
     default: return 0;
   }
@@ -157,15 +158,15 @@ void App::goBack() {
   game_ = nullptr;
 }
 
-void App::startGame(uint8_t orderIndex) {
-  if (orderIndex >= kGameOrderCount) return;
-  gameSlot_ = kGameOrder[orderIndex];
+void App::startGame(uint8_t gameIndex) {
+  if (gameIndex >= minigameCount()) return;
+  gameSlot_ = gameIndex;
   game_ = makeMinigame(gameSlot_);
   if (game_ == nullptr) return;
   // A different seed every run, so the field is never the same twice.
   game_->reset(seed_ + static_cast<uint32_t>(anim_ * 60.0f) * 2654435761u);
   sfx_ = Sfx::Play;
-  back_ = Screen::Menu;
+  back_ = Screen::Games;
   screen_ = Screen::Game;
 }
 
@@ -184,7 +185,7 @@ void App::activate() {
           if (pet_.feed()) { note("yum!"); sfx_ = Sfx::Eat; } else { note("not now"); sfx_ = Sfx::No; }
           dirty_ = true;
           break;
-        case 1: startGame(0); break;
+        case 1: back_ = Screen::Menu; screen_ = Screen::Games; sel_ = 0; break;
         case 2:
           if (pet_.clean()) { note("so clean"); sfx_ = Sfx::Yes; } else { note("not now"); sfx_ = Sfx::No; }
           dirty_ = true;
@@ -197,6 +198,10 @@ void App::activate() {
         case 5: back_ = Screen::Menu; screen_ = Screen::Stats; sel_ = 0; break;
         default: break;
       }
+      break;
+
+    case Screen::Games:
+      startGame(sel_);
       break;
 
     case Screen::Shop: {
@@ -221,10 +226,12 @@ void App::activate() {
     }
 
     case Screen::Result:
-      screen_ = Screen::Menu;
-      back_ = Screen::Home;
-      sel_ = 1;
+      // Back to the game list, so playing again is one press away.
+      screen_ = Screen::Games;
+      back_ = Screen::Menu;
+      sel_ = gameSlot_;
       game_ = nullptr;
+      sfx_ = Sfx::Blip;
       break;
 
     case Screen::Game:
@@ -378,7 +385,21 @@ void App::drawMain(gfx::Canvas& c) const {
         if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 1), kAccent);
         gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, 1);
-        if (i == 1) gfx::drawText(c, minigameName(0), 78, y, kDim, 1);
+        if (i == 1) gfx::drawText(c, "games", 100, y, kDim, 1);
+      }
+      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, 1);
+      break;
+    }
+
+    case Screen::Games: {
+      gfx::drawTextCentred(c, "pick a game", 64, 8, kAccent, 1);
+      const uint8_t n = minigameCount();
+      for (uint8_t i = 0; i < n; ++i) {
+        const int16_t y = static_cast<int16_t>(34 + i * 22);
+        const bool on = i == sel_;
+        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 20, kCard);
+        if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
+        gfx::drawText(c, minigameName(i), 22, y, on ? kInk : kDim, 1);
       }
       gfx::drawTextCentred(c, "left = back", 64, 150, kDim, 1);
       break;

@@ -676,6 +676,40 @@ void testSfx() {
         "an out-of-range effect is refused");
 }
 
+void testGamesAreWinnable() {
+  section("minigames: every one of them can be won");
+
+  const uint8_t n = tama::minigameCount();
+  check(n >= 4, "there are at least four games");
+
+  for (uint8_t g = 0; g < n; ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    check(m != nullptr, "the game exists");
+    if (m == nullptr) continue;
+    check(tama::minigameName(g)[0] != '\0', "and has a name for the menu");
+    check(tama::minigameIndexOf(m->name()) == g, "and can be found by that name");
+
+    // Nobody scores by doing nothing: this is what caught Tail Chase paying 144
+    // for standing still.
+    m->reset(7);
+    tama::Input idle;
+    for (int i = 0; i < 40 * 60 && !m->finished(); ++i) m->update(idle, 1.0f / 60.0f);
+    check(m->score() == 0, "doing nothing scores nothing");
+
+    // And the game must be winnable, played the way a person would.
+    m->reset(7);
+    tama::Input in;
+    int frames = 0;
+    while (!m->finished() && frames < 40 * 60) {
+      if (!m->demoInput(in)) break;
+      m->update(in, 1.0f / 60.0f);
+      ++frames;
+    }
+    check(m->finished(), "a played run reaches the buzzer");
+    check(m->score() > 100, "and scores something worth the time");
+  }
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -718,10 +752,16 @@ void testAppActions() {
   check(app.pet().hunger() < hungerBefore, "Feed reduces hunger");
   check(app.screen() == tama::app::Screen::Menu, "and stays in the menu");
 
-  // Play starts a run and parks the app on the game screen.
+  // Play opens the picker, and the picker starts the run.
   moveDown(app, 1);
   press(app);
-  check(app.screen() == tama::app::Screen::Game, "Play starts a minigame");
+  check(app.screen() == tama::app::Screen::Games, "Play opens the game list");
+  check(app.selection() == 0, "with the first game selected");
+  const uint8_t games = tama::minigameCount();
+  moveDown(app, games);
+  check(app.selection() == 0, "the list wraps like the menu does");
+  press(app);
+  check(app.screen() == tama::app::Screen::Game, "choosing a game starts it");
 
   // Run it to the buzzer with a rolling diagonal, exactly as the simulator does.
   tama::Input in;
@@ -736,8 +776,9 @@ void testAppActions() {
   check(app.session().earnedToday() == app.wallet().coins,
         "the day's takings match the wallet for a first run");
 
-  press(app);          // result -> menu
-  check(app.screen() == tama::app::Screen::Menu, "the result screen dismisses to the menu");
+  press(app);          // result -> game list
+  check(app.screen() == tama::app::Screen::Games, "the result screen returns to the game list");
+  check(app.selection() == 0, "with the game you just played still selected");
 }
 
 void testAppShop() {
@@ -784,6 +825,7 @@ void testAppSaveRoundtrip() {
   app.setDay(5);
   press(app);           // home -> menu
   moveDown(app, 1);
+  press(app);           // game list
   press(app);           // start a run so there is something worth saving
   tama::Input in;
   for (int i = 0; i < 33 * 15 && app.screen() == tama::app::Screen::Game; ++i) {
@@ -1034,6 +1076,7 @@ int main() {
   testNeglectIsSurvivable();
   testMinigames();
   testSfx();
+  testGamesAreWinnable();
   testAppNavigation();
   testAppActions();
   testAppShop();
