@@ -109,6 +109,11 @@ class Pet {
   // fainted rat gains nothing. Returns the happiness actually gained, which is
   // less than `amount` when the meter is near full.
   int8_t cheer(float amount);
+
+  // Apply a shop item's effects: food reduces hunger, treats add joy, medicine
+  // restores hearts. Refuses unless Alive, and returns false with no effect if
+  // nothing would change, so a use is never silently wasted.
+  bool nourish(float hungerRelief, float happiness, uint8_t hearts);
   bool toggleSleep();
 
   // --- revival: three routes, per plan 5.3 ----------------------------------

@@ -25,8 +25,9 @@ namespace app {
 
 enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats };
 
-// Feed, Play, Clean, Nuzzle, Shop, Stats.
-constexpr uint8_t kMenuItems = 6;
+// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal. Heal is last so that adding it
+// did not move the Shop and Stats entries the tests navigate to.
+constexpr uint8_t kMenuItems = 7;
 
 class App {
  public:
@@ -66,6 +67,7 @@ class App {
   void note(const char* message);
   uint8_t listLength() const;
   void step(int8_t delta);
+  bool useBestItem(ItemKind kind);
 
   Pet pet_;
   Wallet wallet_;

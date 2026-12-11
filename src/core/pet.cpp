@@ -212,6 +212,21 @@ int8_t Pet::cheer(float amount) {
   return static_cast<int8_t>(happiness_ - before + 0.5f);
 }
 
+bool Pet::nourish(float hungerRelief, float happiness, uint8_t hearts) {
+  if (state_ != State::Alive) return false;
+  const float h0 = hunger_, j0 = happiness_, hp0 = health_;
+  hunger_ = clampf(hunger_ - hungerRelief, 0.0f, 100.0f);
+  happiness_ = clampf(happiness_ + happiness, 0.0f, 100.0f);
+  // One heart is 20 points of health (constitution: 5 hearts = 100).
+  health_ = clampf(health_ + static_cast<float>(hearts) * 20.0f, 0.0f, 100.0f);
+  const bool changed = hunger_ != h0 || happiness_ != j0 || health_ != hp0;
+  if (changed) {
+    carePoints_ += 4.0f;
+    careQuality_ = clampf(careQuality_ + 3.0f, 0.0f, 100.0f);
+  }
+  return changed;
+}
+
 bool Pet::play() {
   if (state_ != State::Alive || sleeping_) return false;
   if (energy_ < 10.0f) return false;

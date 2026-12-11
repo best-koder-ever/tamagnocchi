@@ -781,6 +781,92 @@ void testAppActions() {
   check(app.selection() == 0, "with the game you just played still selected");
 }
 
+void testItemsActuallyWork() {
+  section("shop: buying something must be worth doing");
+
+  tama::Pet pet;
+  // Hungry and hurt, but alive.
+  tama::Snapshot sn = pet.snapshot();
+  sn.hunger = 80.0f;
+  sn.health = 40.0f;
+  pet.restore(sn);
+
+  check(pet.nourish(25.0f, 0.0f, 0), "food is accepted");
+  check(pet.hunger() < 80.0f, "and reduces hunger");
+  check(pet.nourish(0.0f, 0.0f, 1), "medicine is accepted");
+  check(pet.health() > 40.0f, "and restores a heart's worth of health");
+
+  // A pet at full health refusing medicine is what stops an item being wasted.
+  tama::Snapshot full = pet.snapshot();
+  full.health = 100.0f;
+  pet.restore(full);
+  check(!pet.nourish(0.0f, 0.0f, 1), "a full pet refuses medicine");
+
+  // A fainted pet must not be fed back to life: it needs reviving first.
+  tama::Snapshot down = pet.snapshot();
+  down.state = static_cast<uint8_t>(tama::State::Fainted);
+  pet.restore(down);
+  check(!pet.nourish(50.0f, 50.0f, 5), "a fainted pet refuses food and medicine");
+}
+
+void testAppUsesItems() {
+  section("app: Feed and Heal spend what you bought");
+
+  tama::app::App app;
+  app.begin(1);
+  // Stock the wallet with cheese (id 1) and medicine (id 6).
+  tama::save::Record rec;
+  app.toRecord(rec, 0, 1);
+  rec.wallet.coins = 0;
+  rec.wallet.addCount(1, 3);
+  rec.wallet.addCount(6, 2);
+  app.fromRecord(rec);
+  check(app.wallet().count(1) == 3, "the wallet has cheese");
+
+  // Make the rat hungry so feeding does something.
+  tama::Snapshot sn = app.pet().snapshot();
+  sn.hunger = 70.0f;
+  sn.health = 50.0f;
+  app.fromRecord([&] {
+    tama::save::Record r;
+    app.toRecord(r, 0, 2);
+    r.pet = sn;
+    return r;
+  }());
+
+  press(app);          // home -> menu, cursor on Feed
+  const float before = app.pet().hunger();
+  press(app);          // Feed
+  check(app.pet().hunger() < before, "feeding a hungry rat reduces hunger");
+  check(app.wallet().count(1) == 2, "and spends one cheese");
+  check(app.wallet().count(6) == 2, "leaving the medicine alone");
+
+  // Heal uses the medicine.
+  moveDown(app, 6);    // Feed..Stats -> Heal
+  check(app.selection() == 6, "the menu reaches Heal");
+  const float hp = app.pet().health();
+  press(app);
+  check(app.pet().health() > hp, "Heal restores health");
+  check(app.wallet().count(6) == 1, "and spends one medicine");
+
+  // With nothing left, Heal must not invent one.
+  tama::save::Record empty;
+  app.toRecord(empty, 0, 3);
+  // Empty every slot rather than guessing which one medicine uses: the id to
+  // slot mapping lives in inventorySlot(), not in this test.
+  for (uint8_t i = 0; i < 8; ++i) empty.wallet.inventory[i] = 0;
+  app.fromRecord(empty);
+  press(app);
+  moveDown(app, 6);
+  press(app);
+  // Not a health comparison: the pet's own update ticks between frames, so
+  // health moves on its own. The honest assertion is that nothing was spent and
+  // the app said so.
+  check(app.wallet().count(6) == 0, "Heal without medicine spends nothing");
+  check(std::strstr(app.toast(), "nothing to use") != nullptr,
+        "and tells the player why rather than failing silently");
+}
+
 void testAppShop() {
   section("app: the shop");
 
@@ -1079,6 +1165,8 @@ int main() {
   testGamesAreWinnable();
   testAppNavigation();
   testAppActions();
+  testItemsActuallyWork();
+  testAppUsesItems();
   testAppShop();
   testAppSaveRoundtrip();
   testFontCoverage();

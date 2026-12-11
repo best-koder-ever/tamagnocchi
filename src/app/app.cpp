@@ -62,8 +62,8 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 // ---------------------------------------------------------------------------
 
 const char* App::menuLabel(uint8_t i) const {
-  static const char* const kLabels[kMenuItems] = {"Feed", "Play", "Clean", "Nuzzle", "Shop",
-                                                  "Stats"};
+  static const char* const kLabels[kMenuItems] = {"Feed", "Play",  "Clean", "Nuzzle",
+                                                  "Shop", "Stats", "Heal"};
   return i < kMenuItems ? kLabels[i] : "";
 }
 
@@ -170,6 +170,33 @@ void App::startGame(uint8_t gameIndex) {
   screen_ = Screen::Game;
 }
 
+// Uses the cheapest owned item of `kind` that would actually do something, and
+// applies its effects. Returns false when there is nothing worth using.
+bool App::useBestItem(ItemKind kind) {
+  const ItemDef* best = nullptr;
+  for (uint8_t i = 0; i < catalogueSize(); ++i) {
+    const ItemDef* item = &catalogue()[i];
+    if (item->kind != kind) continue;
+    if (wallet_.count(item->id) == 0) continue;
+    if (best == nullptr || item->price < best->price) best = item;
+  }
+  if (best == nullptr) return false;
+
+  // Check the effect lands before spending the item, so nothing is wasted.
+  const bool wouldHelp = (kind == ItemKind::Food && pet_.hunger() > 2.0f) ||
+                         (kind == ItemKind::Health && pet_.health() < 100.0f);
+  if (!wouldHelp) return false;
+
+  Wallet after;
+  if (!consume(wallet_, best->id, after)) return false;
+  if (!pet_.nourish(static_cast<float>(best->hunger), static_cast<float>(best->happiness),
+                    static_cast<uint8_t>(best->hearts))) {
+    return false;   // the pet refused; do not charge for it
+  }
+  wallet_ = after;
+  return true;
+}
+
 void App::activate() {
   switch (screen_) {
     case Screen::Home:
@@ -182,8 +209,20 @@ void App::activate() {
     case Screen::Menu:
       switch (sel_) {
         case 0:
-          if (pet_.feed()) { note("yum!"); sfx_ = Sfx::Eat; } else { note("not now"); sfx_ = Sfx::No; }
-          dirty_ = true;
+          // Prefer a bought treat: that is what makes the shop mean anything.
+          // A plain feed is always available so care never becomes impossible.
+          if (useBestItem(ItemKind::Food)) {
+            note("yum!");
+            sfx_ = Sfx::Eat;
+            dirty_ = true;
+          } else if (pet_.feed()) {
+            note("yum!");
+            sfx_ = Sfx::Eat;
+            dirty_ = true;
+          } else {
+            note("not now");
+            sfx_ = Sfx::No;
+          }
           break;
         case 1: back_ = Screen::Menu; screen_ = Screen::Games; sel_ = 0; break;
         case 2:
@@ -196,6 +235,16 @@ void App::activate() {
           break;
         case 4: back_ = Screen::Menu; screen_ = Screen::Shop; sel_ = 0; break;
         case 5: back_ = Screen::Menu; screen_ = Screen::Stats; sel_ = 0; break;
+        case 6:
+          if (useBestItem(ItemKind::Health)) {
+            note("better!");
+            sfx_ = Sfx::Yes;
+            dirty_ = true;
+          } else {
+            note("nothing to use");
+            sfx_ = Sfx::No;
+          }
+          break;
         default: break;
       }
       break;

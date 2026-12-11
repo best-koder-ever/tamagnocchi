@@ -41,6 +41,11 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
       Chase paid 144 points for standing still, and the game list had no way to
       prove any game was winnable at all. Gate met on the board:
       `game_autoplay games=4 winnable=4 best=1760 total=5165`.
+- [x] **M2 - shop items that do something.** Feed spends your cheapest owned
+      food (falling back to a plain feed, so care is never impossible) and Heal
+      spends medicine; an item whose effect would not land is refused rather
+      than wasted, and a fainted rat refuses both until it is revived. Tests pin
+      that, including "Heal with no medicine spends nothing".
 - [ ] **M2.5 - the frame governor.** Ledger constants, a 64-bucket histogram,
       the quality ladder, one `lastSection` byte. See
       [architecture.md](docs/architecture.md) section 16. Gate: p99 <= 33.3 ms
