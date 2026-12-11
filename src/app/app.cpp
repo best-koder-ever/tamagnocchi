@@ -445,37 +445,39 @@ void App::drawMain(gfx::Canvas& c) const {
     }
 
     case Screen::Menu: {
-      gfx::drawTextCentred(c, "what now?", 64, 8, kAccent, 1);
+      gfx::drawTextCentred(c, "what now?", 64, 4, kAccent, kNoteScale);
+      // Seven items at a readable size: 10 px of text on a 16 px stride, which
+      // is the smallest gap that still reads as a list.
       for (uint8_t i = 0; i < kMenuItems; ++i) {
-        const int16_t y = static_cast<int16_t>(30 + i * 20);
+        const int16_t y = static_cast<int16_t>(20 + i * 16);
         const bool on = i == sel_;
-        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
+        if (on) c.rect(4, static_cast<int16_t>(y - 3), 120, 16, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 1), kAccent);
-        gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, 1);
-        if (i == 1) gfx::drawText(c, "games", 100, y, kDim, 1);
+        gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, kNoteScale);
+        if (i == 1) gfx::drawText(c, "games", 88, y, kDim, kNoteScale);
       }
-      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;
     }
 
     case Screen::Games: {
-      gfx::drawTextCentred(c, "pick a game", 64, 8, kAccent, 1);
+      gfx::drawTextCentred(c, "pick a game", 64, 4, kAccent, kNoteScale);
       const uint8_t n = minigameCount();
       for (uint8_t i = 0; i < n; ++i) {
-        const int16_t y = static_cast<int16_t>(34 + i * 22);
+        const int16_t y = static_cast<int16_t>(26 + i * 24);
         const bool on = i == sel_;
-        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 20, kCard);
+        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
-        gfx::drawText(c, minigameName(i), 22, y, on ? kInk : kDim, 1);
+        gfx::drawText(c, minigameName(i), 22, y, on ? kInk : kDim, kNoteScale);
       }
-      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;
     }
 
     case Screen::Shop: {
       char head[32];
       snprintf(head, sizeof head, "%u coins", static_cast<unsigned>(wallet_.coins));
-      gfx::drawTextCentred(c, head, 64, 6, kAccent, 1);
+      gfx::drawTextCentred(c, head, 64, 4, kAccent, kNoteScale);
 
       const uint8_t n = catalogueSize();
       // A window of five around the cursor, so long lists still fit.
@@ -488,19 +490,22 @@ void App::drawMain(gfx::Canvas& c) const {
         const uint8_t i = static_cast<uint8_t>(first + row);
         const ItemDef* it = findItem(static_cast<uint8_t>(i + 1));
         if (it == nullptr) continue;
-        const int16_t y = static_cast<int16_t>(26 + row * 24);
+        const int16_t y = static_cast<int16_t>(24 + row * 24);
         const bool on = i == sel_;
-        if (on) c.rect(2, static_cast<int16_t>(y - 4), 124, 22, kCard);
+        if (on) c.rect(2, static_cast<int16_t>(y - 5), 124, 20, kCard);
         const bool afford = wallet_.coins >= it->price;
-        gfx::drawText(c, it->name, 8, y, on ? kInk : kDim, 1);
+        // 'Little hat' is the longest name at 78 px; the price column starts at
+        // 96 so the two can never meet, and a three-digit price ends at 118,
+        // leaving room for the owned marker at 120.
+        gfx::drawText(c, it->name, 8, y, on ? kInk : kDim, kNoteScale);
         char price[16];
         snprintf(price, sizeof price, "%u", static_cast<unsigned>(it->price));
-        gfx::drawText(c, price, 100, y, afford ? kAccent : kBad, 1);
+        gfx::drawText(c, price, 96, y, afford ? kAccent : kBad, kNoteScale);
         if (wallet_.owns(it->id) && it->maxStack == 0) {
-          gfx::drawText(c, "*", 116, y, kGood, 1);
+          gfx::drawText(c, "*", 120, y, kGood, kNoteScale);
         }
       }
-      gfx::drawTextCentred(c, "press to buy", 64, 150, kDim, 1);
+      gfx::drawTextCentred(c, "press to buy", 64, 146, kDim, kNoteScale);
       break;
     }
 
@@ -510,19 +515,20 @@ void App::drawMain(gfx::Canvas& c) const {
     }
 
     case Screen::Result: {
-      gfx::drawTextCentred(c, "finished!", 64, 14, kAccent, 2);
+      gfx::drawTextCentred(c, "finished!", 64, 8, kAccent, kNoteScale);
       char buf[40];
       snprintf(buf, sizeof buf, "score %u", static_cast<unsigned>(lastScore_));
-      gfx::drawTextCentred(c, buf, 64, 48, kInk, 1);
+      gfx::drawTextCentred(c, buf, 64, 30, kInk, kNoteScale);
       snprintf(buf, sizeof buf, "+%u coins", static_cast<unsigned>(award_.coins));
-      gfx::drawTextCentred(c, buf, 64, 66, kAccent, 1);
-      if (award_.firstToday) gfx::drawTextCentred(c, "new today!", 64, 82, kGood, 1);
-      if (award_.cappedByDaily) gfx::drawTextCentred(c, "daily limit", 64, 96, kBad, 1);
-      snprintf(buf, sizeof buf, "joy +%d", static_cast<int>(award_.happiness));
-      gfx::drawTextCentred(c, buf, 64, 110, kInk, 1);
-      snprintf(buf, sizeof buf, "%u total", static_cast<unsigned>(wallet_.coins));
-      gfx::drawTextCentred(c, buf, 64, 128, kDim, 1);
-      gfx::drawTextCentred(c, "press", 64, 148, kDim, 1);
+      gfx::drawTextCentred(c, buf, 64, 44, kAccent, kNoteScale);
+      if (award_.firstToday) gfx::drawTextCentred(c, "new today!", 64, 58, kGood, kNoteScale);
+      if (award_.cappedByDaily) gfx::drawTextCentred(c, "daily limit", 64, 72, kBad, kNoteScale);
+      // 'happy' rather than 'joy': the pet's own word for it is happiness.
+      snprintf(buf, sizeof buf, "happy +%d", static_cast<int>(award_.happiness));
+      gfx::drawTextCentred(c, buf, 64, 90, kInk, kNoteScale);
+      snprintf(buf, sizeof buf, "%u coins total", static_cast<unsigned>(wallet_.coins));
+      gfx::drawTextCentred(c, buf, 64, 106, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "press to go on", 64, 130, kDim, kNoteScale);
       break;
     }
 
