@@ -14,6 +14,7 @@
 
 #include "app/app.h"
 #include "core/minigame.h"
+#include "core/song.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
 
@@ -97,6 +98,28 @@ bool driveTo(App& app, const char* screen) {
     for (int i = 0; i < 240; ++i) app.tick(kDt, in);
     return true;
   }
+  if (std::strcmp(screen, "music") == 0) {
+    // The card is not available to the simulator, so give the player a track list
+    // and answer its load request the way main.cpp does - the screen is then the
+    // real one, mid-playback.
+    static const char* kNames[] = {"meadow.sng", "sleepy.sng"};
+    app.setSongList(kNames, 2);
+    press(app);          // -> menu
+    move(app, 7);        // -> Music
+    press(app);          // open the player
+    if (app.takeSongRequest() != 0xFF) {
+      static const char kSong[] =
+          "title Meadow\nbpm 132\nv0 triangle 150\nv1 pulse 110\nv2 noise 45\n"
+          "0 0 G5 2\n0 2 E5 2\n0 4 C5 2\n0 6 E5 2\n0 8 G5 2\n0 10 A5 2\n0 12 G5 4\n"
+          "1 0 C3 8\n1 8 G2 8\n2 0 C5 1\n";
+      static tama::Song song;
+      const char* err = "";
+      if (tama::parseSong(kSong, song, &err)) app.provideSong(song);
+    }
+    tama::Input in;
+    for (int i = 0; i < 90; ++i) app.tick(kDt, in);   // a second and a half in
+    return true;
+  }
   if (std::strcmp(screen, "simon") == 0) {
     press(app);          // -> menu
     move(app, 1);        // -> Play
@@ -158,6 +181,7 @@ const char* screenName(Screen s) {
     case Screen::Game: return "game";
     case Screen::Result: return "result";
     case Screen::Stats: return "stats";
+    case Screen::Music: return "music";
   }
   return "?";
 }

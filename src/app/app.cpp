@@ -80,7 +80,7 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 
 const char* App::menuLabel(uint8_t i) const {
   static const char* const kLabels[kMenuItems] = {"Feed", "Play",  "Clean", "Nuzzle",
-                                                  "Shop", "Stats", "Heal"};
+                                                  "Shop", "Stats", "Heal", "Music"};
   return i < kMenuItems ? kLabels[i] : "";
 }
 
@@ -126,8 +126,76 @@ void App::begin(uint32_t seed) {
 
 void App::setDay(uint32_t day) { session_.setDay(day); }
 
-uint16_t App::gameTone() const {
-  return (screen_ == Screen::Game && game_ != nullptr) ? game_->toneHz() : 0;
+// ---------------------------------------------------------------------------
+// music
+// ---------------------------------------------------------------------------
+
+void App::setSongList(const char* const* names, uint8_t count) {
+  songCount_ = count > kMaxSongs ? kMaxSongs : count;
+  for (uint8_t i = 0; i < songCount_; ++i) {
+    snprintf(songNames_[i], kSongNameLength, "%s", names[i]);
+  }
+  if (songIndex_ >= songCount_) songIndex_ = 0;
+}
+
+uint8_t App::takeSongRequest() {
+  const uint8_t r = songRequest_;
+  songRequest_ = 0xFF;
+  return r;
+}
+
+void App::provideSong(const Song& song) {
+  song_ = song;
+  songLoaded_ = true;
+  player_.play(&song_);
+}
+
+void App::requestSong(uint8_t index) {
+  player_.stop();
+  songLoaded_ = false;
+  songIndex_ = index;
+  songRequest_ = index;
+}
+
+void App::tickMusic(float dt, const Input& in) {
+  // Up and down choose a track, the button plays and pauses, left goes back.
+  if (navTimer_ > 0.0f) navTimer_ -= dt;
+  if (songCount_ > 0 && navTimer_ <= 0.0f) {
+    if (in.y >= kNavDeadzone) {
+      navTimer_ = kRepeatDelay;
+      requestSong(static_cast<uint8_t>((songIndex_ + 1) % songCount_));
+      sfx_ = Sfx::Blip;
+    } else if (in.y <= -kNavDeadzone) {
+      navTimer_ = kRepeatDelay;
+      requestSong(static_cast<uint8_t>((songIndex_ + songCount_ - 1) % songCount_));
+      sfx_ = Sfx::Blip;
+    }
+  }
+
+  if (in.pressed && songLoaded_) {
+    const bool paused = player_.paused();
+    player_.setPaused(!paused);
+    sfx_ = Sfx::Blip;
+  }
+
+  if (songLoaded_ && !player_.paused()) {
+    player_.update(static_cast<uint32_t>(dt * 1000.0f));
+    SongPlayer::VoiceState v[kSongVoices];
+    player_.voices(v);
+    // Voices 1 and 2: voice 0 is the effects, so a blip never stops the music.
+    for (uint8_t i = 0; i < 2; ++i) {
+      const tama::Wave w = v[i].hz == 0 ? tama::Wave::Triangle : v[i].wave;
+      wish_.hz[1 + i] = v[i].hz;
+      wish_.volume[1 + i] = v[i].volume;
+      wish_.wave[1 + i] = w;
+    }
+  } else {
+    // Paused means silent, not "holding a steady note": leaving the pitch
+    // sounding turns a pause into a drone. The mixer's envelope makes both
+    // edges click-free, so this is safe to do on any frame.
+    wish_.hz[1] = 0;
+    wish_.hz[2] = 0;
+  }
 }
 
 Sfx App::takeSfx() {
@@ -182,6 +250,7 @@ Screen App::parentOf(Screen screen) {
     case Screen::Games:
     case Screen::Shop:
     case Screen::Stats:
+    case Screen::Music:
       return screen == Screen::Menu ? Screen::Home : Screen::Menu;
     case Screen::Game:
     case Screen::Result:
@@ -190,6 +259,21 @@ Screen App::parentOf(Screen screen) {
       break;
   }
   return Screen::Home;
+}
+
+// Holding the stick left is "back", so the button stays "yes". The music screen
+// needs this too, and it returns before the list navigation, so it calls this
+// rather than growing a second copy of the timer.
+void App::handleBack(float dt, const Input& in) {
+  if (in.x > kBackDeflection) {
+    backHold_ = 0.0f;
+    return;
+  }
+  backHold_ += dt;
+  if (backHold_ >= kBackHoldTime && screen_ != Screen::Home) {
+    backHold_ = 0.0f;
+    goBack();
+  }
 }
 
 void App::goBack() {
@@ -273,6 +357,7 @@ void App::activate() {
           break;
         case 4: screen_ = Screen::Shop; sel_ = 0; break;
         case 5: screen_ = Screen::Stats; sel_ = 0; break;
+        case 7: screen_ = Screen::Music; sel_ = 0; requestSong(songCount_ == 0 ? 0xFF : 0); break;
         case 6:
           if (useBestItem(ItemKind::Health)) {
             note("better!");
@@ -311,6 +396,10 @@ void App::activate() {
       }
       break;
     }
+
+    case Screen::Music:
+      // The button is play/pause there, not "activate".
+      break;
 
     case Screen::Result:
       // Back to the game list, so playing again is one press away.
@@ -355,8 +444,21 @@ void App::tick(float dt, const Input& in) {
 
   pet_.update(dt);
 
+  // Voices 1 and 2 belong to the app: a game's squeak, or the music player.
+  wish_.hz[1] = 0;
+  wish_.hz[2] = 0;
+
   if (screen_ == Screen::Game) {
+    wish_.hz[1] = game_ != nullptr ? game_->toneHz() : 0;
+    wish_.volume[1] = 150;
+    wish_.wave[1] = Wave::Triangle;
     tickGame(dt, in);
+    return;
+  }
+
+  if (screen_ == Screen::Music) {
+    handleBack(dt, in);
+    if (screen_ == Screen::Music) tickMusic(dt, in);   // back may have left it
     return;
   }
 
@@ -380,16 +482,7 @@ void App::tick(float dt, const Input& in) {
   }
   navHeld_ = pushing;
 
-  // Holding the stick left is "back", so the button stays "yes".
-  if (in.x <= kBackDeflection) {
-    backHold_ += dt;
-    if (backHold_ >= kBackHoldTime && screen_ != Screen::Home) {
-      backHold_ = 0.0f;
-      goBack();
-    }
-  } else {
-    backHold_ = 0.0f;
-  }
+    handleBack(dt, in);
 
   if (in.pressed && screen_ != Screen::Game) activate();
 }
@@ -555,6 +648,59 @@ void App::drawMain(gfx::Canvas& c) const {
       snprintf(buf, sizeof buf, "%u coins total", static_cast<unsigned>(wallet_.coins));
       gfx::drawTextCentred(c, buf, 64, 106, kDim, kNoteScale);
       gfx::drawTextCentred(c, "press to go on", 64, 130, kDim, kNoteScale);
+      break;
+    }
+
+    case Screen::Music: {
+      gfx::drawTextCentred(c, "music", 64, 4, kAccent, kNoteScale);
+
+      if (songCount_ == 0) {
+        gfx::drawTextCentred(c, "no songs yet", 64, 56, kInk, kNoteScale);
+        gfx::drawTextCentred(c, "put .sng files in", 64, 78, kDim, kNoteScale);
+        gfx::drawTextCentred(c, "the music folder", 64, 90, kDim, kNoteScale);
+        gfx::drawTextCentred(c, "on the card", 64, 102, kDim, kNoteScale);
+        gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
+        break;
+      }
+
+      // Which track, and which of how many.
+      char buf[40];
+      snprintf(buf, sizeof buf, "%u of %u", static_cast<unsigned>(songIndex_ + 1),
+               static_cast<unsigned>(songCount_));
+      gfx::drawTextCentred(c, buf, 64, 24, kDim, kNoteScale);
+
+      // The name may be longer than the panel: trim rather than clip.
+      char name[16];
+      snprintf(name, sizeof name, "%.14s", songNames_[songIndex_]);
+      gfx::drawTextCentred(c, name, 64, 40, kInk, kNoteScale);
+
+      const uint32_t total = songLoaded_ ? player_.durationMs() : 0;
+      const uint32_t here = songLoaded_ ? player_.positionMs() : 0;
+      c.frameRect(8, 66, 112, 9, kDim);
+      if (total > 0) {
+        const int16_t fill = static_cast<int16_t>(112 * here / total);
+        if (fill > 1) c.rect(9, 67, static_cast<int16_t>(fill - 1), 7, kAccent);
+      }
+
+      if (!songLoaded_) {
+        gfx::drawTextCentred(c, "loading...", 64, 90, kDim, kNoteScale);
+      } else if (player_.paused()) {
+        gfx::drawTextCentred(c, "paused", 64, 90, kAccent, kNoteScale);
+      } else if (player_.playing()) {
+        gfx::drawTextCentred(c, "playing", 64, 90, kGood, kNoteScale);
+      } else {
+        gfx::drawTextCentred(c, "finished", 64, 90, kDim, kNoteScale);
+      }
+
+      snprintf(buf, sizeof buf, "%lu of %lu seconds", static_cast<unsigned long>(here / 1000),
+               static_cast<unsigned long>(total / 1000));
+      gfx::drawTextCentred(c, buf, 64, 108, kDim, kNoteScale);
+
+      // 13 characters is 102 px at this size; "up and down choose" was 142 and
+      // the text guard caught it before it reached the panel.
+      gfx::drawTextCentred(c, "press to play", 64, 124, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "up/down chooses", 64, 136, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "left = back", 64, 148, kDim, kNoteScale);
       break;
     }
 

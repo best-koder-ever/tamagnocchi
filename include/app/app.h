@@ -16,6 +16,8 @@
 #include "core/pet.h"
 #include "core/save.h"
 #include "core/sfx.h"
+#include "core/song.h"
+#include "core/wave.h"
 #include "core/session.h"
 #include "core/shop.h"
 #include "gfx/canvas.h"
@@ -23,11 +25,15 @@
 namespace tama {
 namespace app {
 
-enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats };
+enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music };
 
-// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal. Heal is last so that adding it
-// did not move the Shop and Stats entries the tests navigate to.
-constexpr uint8_t kMenuItems = 7;
+// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music. New items go on the end so
+// that adding one never moves the entries the tests and the simulator navigate
+// to - which it did the first time.
+constexpr uint8_t kMenuItems = 8;
+
+constexpr uint8_t kMaxSongs = 8;
+constexpr uint8_t kSongNameLength = 24;
 
 class App {
  public:
@@ -53,10 +59,26 @@ class App {
   // a pin, so this is how it stays testable.
   Sfx takeSfx();
 
-  // The pitch the running minigame wants sounded right now, or 0. Effects and
-  // game tones are different voices: a squeak during a coin sound must not cut
-  // the coin short.
-  uint16_t gameTone() const;
+  // What the app wants on the non-effect voices this frame. Voice 0 belongs to
+  // the sound effects, so a squeak or a song never cuts a coin sound short.
+  struct VoiceWish {
+    uint16_t hz[3] = {0, 0, 0};
+    uint8_t volume[3] = {0, 0, 0};
+    Wave wave[3] = {Wave::Square, Wave::Square, Wave::Square};
+  };
+  const VoiceWish& voiceWish() const { return wish_; }
+
+  // --- music ----------------------------------------------------------------
+  // The card is not the app's business: main.cpp scans the folder at boot, gives
+  // the names, and answers requests by reading and parsing a file. That keeps
+  // the whole player - selection, play/pause, what sounds when - testable on the
+  // host without a card.
+  void setSongList(const char* const* names, uint8_t count);
+  // The track main.cpp should load now, or 0xFF. Cleared once taken.
+  uint8_t takeSongRequest();
+  void provideSong(const Song& song);
+  uint8_t songIndex() const { return songIndex_; }
+  bool songPlaying() const { return player_.playing() && !player_.paused(); }
 
   // --- saving ---
   void toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const;
@@ -101,6 +123,19 @@ class App {
   bool dirty_ = false;
   bool animating_ = true;
   char toast_[28] = {0};
+  // music
+  void tickMusic(float dt, const Input& in);
+  void handleBack(float dt, const Input& in);
+  void requestSong(uint8_t index);
+  char songNames_[kMaxSongs][kSongNameLength] = {};
+  uint8_t songCount_ = 0;
+  uint8_t songIndex_ = 0;
+  uint8_t songRequest_ = 0xFF;
+  bool songLoaded_ = false;
+  Song song_;
+  SongPlayer player_;
+
+  VoiceWish wish_;
   Sfx sfx_ = Sfx::Count;   // Count means "nothing requested"
 };
 

@@ -24,6 +24,7 @@
 #include "hal/stick.h"
 #include "core/minigame.h"
 #include "core/save.h"
+#include "core/song.h"
 #include "core/session.h"
 #include "core/shop.h"
 #include "gfx/canvas.h"
@@ -551,6 +552,56 @@ void tSfx() {
          buf);
 }
 
+// The music path end to end: a song on the card has to become events with the
+// right times. The folder scan lives in the product, but this is the part that
+// can silently break - text out, notes back.
+void tMusic(SdFs& sd, bool mounted) {
+  if (!mounted) {
+    report("music_from_card", false, "skipped, no card");
+    return;
+  }
+  if (!sd.exists("/tama/music")) sd.mkdir("/tama/music");
+  static const char kText[] =
+      "title Card Test\nbpm 120\nv0 pulse 150\nv1 triangle 110\n"
+      "0 0 C5 4\n0 4 E5 4\n1 0 C3 8\n";
+  static char buf[512];
+  const char* path = "/tama/music/zz_test.sng";
+
+  FsFile f = sd.open(path, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!f) {
+    report("music_from_card", false, "cannot write");
+    return;
+  }
+  const size_t n = f.write(kText, sizeof kText - 1);
+  f.close();
+
+  FsFile r = sd.open(path, O_RDONLY);
+  if (!r) {
+    report("music_from_card", false, "cannot read back");
+    return;
+  }
+  const int got = r.read(buf, sizeof buf - 1);
+  r.close();
+  if (got <= 0) {
+    report("music_from_card", false, "read nothing");
+    return;
+  }
+  buf[got] = '\0';
+
+  tama::Song song;
+  const char* err = "";
+  const bool ok = tama::parseSong(buf, song, &err);
+  const bool shapes = ok && song.count == 3 && song.durationMs() == 1000 &&
+                      song.events[0].hz == tama::noteHz("C5") &&
+                      song.events[2].wave == tama::Wave::Triangle;
+  char msg[112];
+  snprintf(msg, sizeof msg, "wrote=%u read=%d parsed=%d notes=%u ms=%lu %s",
+           static_cast<unsigned>(n), got, ok ? 1 : 0, static_cast<unsigned>(song.count),
+           static_cast<unsigned long>(ok ? song.durationMs() : 0), ok ? "" : err);
+  report("music_from_card", shapes, msg);
+  sd.remove(path);
+}
+
 void tApp() {
   tama::app::App a;
   a.begin(4321);
@@ -788,6 +839,7 @@ void setup() {
   tSfx();
   tApp();
   tSession();
+  tMusic(sd, mounted);
   tFrameBudget();
   tGovernorRun(panels);
 

@@ -116,14 +116,17 @@ void AudioEngine::begin(uint8_t pin) {
 
 void AudioEngine::setVolume(uint8_t percent) { mixer_.setVolume(percent); }
 
-void AudioEngine::tone(uint16_t hz) {
-  if (hz == toneHz_) return;
-  toneHz_ = hz;
+void AudioEngine::setVoice(uint8_t voice, uint16_t hz, uint8_t volume, Wave wave) {
+  if (voice >= kVoices) return;
+  VoiceMemo& m = memo_[voice];
+  if (m.hz == hz && (hz == 0 || (m.volume == volume && m.wave == wave))) return;
+  m.hz = hz;
+  m.volume = volume;
+  m.wave = wave;
   if (hz == 0) {
-    mixer_.noteOff(1);
+    mixer_.noteOff(voice);
   } else {
-    // Voice 1, so an effect on voice 0 keeps playing underneath it.
-    mixer_.noteOn(1, hz, 150, Wave::Triangle);
+    mixer_.noteOn(voice, hz, volume, wave);
   }
 }
 

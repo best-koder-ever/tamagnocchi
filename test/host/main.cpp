@@ -17,6 +17,7 @@
 #include "core/pet.h"
 #include "core/governor.h"
 #include "core/mixer.h"
+#include "core/song.h"
 #include "hal/stick.h"
 #include "core/session.h"
 #include "core/sfx.h"
@@ -1383,6 +1384,227 @@ void testSimonSqueak() {
   check(play->score() >= 1000, "and remembers a long enough phrase to be worth it");
 }
 
+// ---------------------------------------------------------------------------
+// Songs. A track is a few hundred bytes of text on the card, so the parser has to
+// be as reliable as the rest of the data path: a broken file must say why, not
+// silently play nothing.
+// ---------------------------------------------------------------------------
+void testSongParsing() {
+  section("song: notes, tempo and voices");
+
+  check(tama::noteHz("A4") == 440, "A4 is 440 Hz");
+  check(tama::noteHz("C5") >= 522 && tama::noteHz("C5") <= 524, "C5 is about 523 Hz");
+  check(tama::noteHz("A#4") > 440 && tama::noteHz("A#4") < 470, "a sharp is higher");
+  check(tama::noteHz("Bb4") == tama::noteHz("A#4"), "and Bb is the same note");
+  check(tama::noteHz("R") == 0, "R is a rest");
+  check(tama::noteHz("H4") == 0, "an unknown letter is not a note");
+  check(tama::noteHz("C") == 0, "a note needs an octave");
+  check(tama::noteHz("C5x") == 0, "and nothing may follow it");
+
+  const char* kGood =
+      "# a tiny loop\n"
+      "title Meadow\n"
+      "bpm 120\n"
+      "v0 triangle 150\n"
+      "v1 square 90\n"
+      "0 0 C5 2\n"
+      "0 2 E5 2\n"
+      "0 4 R 1\n"
+      "1 0 C3 8\n";
+  tama::Song song;
+  const char* err = "";
+  check(tama::parseSong(kGood, song, &err), "a well-formed song parses");
+  check(song.count == 4, "all four notes are there");
+  check(song.bpm == 120 && song.sixteenthMs == 125, "120 bpm is 125 ms a sixteenth");
+  check(strcmp(song.title, "Meadow") == 0, "the title is read");
+  check(song.events[0].startMs == 0 && song.events[0].durMs == 250, "the first note spans 250 ms");
+  check(song.events[1].startMs == 250, "the second starts a beat later");
+  check(song.events[0].wave == tama::Wave::Triangle, "voice 0 uses the declared waveform");
+  check(song.events[0].volume == 150, "and the declared volume");
+  check(song.events[3].wave == tama::Wave::Square, "voice 1 keeps its own");
+  check(song.durationMs() == 1000, "the bass sets the length: 8 sixteenths");
+
+  // Every kind of broken file a person could write by hand.
+  struct Bad {
+    const char* text;
+    const char* what;
+  };
+  const Bad kBad[] = {
+      {"bpm 5\n0 0 C5 1\n", "bpm out of range"},
+      {"v0 sawtooth 100\n0 0 C5 1\n", "unknown waveform"},
+      {"0 0 H5 1\n", "unknown note"},
+      {"0 0 C5\n", "missing length"},
+      {"5 0 C5 1\n", "voice out of range"},
+      {"title only\n", "no notes"},
+      {"nonsense 1 2 3\n", "unexpected word"},
+  };
+  for (const Bad& b : kBad) {
+    tama::Song s;
+    const char* e = "";
+    const bool ok = tama::parseSong(b.text, s, &e);
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s is rejected with a reason", b.what);
+    check(!ok && e != nullptr && e[0] != '\0', msg);
+  }
+}
+
+void testSongPlayback() {
+  section("song: the play head matches the notes");
+
+  const char* kText =
+      "bpm 120\n"
+      "v0 pulse 150\n"
+      "v1 triangle 120\n"
+      "0 0 C5 4\n"     // 0..500 ms
+      "0 4 G5 4\n"     // 500..1000 ms
+      "1 0 C3 8\n";    // 0..1000 ms
+  tama::Song song;
+  const char* err = "";
+  check(tama::parseSong(kText, song, &err), "the test song parses");
+
+  tama::SongPlayer p;
+  p.play(&song);
+  tama::SongPlayer::VoiceState v[tama::kSongVoices];
+
+  p.voices(v);
+  check(v[0].hz == song.events[0].hz, "at 0 ms the first note sounds");
+  check(v[0].wave == tama::Wave::Pulse, "on voice 0's waveform");
+  check(v[1].hz != 0, "the bass sounds underneath it");
+
+  p.update(300);
+  p.voices(v);
+  check(v[0].hz == song.events[0].hz, "300 ms later it is still the first note");
+
+  p.update(250);   // 550 ms
+  p.voices(v);
+  check(v[0].hz == song.events[1].hz, "at 550 ms the second note has taken over");
+  check(v[1].hz != 0, "and the long bass note is still holding");
+
+  // Paused means paused: the head does not move, but the notes keep sounding.
+  p.setPaused(true);
+  p.update(500);
+  p.voices(v);
+  check(p.positionMs() == 550, "a paused song does not advance");
+  check(v[0].hz == song.events[1].hz, "and keeps sounding its current note");
+  p.setPaused(false);
+
+  p.update(500);   // 1050 ms, past the end
+  p.voices(v);
+  check(!p.playing(), "the song ends when the last note does");
+  check(v[0].hz == 0 && v[1].hz == 0, "and releases its voices");
+
+  // Silence between notes is silence: a rest must not leave a voice sounding.
+  const char* kRest = "bpm 120\nv0 square 100\n0 0 C5 1\n0 2 E5 1\n";
+  tama::Song r;
+  check(tama::parseSong(kRest, r, &err), "the rest song parses");
+  tama::SongPlayer rp;
+  rp.play(&r);
+  rp.update(200);   // 200..250 ms is the gap
+  rp.voices(v);
+  check(v[0].hz == 0, "a gap between notes is silence, not a held note");
+}
+
+// The music player: selection, play/pause, and what it asks the mixer to sound.
+// The card is not the app's business, so a test can hand it a parsed song the
+// same way main.cpp does and check the whole screen without a board.
+void testAppMusic() {
+  section("app: the music player");
+
+  static const char kText[] =
+      "title Test\nbpm 120\nv0 pulse 150\nv1 triangle 110\n"
+      "0 0 C5 4\n0 4 E5 4\n1 0 C3 8\n";
+  tama::Song song;
+  const char* err = "";
+  check(tama::parseSong(kText, song, &err), "the test track parses");
+
+  // No songs at all: the screen still works and asks for nothing.
+  {
+    tama::app::App app;
+    app.begin(3);
+    press(app);
+    moveDown(app, 7);          // Music is the last menu item
+    press(app);
+    check(app.screen() == tama::app::Screen::Music, "the menu opens the player");
+    check(app.takeSongRequest() == 0xFF, "with no card it asks for no track");
+    for (int i = 0; i < 30; ++i) {
+      tama::Input in;
+      app.tick(kFrame, in);
+    }
+    check(app.voiceWish().hz[1] == 0, "and asks the mixer for silence");
+  }
+
+  // With a track list, opening the screen asks for the first one.
+  tama::app::App app;
+  app.begin(3);
+  static const char* kNames[] = {"one.sng", "two.sng"};
+  app.setSongList(kNames, 2);
+  press(app);
+  moveDown(app, 7);
+  press(app);
+  check(app.screen() == tama::app::Screen::Music, "the player is open");
+  check(app.takeSongRequest() == 0, "it asks for the first track");
+  check(app.takeSongRequest() == 0xFF, "and only asks once");
+
+  // Answering it starts playback, and the mixer is asked for the notes.
+  app.provideSong(song);
+  bool heardSomething = false;
+  // Eight frames is 0.53 s of a one-second track: long enough to sound, short
+  // enough that it has not ended yet. Forty frames ran past the end and then
+  // "it reports as playing" failed on a perfectly good player.
+  for (int i = 0; i < 8; ++i) {
+    tama::Input in;
+    app.tick(kFrame, in);
+    if (app.voiceWish().hz[1] != 0) heardSomething = true;
+  }
+  check(heardSomething, "a playing song reaches the mixer");
+  check(app.songPlaying(), "and it reports as playing");
+
+  // The button pauses without losing the position, and presses again to resume.
+  {
+    tama::Input in;
+    in.button = true;
+    in.pressed = true;
+    app.tick(kFrame, in);
+  }
+  check(!app.songPlaying(), "the button pauses");
+  for (int i = 0; i < 10; ++i) {
+    tama::Input in;
+    app.tick(kFrame, in);
+  }
+  check(app.voiceWish().hz[1] == 0, "and a paused song goes quiet rather than droning");
+  {
+    tama::Input in;
+    in.button = true;
+    in.pressed = true;
+    app.tick(kFrame, in);
+  }
+  check(app.songPlaying(), "and the next press resumes");
+
+  // Up and down choose another track, which asks for a fresh load. One press
+  // only: the navigation has a repeat delay, so a second press inside 0.2 s is
+  // deliberately ignored and would silently unwind the first.
+  {
+    tama::Input in;
+    in.y = 100;                // up = next
+    app.tick(kFrame, in);
+    in.y = 0;
+    app.tick(kFrame, in);
+  }
+  check(app.takeSongRequest() == 1, "up asks for the next track");
+  check(app.songIndex() == 1, "and the screen follows it");
+
+  // Left still leaves, which is the one thing a media screen can get wrong in a
+  // way that traps the player.
+  {
+    tama::Input in;
+    in.x = -100;
+    // Just past the 0.35 s hold. Holding for two seconds walks all the way home,
+    // which is correct behaviour and a confusing thing to assert about.
+    for (int i = 0; i < 7; ++i) app.tick(kFrame, in);
+  }
+  check(app.screen() == tama::app::Screen::Menu, "holding left goes back to the menu");
+}
+
 void testAppNavigation() {
   section("app: navigation");
 
@@ -1901,6 +2123,9 @@ int main() {
   testGovernorLadder();
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
+  testAppMusic();
+  testSongParsing();
+  testSongPlayback();
   testSimonSqueak();
   testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();

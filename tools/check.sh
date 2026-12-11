@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 echo "== core tests =="
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude \
     src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp \
-    src/core/session.cpp src/core/sfx.cpp src/core/mixer.cpp src/core/governor.cpp src/app/app.cpp src/app/rat.cpp \
+    src/core/session.cpp src/core/sfx.cpp src/core/mixer.cpp src/core/song.cpp src/core/governor.cpp src/app/app.cpp src/app/rat.cpp \
     test/host/main.cpp -o build/host_test
 ./build/host_test
 
@@ -16,7 +16,7 @@ echo
 echo "== simulator + golden image =="
 g++ -std=c++17 -Wall -Wextra -Iinclude \
     src/app/app.cpp src/app/rat.cpp src/core/pet.cpp src/core/minigame.cpp \
-    src/core/shop.cpp src/core/save.cpp src/core/session.cpp \
+    src/core/shop.cpp src/core/save.cpp src/core/session.cpp src/core/song.cpp \
     tools/sim/render_frame.cpp -o build/sim
 python3 tools/sim/golden.py
 

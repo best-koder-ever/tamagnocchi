@@ -14,6 +14,8 @@
 #include "app/app.h"
 #include "core/governor.h"
 #include "core/save.h"
+#include "app/builtin_songs.h"
+#include "core/song.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
 #include "hal/audio.h"
@@ -82,10 +84,99 @@ bool g_tunePrevRight = false;
 int g_centreX = 2048;   // measured at boot, never assumed: these pots are not
 int g_centreY = 2048;   // centred on 2048 and a wrong centre reads as "held"
 
+// ---------------------------------------------------------------------------
+// music: the card side of the player
+//
+// The app knows what to do with a Song but nothing about files, so this is where
+// the folder is scanned and a requested track is read and parsed. A song is a few
+// hundred bytes of text, so it loads in one read at the moment the player picks
+// it - nothing streams while it plays.
+// ---------------------------------------------------------------------------
+constexpr const char* kMusicDir = "/tama/music";
+uint8_t g_songCount = 0;
+char g_songNames[tama::app::kMaxSongs][tama::app::kSongNameLength];
+const char* g_songNamePtrs[tama::app::kMaxSongs];
+char g_songText[4096];
+
+uint8_t scanSongs();
+
+// The card is on SPI1 and never appears as a host drive, so the firmware brings
+// its own tracks: on a card with no music folder contents, it writes the two
+// built-in songs. That way the player has something to play the first time it is
+// opened, and anything dropped in later by hand simply takes precedence by being
+// there.
+void installSongsIfEmpty() {
+  if (scanSongs() > 0) return;
+  uint8_t count = 0;
+  const tama::BuiltinSong* songs = tama::builtinSongs(count);
+  for (uint8_t i = 0; i < count; ++i) {
+    char path[64];
+    snprintf(path, sizeof path, "%s/%s", kMusicDir, songs[i].filename);
+    FsFile f = sd.open(path, O_WRONLY | O_CREAT | O_TRUNC);
+    if (!f) {
+      Serial.printf("music: cannot write %s\n", path);
+      continue;
+    }
+    const size_t len = strlen(songs[i].text);
+    const size_t wrote = f.write(songs[i].text, len);
+    f.close();
+    Serial.printf("music: installed %s (%u of %u bytes)\n", path, static_cast<unsigned>(wrote),
+                  static_cast<unsigned>(len));
+  }
+}
+
+uint8_t scanSongs() {
+  uint8_t n = 0;
+  FsFile dir = sd.open(kMusicDir);
+  if (!dir) return 0;
+  FsFile entry;
+  while (n < tama::app::kMaxSongs && entry.openNext(&dir, O_RDONLY)) {
+    char name[tama::app::kSongNameLength];
+    entry.getName(name, sizeof name);
+    entry.close();
+    const size_t len = strlen(name);
+    if (len < 5 || strcmp(name + len - 4, ".sng") != 0) continue;
+    snprintf(g_songNames[n], tama::app::kSongNameLength, "%s", name);
+    g_songNamePtrs[n] = g_songNames[n];
+    ++n;
+  }
+  dir.close();
+  return n;
+}
+
+// Loads track `index` into `out`. Returns false with a printed reason, because a
+// silent "it will not play" is the worst possible answer.
+bool loadSong(uint8_t index, tama::Song& out) {
+  if (index >= tama::app::kMaxSongs || g_songNames[index][0] == '\0') return false;
+  char path[64];
+  snprintf(path, sizeof path, "%s/%s", kMusicDir, g_songNames[index]);
+  FsFile f = sd.open(path, O_RDONLY);
+  if (!f) {
+    Serial.printf("music: cannot open %s\n", path);
+    return false;
+  }
+  const int n = f.read(g_songText, sizeof g_songText - 1);
+  f.close();
+  if (n <= 0) {
+    Serial.printf("music: %s is empty\n", path);
+    return false;
+  }
+  g_songText[n] = '\0';
+  const char* err = "";
+  if (!tama::parseSong(g_songText, out, &err)) {
+    Serial.printf("music: %s: %s\n", path, err);
+    return false;
+  }
+  Serial.printf("music: %s ok, %u notes, %lu ms\n", path, static_cast<unsigned>(out.count),
+                static_cast<unsigned long>(out.durationMs()));
+  return true;
+}
+
 bool mountCard() {
   SdSpiConfig cfg(kSdCs, DEDICATED_SPI, SD_SCK_MHZ(12), &SPI1);
   if (!sd.begin(cfg)) return false;
   if (!sd.exists("/tama")) sd.mkdir("/tama");   // a blank card needs no prep
+  if (!sd.exists(kMusicDir)) sd.mkdir(kMusicDir);
   return true;
 }
 
@@ -424,6 +515,17 @@ bool handleSerial(tama::Input& in) {
     // 'j' watches the stick for a couple of seconds: raw counts and what the app
     // would see. This is how a range or wiring fault gets diagnosed without a
     // multimeter, and how "the stick does nothing" stops being a guess.
+    // 'm' asks the player what it is doing: which tracks it found, which one is
+    // loaded, and whether it is sounding. Silence with the right answer here
+    // means the amplifier, not the player.
+    case 'm': {
+      const tama::app::App::VoiceWish& w = app.voiceWish();
+      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u\n",
+                    static_cast<unsigned>(g_songCount), static_cast<unsigned>(app.songIndex()),
+                    app.songPlaying() ? 1 : 0, static_cast<unsigned>(w.hz[1]),
+                    static_cast<unsigned>(w.hz[2]));
+      return false;
+    }
     case 'j': {
       Serial.println("stick: move it now (raw, and mapped -100..100)");
       for (int i = 0; i < 24; ++i) {
@@ -505,6 +607,14 @@ void setup() {
   buzzer.setVolume(50);   // the PAM8403 is loud; start well below full
 
   g_mounted = mountCard();
+  if (g_mounted) {
+    // The player's track list comes from the card, so it is scanned once at boot
+    // rather than on every entry to the screen.
+    installSongsIfEmpty();
+    g_songCount = scanSongs();
+    app.setSongList(g_songNamePtrs, g_songCount);
+    Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
+  }
   loadDisplayConfig();
   app.begin(micros());
   loadSave();
@@ -624,7 +734,20 @@ void loop() {
   // The app only names a sound; this is the only place that touches the pin.
   const tama::Sfx wanted = app.takeSfx();
   if (wanted != tama::Sfx::Count) buzzer.play(wanted);
-  buzzer.tone(app.gameTone());
+  // The player asked for a track: read it, parse it, hand it back.
+  {
+    const uint8_t want = app.takeSongRequest();
+    if (want != 0xFF) {
+      g_gov.markSection(tama::Section::Sd);
+      static tama::Song song;
+      if (loadSong(want, song)) app.provideSong(song);
+      g_gov.markSection(tama::Section::SpiB);
+    }
+  }
+
+  const tama::app::App::VoiceWish& wish = app.voiceWish();
+  buzzer.setVoice(1, wish.hz[1], wish.volume[1], wish.wave[1]);
+  buzzer.setVoice(2, wish.hz[2], wish.volume[2], wish.wave[2]);
   buzzer.tick(nowUs);
 
   if (g_diag) {

@@ -29,6 +29,7 @@ SCENES = {
     "games": "games",
     "game": "game",
     "simon": "simon",
+    "music": "music",
     "result": "result",
 }
 

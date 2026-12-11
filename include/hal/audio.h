@@ -31,9 +31,11 @@ class AudioEngine {
   void play(Sfx sfx);
   void stop();
 
-  // Hold a pitch on its own voice until changed or set to 0. For a game that
-  // wants to squeak: calling it every frame with the same value is free.
-  void tone(uint16_t hz);
+  // Hold a pitch on one voice until changed or set to 0. Voice 0 belongs to the
+  // effects; games and the music player use 1 and 2. Calling this every frame
+  // with the same values costs nothing: it only acts on a change, so a held note
+  // is one note-on, not sixty a second.
+  void setVoice(uint8_t voice, uint16_t hz, uint8_t volume, Wave wave);
 
   // Call every frame. Returns true while an effect is still playing.
   bool tick(uint32_t nowMicros);
@@ -69,7 +71,12 @@ class AudioEngine {
   bool channelB_ = false;
   bool busy_ = false;
   uint32_t blocksFilled_ = 0;
-  uint16_t toneHz_ = 0xFFFF;   // 0xFFFF forces the first tone() call to act
+  struct VoiceMemo {
+    uint16_t hz = 0xFFFF;   // forces the first call to act
+    uint8_t volume = 0;
+    Wave wave = Wave::Square;
+  };
+  VoiceMemo memo_[kVoices];
   Sfx sfx_ = Sfx::Count;
   const Note* notes_ = nullptr;
   uint8_t count_ = 0;
