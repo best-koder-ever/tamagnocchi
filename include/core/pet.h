@@ -138,6 +138,14 @@ class Pet {
   // health rendered the way it is shown: integer hearts, 0..maxHearts
   uint8_t hearts() const;
 
+  // How much a well-cared-for rat lifts a run's pay, in percent: 0, 10 or 20.
+  // Only ever a bonus - a hungry rat plays exactly as well as a happy one and is
+  // never paid less, because a toy that punishes you for forgetting is the
+  // single thing players of these devices complain about most. It also never
+  // touches the score or the best score, so caring for the pet cannot buy a
+  // high score the player did not earn.
+  uint8_t spiritPercent() const;
+
   float ageSeconds() const { return ageSeconds_; }
   float ageMinutes() const { return ageSeconds_ / 60.0f; }
   uint16_t poops() const { return poops_; }

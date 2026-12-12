@@ -65,10 +65,24 @@ actually moves right and left with the stick, and that the extremes stay inside
 the box the layout enforces - a lean that clipped into the hearts would be worse
 than no lean.
 
-That is a gesture, not a design. The pet is still watching an arcade it does not
-take part in; making a *game* be about the rat - where its hunger, mood or age
-changes how it plays - is the next real piece of work, and it needs to be done
-without hidden penalties, because players do not forgive those.
+That is a gesture, not a design. The next piece is a *rule*: a cared-for rat
+lifts what a run pays, by 0, 10 or 20 percent depending on its happiness and
+health.
+
+Three properties, chosen because the alternative is what players complain about:
+
+- **Only ever a bonus.** A starving rat is paid exactly what its score earned,
+  never less. A toy that punishes you for forgetting is the thing owners of these
+  devices are angriest about, and the sentiment is easy to find in any thread
+  about a pet dying while its owner was at work.
+- **Never the score.** The best-score table stays a record of play, not of
+  feeding, so petting a rat cannot buy a high score. The paid coins are a
+  separate number that the result screen explains: `happy rat +6`.
+- **The cap still wins.** The bonus is applied before the daily cap, so it cannot
+  be farmed and it cannot break the day's ceiling.
+
+`testSpiritBonus` pins all three, including the neglected-rat case that must not
+pay less than the score is worth.
 
 ## What owners of real pet toys say
 

@@ -792,21 +792,58 @@ void App::drawMain(gfx::Canvas& c) const {
     }
 
     case Screen::Result: {
-      gfx::drawTextCentred(c, "finished!", 64, 8, kAccent, kNoteScale);
-      char buf[40];
-      snprintf(buf, sizeof buf, "score %u", static_cast<unsigned>(lastScore_));
-      gfx::drawTextCentred(c, buf, 64, 30, kInk, kNoteScale);
-      snprintf(buf, sizeof buf, "+%u coins", static_cast<unsigned>(award_.coins));
-      gfx::drawTextCentred(c, buf, 64, 44, kAccent, kNoteScale);
-      if (newBest_) gfx::drawTextCentred(c, "new best!", 64, 58, kGood, kNoteScale);
-      if (award_.firstToday) gfx::drawTextCentred(c, "new today!", 64, 72, kGood, kNoteScale);
-      if (award_.cappedByDaily) gfx::drawTextCentred(c, "daily limit", 64, 72, kBad, kNoteScale);
-      // 'happy' rather than 'joy': the pet's own word for it is happiness.
-      snprintf(buf, sizeof buf, "happy +%d", static_cast<int>(award_.happiness));
-      gfx::drawTextCentred(c, buf, 64, 90, kInk, kNoteScale);
-      snprintf(buf, sizeof buf, "%u coins total", static_cast<unsigned>(wallet_.coins));
-      gfx::drawTextCentred(c, buf, 64, 106, kDim, kNoteScale);
-      gfx::drawTextCentred(c, "press to go on", 64, 130, kDim, kNoteScale);
+      // A run can produce up to seven lines and the panel holds eight at scale
+      // 2, so they are collected first and laid out downwards: a plain run gets
+      // a short screen and nothing can overlap. The overlap is what happened
+      // when "new today!" and the mood bonus were added one at a time to fixed
+      // y values - 90 and 92 on top of each other.
+      struct Line {
+        char text[28] = {};
+        uint16_t colour = 0;
+      };
+      Line lines[8];
+      uint8_t count = 0;
+      auto addText = [&](uint16_t colour, const char* text) {
+        if (count >= 8) return;
+        snprintf(lines[count].text, sizeof lines[count].text, "%s", text);
+        lines[count].colour = colour;
+        ++count;
+      };
+      auto addNumber = [&](uint16_t colour, const char* format, unsigned value) {
+        if (count >= 8) return;
+        snprintf(lines[count].text, sizeof lines[count].text, format, value);
+        lines[count].colour = colour;
+        ++count;
+      };
+
+      addNumber(kInk, "score %u", static_cast<unsigned>(lastScore_));
+      addNumber(kAccent, "+%u coins", static_cast<unsigned>(award_.coins));
+      // Why a cared-for rat is worth playing for: said out loud, and only ever
+      // as a bonus. Hidden multipliers are the thing players do not forgive.
+      if (award_.spiritCoins > 0) {
+        addNumber(kGood, "happy rat +%u", static_cast<unsigned>(award_.spiritCoins));
+      }
+      if (newBest_) addText(kGood, "new best!");
+      if (award_.cappedByDaily) {
+        addText(kBad, "daily limit");
+      } else if (award_.firstToday) {
+        addText(kGood, "new today!");
+      }
+      // 'happy' rather than 'joy': the pet's own word for it is happiness. Said
+      // only when it happened - a rat already at full happiness gains nothing,
+      // and "happy +0" reads like a bug.
+      if (award_.happiness > 0) {
+        addNumber(kInk, "happy +%u", static_cast<unsigned>(award_.happiness));
+      }
+      addNumber(kDim, "%u coins total", static_cast<unsigned>(wallet_.coins));
+
+      gfx::drawTextCentred(c, "finished!", 64, 6, kAccent, kNoteScale);
+      int16_t y = 26;
+      for (uint8_t i = 0; i < count; ++i) {
+        gfx::drawTextCentred(c, lines[i].text, 64, y, lines[i].colour, kNoteScale);
+        y = static_cast<int16_t>(y + 16);
+      }
+      gfx::drawTextCentred(c, "press to go on", 64, 146, kDim, kNoteScale);
       break;
     }
 

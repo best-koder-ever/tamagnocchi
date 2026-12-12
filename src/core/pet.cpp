@@ -49,6 +49,17 @@ const char* moodName(Mood mood) {
 
 Pet::Pet(const Config& config) : config_(config) {}
 
+// The thresholds are generous on purpose: a rat that has been fed and played
+// with this week is "bright", and the bonus stops at 20% because the economy is
+// tuned around a coin per ten points. A fainted or gone rat gets nothing extra
+// and no penalty.
+uint8_t Pet::spiritPercent() const {
+  if (state_ == State::Gone) return 0;
+  if (happiness_ >= 60.0f && health_ >= 50.0f) return 20;
+  if (happiness_ >= 30.0f && health_ >= 25.0f) return 10;
+  return 0;
+}
+
 uint8_t Pet::hearts() const {
   if (state_ == State::Gone) return 0;
   if (state_ == State::Fainted) return 0;

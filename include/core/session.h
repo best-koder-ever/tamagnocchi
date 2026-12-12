@@ -29,6 +29,10 @@ struct RunAward {
   bool firstToday = false;    // the variety bonus applied
   bool cappedByDaily = false; // asked for more than the day had left
   int8_t happiness = 0;       // happiness the rat actually gained
+  // The part of `coins` that came from the rat's mood rather than the score, and
+  // the percentage that produced it, so the result screen can say why.
+  uint32_t spiritCoins = 0;
+  uint8_t spiritPercent = 0;
 };
 
 class Session {

@@ -38,10 +38,18 @@ RunAward Session::award(uint8_t gameId, uint32_t score, Pet& pet, Wallet& wallet
   const bool known = gameId < kMaxGames;
   out.firstToday = known && !playedToday(gameId);
 
-  const uint32_t want = payoutForScore(score, out.firstToday);
+  const uint32_t base = payoutForScore(score, out.firstToday);
+  // A cared-for rat lifts the pay, and only ever lifts it. Never applied to the
+  // score: the best-score table stays a record of play, not of feeding.
+  out.spiritPercent = pet.spiritPercent();
+  const uint32_t want = base + base * out.spiritPercent / 100;
   const uint32_t room = remainingToday();
   out.coins = want < room ? want : room;
   out.cappedByDaily = out.coins < want;
+
+  // Report the mood's share of what was actually paid, after the cap, so the
+  // number on the result screen adds up to the coins in the wallet.
+  out.spiritCoins = out.coins > base ? out.coins - base : 0;
 
   earnedToday_ += out.coins;
   wallet.coins += out.coins;

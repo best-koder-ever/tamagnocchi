@@ -2508,26 +2508,90 @@ void testSessionAward() {
   tama::Session s;
   s.setDay(100);
 
+  const uint32_t base = tama::payoutForScore(200, false);   // 20
+  const uint32_t withBonus = tama::payoutForScore(200, true);   // 30
+  const uint8_t spirit = pet.spiritPercent();
+  const uint32_t firstWant = withBonus + withBonus * spirit / 100;
+  const uint32_t repeatWant = base + base * spirit / 100;
+
   const tama::RunAward first = s.award(0, 200, pet, wallet);
-  check(first.coins == 30, "first run of the day pays the variety bonus");
+  check(first.coins == firstWant, "first run of the day pays the variety bonus");
   check(first.firstToday, "and says so");
-  check(wallet.coins == 30, "the wallet actually received it");
+  check(wallet.coins == firstWant, "the wallet actually received it");
   check(first.happiness > 0, "the rat enjoyed it");
+  check(first.spiritPercent == spirit, "and the award names the mood bonus it used");
 
   const float afterFirst = pet.happiness();
   const tama::RunAward again = s.award(0, 200, pet, wallet);
   check(!again.firstToday, "a repeat run earns no bonus");
-  check(again.coins == 20, "a repeat run pays the base rate");
-  check(wallet.coins == 50, "takings accumulate");
+  check(again.coins == repeatWant, "a repeat run pays the base rate");
+  check(wallet.coins == firstWant + repeatWant, "takings accumulate");
   check(pet.happiness() > afterFirst, "and the rat gets happier again");
 
   const tama::RunAward other = s.award(1, 200, pet, wallet);
   check(other.firstToday, "a different game is a first play again");
-  check(other.coins == 30, "so it earns the bonus too");
+  check(other.coins == firstWant, "so it earns the bonus too");
 
   const tama::RunAward nothing = s.award(2, 0, pet, wallet);
   check(nothing.coins == 0, "a zero-score run pays nothing");
   check(s.playedToday(2), "but it still counts as played today");
+}
+
+// The rat's condition changes how much a run pays, and it must only ever add.
+// A toy that pays a neglected pet less is the exact thing owners complain about,
+// and a bonus that touched the score would let petting a rat buy a high score.
+void testSpiritBonus() {
+  section("session: a cared-for rat lifts the pay, and nothing else");
+
+  // Tiers, at the boundaries.
+  {
+    tama::Pet happy;
+    check(happy.spiritPercent() == 20, "a fed, healthy rat is at the top tier");
+  }
+
+  tama::Pet pet;
+  tama::Wallet wallet;
+
+  // The same score, five times, on one day, from a fresh pet each run so the
+  // happiness from the previous run cannot drift the comparison.
+  auto coinsFor = [](tama::Pet& p, uint32_t score) {
+    tama::Wallet w;
+    tama::Session s;
+    s.setDay(7);
+    return s.award(3, score, p, w);
+  };
+
+  tama::Pet bright;
+  const tama::RunAward good = coinsFor(bright, 200);
+  check(good.spiritPercent == 20, "a bright rat is worth 20%");
+  check(good.coins == 36, "so 30 base becomes 36");
+  check(good.spiritCoins == 6, "and the award says which part was the mood");
+
+  // A neglected rat: starving, sad, but alive.
+  tama::Pet sad;
+  for (int i = 0; i < 400; ++i) sad.update(1.0f);
+  const tama::RunAward poor = coinsFor(sad, 200);
+  check(poor.spiritPercent <= 20, "a neglected rat never exceeds the bonus");
+  // The important half: it is never *less* than the score earned.
+  const uint32_t base = tama::payoutForScore(200, true);
+  check(poor.coins >= base, "and is never paid less than the score is worth");
+  check(poor.spiritCoins == poor.coins - base, "the split always adds up");
+
+  // Past the cap, the split still adds up and the wallet matches.
+  {
+    tama::Pet p2;
+    tama::Wallet w2;
+    tama::Session s2;
+    s2.setDay(9);
+    uint32_t paid = 0;
+    for (int i = 0; i < 40; ++i) {
+      const tama::RunAward a = s2.award(static_cast<uint8_t>(i % tama::kMaxGames), 500, p2, w2);
+      paid += a.coins;
+      check(a.spiritCoins <= a.coins, "the mood share is inside the total");
+    }
+    check(paid == tama::kDailyCoinCap, "the mood bonus cannot break the daily cap");
+    check(w2.coins == tama::kDailyCoinCap, "and the wallet agrees");
+  }
 }
 
 void testSessionDailyCap() {
@@ -2539,7 +2603,8 @@ void testSessionDailyCap() {
   s.setDay(1);
   check(s.remainingToday() == tama::kDailyCoinCap, "a fresh day has the full allowance");
 
-  // 200 points pays 20, so 15 runs is exactly the 300 cap.
+  // 200 points pays 20 base, plus the rat's mood bonus, so a handful of runs
+  // reaches the 300 cap; the point of the loop is that it stops there.
   uint32_t paid = 0;
   uint8_t bonuses = 0;
   for (int i = 0; i < 30; ++i) {
@@ -2736,6 +2801,7 @@ int main() {
   testAppSaveRoundtrip();
   testFontCoverage();
   testSessionAward();
+  testSpiritBonus();
   testSessionDailyCap();
   testSessionCapBoundary();
   testEconomyReachable();
