@@ -557,11 +557,13 @@ void Fight::drawArena(gfx::Canvas& c) const {
   if (phase_ == FightPhase::Title) {
     // The names sit on their own dark card. Over the wall bands, `vs` measured 137
     // against a 140 floor: legible-ish is the failure mode these panels have.
-    c.rect(28, 46, 72, 42, kBg);
-    c.frameRect(28, 46, 72, 42, kAccent);
-    centred(c, "aurora", 64, 50, kInk, 2);
-    centred(c, "vs", 64, 62, kAccent, 2);
-    centred(c, "calvin", 64, 74, kInk, 2);
+    // High enough to clear Aurora's hair: at y=46 the card's bottom edge cut
+    // through it, which read as a printing mistake rather than as a title.
+    c.rect(28, 38, 72, 42, kBg);
+    c.frameRect(28, 38, 72, 42, kAccent);
+    centred(c, "aurora", 64, 42, kInk, 2);
+    centred(c, "vs", 64, 54, kAccent, 2);
+    centred(c, "calvin", 64, 66, kInk, 2);
     // the two of them, posing, so the title is not just words
     AuroraPose a;
     a.scale = kFighterScale;
