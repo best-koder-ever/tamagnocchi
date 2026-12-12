@@ -22,6 +22,7 @@
 #include "core/session.h"
 #include "core/sfx.h"
 #include "app/app.h"
+#include "app/grave.h"
 #include "app/rat.h"
 #include "gfx/font.h"
 #include "gfx/sprite.h"
@@ -2317,6 +2318,96 @@ void testAFaintedRatCanBeBroughtBack() {
   check(app.pet().isAlive(), "the next day the free revive is back");
 }
 
+// The art is drawn from primitives, and a primitive half a pixel too wide wraps
+// onto the other side of the buffer and looks like a display driver fault. So the
+// ink is measured against the edges, and the stone is checked to be lighter than
+// the sky - a headstone the same shade as the background is not a headstone.
+void testGraveArtStaysOnThePanel() {
+  section("funeral art: every primitive lands inside the panel");
+
+  using tama::app::kGrass;
+  using tama::app::kPetal;
+  using tama::app::kStoneLit;
+  using tama::gfx::kPanelHeight;
+  using tama::gfx::kPanelWidth;
+
+  static uint16_t buf[kPanelWidth * kPanelHeight];
+  tama::gfx::Canvas c(buf, kPanelWidth, kPanelHeight);
+
+  const auto luma = [](uint16_t v) {
+    const int r = (v >> 11) & 0x1F;
+    const int g = (v >> 5) & 0x3F;
+    const int b = v & 0x1F;
+    return (r * 8 * 299 + g * 4 * 587 + b * 8 * 114) / 1000;
+  };
+
+  // The stone has to read against the sky and the flowers against both.
+  const uint16_t sky = tama::gfx::rgb565(16, 14, 20);
+  check(luma(kStoneLit) > luma(sky) + 100, "the stone is far lighter than the sky");
+  check(luma(kPetal) > 100, "the petals are bright enough to see at an angle");
+  check(luma(kGrass) > 80, "and so is the grass");
+
+  // Compare against the pixel the background fill actually produced, not against
+  // the value that was asked for: rgb565 rounds.
+  for (int stones : {0, 1, 6, 7, 12}) {
+    tama::app::drawYardScene(c, 1.25f, static_cast<uint8_t>(stones));
+    const uint16_t bg = c.pixelAt(1, 1);
+    int16_t minX = kPanelWidth, maxX = -1, minY = kPanelHeight, maxY = -1;
+    for (int16_t y = 0; y < kPanelHeight; ++y) {
+      for (int16_t x = 0; x < kPanelWidth; ++x) {
+        if (c.pixelAt(x, y) != bg) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    char msg[96];
+    std::snprintf(msg, sizeof msg, "yard with %d stones draws inside x 0..%d (got %d..%d)", stones,
+                  kPanelWidth - 1, minX, maxX);
+    check(minX >= 0 && maxX < kPanelWidth, msg);
+    std::snprintf(msg, sizeof msg, "yard with %d stones draws inside y 0..%d (got %d..%d)", stones,
+                  kPanelHeight - 1, minY, maxY);
+    check(minY >= 0 && maxY < kPanelHeight, msg);
+    // The grass runs the full width, and nothing may hang below it into the last
+    // row: an ellipse one pixel too tall clips.
+    std::snprintf(msg, sizeof msg, "yard with %d stones leaves the bottom row clean", stones);
+    check(maxY < kPanelHeight - 1, msg);
+  }
+
+  // The funeral, with a real initial and with none at all.
+  for (const char* who : {"M", ""}) {
+    tama::app::drawFuneralScene(c, 2.5f, who[0]);
+    const uint16_t bg = c.pixelAt(1, 1);
+    int16_t minX = kPanelWidth, maxX = -1, minY = kPanelHeight, maxY = -1;
+    for (int16_t y = 0; y < kPanelHeight; ++y) {
+      for (int16_t x = 0; x < kPanelWidth; ++x) {
+        if (c.pixelAt(x, y) != bg) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    char msg[96];
+    std::snprintf(msg, sizeof msg, "funeral '%s' draws inside the panel", who);
+    check(minX >= 0 && maxX < kPanelWidth && minY >= 0 && maxY < kPanelHeight, msg);
+
+    // The scene has to cover a decent part of the panel: a bug that drew one
+    // flower and stopped would still pass an "it fits" check.
+    const int covered = (maxX - minX) * (maxY - minY);
+    std::snprintf(msg, sizeof msg, "funeral '%s' fills the panel (%d px2 of %d)", who, covered,
+                  kPanelWidth * kPanelHeight);
+    check(covered > kPanelWidth * kPanelHeight / 4, msg);
+  }
+
+  // The list icon is small enough to sit next to a name at scale 2.
+  check(tama::app::kStoneIconWidth <= 12, "the list glyph is narrow enough for a row");
+  check(tama::app::kStoneIconHeight <= 14, "and short enough for an 18 px stride");
+}
+
 void testGraveyardAndFuneralDraw() {
   section("funeral: both new screens fit the panel and stay readable");
 
@@ -3481,6 +3572,7 @@ int main() {
   testGraveyard();
   testTheFuneralHappensOnce();
   testAFaintedRatCanBeBroughtBack();
+  testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();
   testFlashIdentity();
   testRatFitsPanel();

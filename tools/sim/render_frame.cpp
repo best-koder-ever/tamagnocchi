@@ -106,6 +106,24 @@ bool driveTo(App& app, const char* screen) {
     app.tick(kDt, tama::Input{});
     return true;
   }
+  // The full yard: the case where the list scrolls and the field has two rows.
+  if (std::strcmp(screen, "graveyard12") == 0) {
+    tama::Graveyard yard;
+    for (uint8_t i = 0; i < tama::kMaxGraves; ++i) {
+      tama::Grave g;
+      std::snprintf(g.name, sizeof g.name, "Rat%02u", static_cast<unsigned>(i));
+      g.minutes = static_cast<uint16_t>(5 + i * 211);
+      g.stage = 4;
+      g.day = static_cast<uint16_t>(i);
+      g.care = 90;
+      yard.add(g);
+    }
+    app.setGraveyard(yard);
+    press(app);          // home -> menu
+    move(app, 9);        // -> Graves
+    press(app);
+    return true;
+  }
   if (std::strcmp(screen, "graveyard") == 0) {
     // Three graves, so the list has something in it to line up and scroll.
     tama::Graveyard yard;

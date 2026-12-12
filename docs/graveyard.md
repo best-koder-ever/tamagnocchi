@@ -43,6 +43,34 @@ there is now a test for it.
 (40+), `gone too soon` (below). A neglected rat is not told it had a lovely
 time.
 
+## The picture
+
+The first version of the funeral was a screen of text: correct, and with no
+feeling in it. A pet toy's saddest moment should be a picture, so panel A is now
+a scene drawn from primitives like the rat — a small headstone with a carved
+initial, five flowers standing at its foot with their stems on the ground line,
+a mound of earth, and the rat's ghost bobbing above with a halo and two sparkles.
+
+Panel A in the graveyard is a yard: two rows of stones, the near row bright and
+the far row dim for depth, flowers in front and one that sways. The front row
+fills first, because filling the back one first left three graves looking like
+three distant dots.
+
+Layout rules that came out of doing it wrong the first time:
+
+- **A flower's base is where its stem ends.** The first version passed a *base*
+  far above the ground, so the flowers floated in the sky like they were pinned
+  there.
+- **Nothing may touch the last row.** An ellipse one pixel too tall wraps around
+  the buffer and looks like a display driver fault, so a test measures the ink
+  bounding box against the panel edges at 0, 1, 6, 7 and 12 stones.
+- **The stone must be far lighter than the sky** (checked as luma), since a
+  headstone the same shade as the background is not a headstone. Petals and
+  grass have a floor too.
+- **The scene must fill the panel.** "It fits" is also true of a bug that draws
+  one flower and stops, so a test requires the ink box to cover a quarter of the
+  panel.
+
 ## The file
 
 `/tama/graves.txt`, one grave per line, newest first:

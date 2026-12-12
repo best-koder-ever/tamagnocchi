@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/grave.h"
+
 // The desktop build has no micros(); the board has no stdio problem. Only the
 // comic page-decode timing uses a clock, and only for a diagnostic counter.
 #ifdef ARDUINO
@@ -12,6 +14,7 @@
 #define TAMA_MICROS() 0u
 #endif
 
+#include "app/grave.h"
 #include "app/rat.h"
 #include "gfx/sprite.h"
 
@@ -829,6 +832,17 @@ void App::tick(float dt, const Input& in) {
 void App::drawTop(gfx::Canvas& c) const {
   c.fill(kBg);
 
+  if (screen_ == Screen::Funeral) {
+    // The one screen in the toy that is a picture rather than a status panel.
+    drawFuneralScene(c, anim_, ratName_[0]);
+    return;
+  }
+
+  if (screen_ == Screen::Graveyard) {
+    drawYardScene(c, anim_, graves_.count());
+    return;
+  }
+
   if (screen_ == Screen::Game && game_ != nullptr) {
     // During a game panel A belongs to the rat's reactions, which is the whole
     // point of having two screens.
@@ -967,7 +981,8 @@ void App::drawMain(gfx::Canvas& c) const {
           const int16_t y = static_cast<int16_t>(24 + row * 18);
           const bool on = (first + row) == sel_;
           if (on) c.frameRect(2, static_cast<int16_t>(y - 3), 124, 16, kAccent);
-          gfx::drawText(c, g.name, 6, y, on ? kInk : kDim, kNoteScale);
+          drawStoneIcon(c, 7, static_cast<int16_t>(y - 1), on ? kInk : kDim);
+          gfx::drawText(c, g.name, 22, y, on ? kInk : kDim, kNoteScale);
           char age[16];
           formatAge(g.minutes, age, sizeof age);
           // Right-aligned, so the ages line up into a column and can be compared

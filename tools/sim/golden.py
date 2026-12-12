@@ -35,6 +35,7 @@ SCENES = {
     "result": "result",
     "funeral": "funeral",
     "graveyard": "graveyard",
+    "graveyard12": "graveyard12",
 }
 
 
