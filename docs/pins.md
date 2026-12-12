@@ -16,8 +16,8 @@ is free.
 | GP15 | 20 | SD `MOSI` | SPI1 TX. Was the `pico_screen` bench supply |
 | GP16 | 21 | TFT A+B `A0`/DC | shared by both panels |
 | GP17 | 22 | TFT A `CS` | |
-| GP18 | 24 | TFT A+B `SCK` | SPI0 clock, shared by both panels and the SD |
-| GP19 | 25 | TFT A+B `SDA`/MOSI | SPI0 TX, shared |
+| GP18 | 24 | TFT A+B `SCK` | SPI0 clock, shared by both panels. **Not the SD** - the card is on SPI1 (GP12-GP15) precisely so a card read cannot stall a panel |
+| GP19 | 25 | TFT A+B `SDA`/MOSI | SPI0 TX, shared by both panels |
 | GP20 | 26 | TFT A `RESET` | |
 | GP21 | 27 | TFT B `CS` | |
 | GP22 | 29 | joystick `SW` | `INPUT_PULLUP`, LOW when pressed |

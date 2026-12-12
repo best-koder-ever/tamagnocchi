@@ -3,6 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
+// The desktop build has no micros(); the board has no stdio problem. Only the
+// comic page-decode timing uses a clock, and only for a diagnostic counter.
+#ifdef ARDUINO
+#include <Arduino.h>
+#define TAMA_MICROS() micros()
+#else
+#define TAMA_MICROS() 0u
+#endif
+
 #include "app/rat.h"
 #include "gfx/sprite.h"
 
@@ -483,6 +492,16 @@ void App::activate() {
 // comics
 // ---------------------------------------------------------------------------
 
+// How long the last page decode took, for the "page turn" report. A plain
+// file-scope counter rather than a member: the reader is the only writer and the
+// serial command the only reader.
+//
+// The clock is conditional (see the top of the file) because this file is
+// compiled for the desktop too. On the host the counter stays zero and nothing
+// depends on it - the decode itself is identical either way.
+uint32_t g_comicDecodeUs = 0;
+uint32_t App::comicDecodeMicros() const { return g_comicDecodeUs; }
+
 void App::setComicList(const char* const* names, uint8_t count) {
   comicCount_ = count > kMaxComics ? kMaxComics : count;
   for (uint8_t i = 0; i < comicCount_; ++i) comicNames_[i] = names[i];
@@ -933,7 +952,10 @@ void App::drawMain(gfx::Canvas& c) const {
         gfx::drawTextCentred(c, "put .tbc in comics/", 64, 128, kDim, 1);
         break;
       }
-      if (!decodeComicPage(comicBytes_, comicLength_, comic_, comicPage_, c.data())) {
+      const uint32_t t0 = TAMA_MICROS();
+      const bool decoded = decodeComicPage(comicBytes_, comicLength_, comic_, comicPage_, c.data());
+      g_comicDecodeUs = TAMA_MICROS() - t0;
+      if (!decoded) {
         c.fill(gfx::rgb565(26, 24, 30));
         gfx::drawTextCentred(c, "that page is broken", 64, 70, kBad, kNoteScale);
         break;

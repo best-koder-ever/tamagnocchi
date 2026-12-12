@@ -9,33 +9,48 @@ never lands on the art.
 
 | Bytes | What |
 | --- | --- |
-| 0-3 | `TBC1` |
+| 0-3 | `TBC1` or `TBC2` |
 | 4-5 | page count (1-64) |
 | 6-7 | width, must be 128 |
 | 8-9 | height, must be 160 |
-| 10-11 | reserved, zero |
+| 10-11 | colour count: 0 for TBC1, 1-64 for TBC2 |
 | 12... | one `u32` byte offset per page |
+| ... | TBC2 only: `colours` RGB565 palette entries |
 | ... | the pages |
 
-A page is a run-length stream of `(u16 colour, u16 count)` pairs, RGB565,
-little-endian, that must add up to exactly 128 x 160 = 20 480 pixels.
+**TBC1** stores runs of `(u16 RGB565 colour, u16 count)`.
 
-The panels are 128x160 and the card reads at about 1 MB/s, so a raw page is
-40 960 bytes and a twenty-page comic would be 800 KB and a quarter of a second
-per turn. Comic art is flat colour and big shapes, so the runs are long: the
-sample comes out at **12 888 bytes for four pages, 7.9 % of raw**.
+**TBC2** stores runs of `(u8 palette index, u8 run length)`. A length of 0 means
+"u8 then u16", for a run too long to count in a byte - so a long flat run costs
+the same four bytes TBC1 spends and a busy run costs two instead of four. A page
+is **never** bigger than it would have been in TBC1.
+
+The palette exists because a 128x160 page holds far fewer colours than pixels.
+The generator builds one palette for the whole file, and quantises if a page
+needs more than 64 colours - stacking the pages first, because quantising each
+page separately gives 4 x 64 colours, which does not fit a shared palette.
+
+| | |
+| --- | --- |
+| Sample comic, TBC1 | 12 888 bytes (7.9 % of raw) |
+| Sample comic, TBC2 | **6 564 bytes (4.0 % of raw)** - 48 colours |
+| Page decode on the board | **1 898 us** standalone, 2 115 us inside a frame |
+| Page turn | ~6.5 KB from the card at ~1 MB/s + ~2 ms of decode |
+
+The panels are 128x160 and a raw page is 40 960 bytes, so a twenty-page comic
+would be 800 KB and a quarter of a second per turn without any of this.
 
 The reader decodes a page *straight into the panel canvas* (`Canvas::data()`), so
 a page of art costs no RAM of its own. The whole file is held in one 32 KB static
-buffer while it is open - about ten pages - and a bigger file is refused with a
-printed reason rather than half-read.
+buffer while it is open and a bigger one is refused with a printed reason.
 
 Everything is parsed in `core/comic` rather than in the driver, which is what
-makes the failure modes testable on the desktop. `testComicFormat` proves the
-round trip and every refusal: a stub, a renamed PNG, a comic with no pages, a
-page that is not 128 px wide, an offset past the end of the file, and a file
-truncated mid-page. Each one has its own sentence, because "cannot read it" tells
-nobody whether to reformat the card or to stop renaming PNGs.
+makes the failure modes testable on the desktop. `testComicFormat` proves both
+encodings round-trip and every refusal: a stub, a renamed PNG, a comic with no
+pages, a page that is not 128 px wide, an offset past the end of the file, a file
+truncated mid-page, a palette with no colours, and an index outside the palette.
+Each one has its own sentence, because "cannot read it" tells nobody whether to
+reformat the card or to stop renaming PNGs.
 
 ## Making one
 

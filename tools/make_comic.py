@@ -5,9 +5,14 @@
     tools/make_comic.py --images mypages/ --out data/comics/my-comic.tbc
     tools/make_comic.py --emit-c data/comics/first-day.tbc include/app/builtin_comic.h
 
-A page is 128x160 RGB565, run-length encoded, because the card reads at about
-1 MB/s and a raw page is 40 960 bytes. Comic art is flat colour and big shapes,
-so the runs are long: the four-page sample comes out around 3 KB in total.
+A page is 128x160, encoded one of two ways:
+
+  TBC1  runs of (u16 RGB565 colour, u16 count)
+  TBC2  a 64-colour palette, then runs of (u8 index, u8 count)
+
+TBC2 is the default because a 128x160 page holds far fewer colours than pixels
+and one byte per pixel-entry halves a page again. A file falls back to TBC1 if a
+page uses more than 64 colours.
 
 Only use images you own or that are licensed for it. The sample comic is drawn
 here, by this file, so it belongs to nobody else.
@@ -20,15 +25,17 @@ import sys
 
 PANEL_W, PANEL_H = 128, 160
 PIXELS = PANEL_W * PANEL_H
-MAGIC = b"TBC1"
+MAGIC_V1 = b"TBC1"
+MAGIC_V2 = b"TBC2"
 MAX_PAGES = 64
+MAX_COLOURS = 64
 
 
 def rgb565(r, g, b):
     return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
 
 
-def encode_page(pixels):
+def encode_page_v1(pixels):
     """Runs of (colour, count), little-endian, exactly as src/core/comic.cpp reads."""
     out = bytearray()
     i = 0
@@ -42,33 +49,104 @@ def encode_page(pixels):
     return bytes(out)
 
 
-def write_comic(path, pages):
-    if not pages:
+def palette_of(pixels):
+    """Distinct colours in first-seen order, or None if the page needs TBC1."""
+    seen = {}
+    for c in pixels:
+        if c not in seen:
+            if len(seen) >= MAX_COLOURS:
+                return None
+            seen[c] = len(seen)
+    return list(seen.keys())
+
+
+def encode_page_v2(pixels, palette):
+    """Runs of (index, count), with count 0 meaning "u16 count follows", so a long
+    run costs the same four bytes TBC1 spends and a short one costs two."""
+    index = {c: i for i, c in enumerate(palette)}
+    out = bytearray()
+    i = 0
+    n = len(pixels)
+    while i < n:
+        slot = index[pixels[i]]
+        run = 1
+        while i + run < n and pixels[i + run] == pixels[i] and run < 0xFFFF:
+            run += 1
+        if run < 255:
+            out += bytes((slot, run))
+        else:
+            out += struct.pack("<BBH", slot, 0, run)
+        i += run
+    return bytes(out)
+
+
+def shrink_palette(images, colours=MAX_COLOURS):
+    """Quantise pages that hold more colours than the format can carry.
+
+    The palette is shared by the whole file, so quantising each page on its own
+    is not enough: four pages of 64 colours are 256 colours. The pages are
+    stacked into one image, quantised once, and split back - which is what makes
+    the result actually fit.
+    """
+    from PIL import Image
+
+    stack = Image.new("RGB", (PANEL_W, PANEL_H * len(images)))
+    for i, img in enumerate(images):
+        stack.paste(img, (0, i * PANEL_H))
+    flat = stack.quantize(colors=colours, method=2).convert("RGB")
+    return [flat.crop((0, i * PANEL_H, PANEL_W, (i + 1) * PANEL_H)) for i in range(len(images))]
+
+
+def write_comic(path, images):
+    if not images:
         raise SystemExit("no pages")
-    if len(pages) > MAX_PAGES:
-        raise SystemExit(f"{len(pages)} pages, the format holds {MAX_PAGES}")
-    encoded = [encode_page(p) for p in pages]
-    header_len = 12 + 4 * len(encoded)
+    if len(images) > MAX_PAGES:
+        raise SystemExit(f"{len(images)} pages, the format holds {MAX_PAGES}")
+
+    pages = [to_pixels(img) for img in images]
+    palette = palette_of([c for page in pages for c in page])
+    quantised = False
+    if palette is None:
+        # More colours than a byte-indexed palette holds. Quantising is better
+        # than silently falling back to the format that is twice as big, which
+        # is what a photograph would otherwise do.
+        pages = [to_pixels(img) for img in shrink_palette(images)]
+        palette = palette_of([c for page in pages for c in page])
+        quantised = palette is not None
+    if palette is None:
+        magic, colours = MAGIC_V1, 0
+        encoded = [encode_page_v1(p) for p in pages]
+    else:
+        magic, colours = MAGIC_V2, len(palette)
+        encoded = [encode_page_v2(p, palette) for p in pages]
+
+    header_len = 12 + 4 * len(encoded) + 2 * colours
     offsets = []
     at = header_len
     for page in encoded:
         offsets.append(at)
         at += len(page)
+
     blob = bytearray()
-    blob += MAGIC
-    blob += struct.pack("<HHHH", len(encoded), PANEL_W, PANEL_H, 0)
+    blob += magic
+    blob += struct.pack("<HHHH", len(encoded), PANEL_W, PANEL_H, colours)
     for off in offsets:
         blob += struct.pack("<I", off)
+    for c in palette or []:
+        blob += struct.pack("<H", c)
     for page in encoded:
         blob += page
+
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "wb") as f:
         f.write(blob)
-    print(f"{path}: {len(encoded)} pages, {len(blob)} bytes "
-          f"({len(blob) / (len(encoded) * PIXELS * 2) * 100:.1f}% of raw)")
+    fmt = "TBC2" if palette is not None else "TBC1"
+    note = f" ({colours} colours{', quantised' if quantised else ''})" if palette else ""
+    print(f"{path}: {len(encoded)} pages, {len(blob)} bytes, {fmt}{note}"
+          f" = {len(blob) / (len(encoded) * PIXELS * 2) * 100:.1f}% of raw")
 
 
-def image_to_pixels(img):
+def page_image(img):
     """Any size in, 128x160 out, letterboxed on the comic's own paper colour."""
     from PIL import Image
 
@@ -78,7 +156,11 @@ def image_to_pixels(img):
     img = img.resize(size, Image.LANCZOS)
     page = Image.new("RGB", (PANEL_W, PANEL_H), (26, 24, 30))
     page.paste(img, ((PANEL_W - size[0]) // 2, (PANEL_H - size[1]) // 2))
-    return [rgb565(r, g, b) for r, g, b in page.getdata()]
+    return page
+
+
+def to_pixels(img):
+    return [rgb565(r, g, b) for r, g, b in img.getdata()]
 
 
 def pages_from_images(folder):
@@ -92,7 +174,7 @@ def pages_from_images(folder):
     pages = []
     for name in names:
         with Image.open(os.path.join(folder, name)) as img:
-            pages.append(image_to_pixels(img))
+            pages.append(page_image(img))
         print(f"  {name}")
     return pages
 
@@ -159,7 +241,7 @@ def sample_pages():
     d.rectangle([0, 118, PANEL_W, PANEL_H], fill=(178, 198, 178))
     draw_rat(d, 64, 96, 1.0, eyes="open")
     bubble(d, "hi! i am tama.", 20, 14)
-    pages.append([rgb565(*px) for px in img.getdata()])
+    pages.append(img)
 
     # 2: the cheese appears
     img = Image.new("RGB", (PANEL_W, PANEL_H), (208, 214, 222))
@@ -168,7 +250,7 @@ def sample_pages():
     draw_rat(d, 44, 100, 0.92, eyes="open")
     draw_cheese(d, 96, 108, 14)
     bubble(d, "what is that?", 14, 12, 96)
-    pages.append([rgb565(*px) for px in img.getdata()])
+    pages.append(img)
 
     # 3: eating
     img = Image.new("RGB", (PANEL_W, PANEL_H), (204, 210, 218))
@@ -179,7 +261,7 @@ def sample_pages():
     for cx, cy in ((38, 112), (48, 118), (78, 116)):
         d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(214, 168, 60))
     bubble(d, "crunch crunch", 14, 12, 96)
-    pages.append([rgb565(*px) for px in img.getdata()])
+    pages.append(img)
 
     # 4: yum
     img = Image.new("RGB", (PANEL_W, PANEL_H), (226, 222, 214))
@@ -191,7 +273,7 @@ def sample_pages():
         d.ellipse([hx, hy - 5, hx + 6, hy + 1], fill=(230, 96, 120))
         d.polygon([(hx - 6, hy), (hx + 6, hy), (hx, hy + 9)], fill=(230, 96, 120))
     bubble(d, "yum!", 24, 14, 60)
-    pages.append([rgb565(*px) for px in img.getdata()])
+    pages.append(img)
     return pages
 
 

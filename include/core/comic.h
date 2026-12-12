@@ -22,10 +22,27 @@ constexpr uint16_t kComicWidth = gfx::kPanelWidth;
 constexpr uint16_t kComicHeight = gfx::kPanelHeight;
 constexpr uint32_t kComicPixels = static_cast<uint32_t>(kComicWidth) * kComicHeight;
 
-// "TBC1", then: u16 pages, u16 width, u16 height, u16 reserved, then one u32
-// offset per page, then the pages.
+// "TBC1" or "TBC2", then: u16 pages, u16 width, u16 height, u16 colour count,
+// then one u32 offset per page, then the pages.
+//
+//   TBC1  a page is runs of (u16 RGB565 colour, u16 count)
+//   TBC2  a page is runs of (u8 palette index, u8 run length), and the palette
+//         sits after the offset table as `colours` RGB565 values. A run of 1-254
+//         pixels costs two bytes; a length of 0 means "u8 then u16", for a run
+//         too long to count in a byte. So a long flat run costs the same four
+//         bytes TBC1 spends and a busy run costs half - never more.
+//
+// TBC2 exists because a 128x160 page holds far fewer *colours* than pixels: the
+// sample comic uses about 40. One byte per pixel instead of two, with the runs
+// stored as (index, count) pairs, cuts the sample from 12 888 bytes to a
+// fraction of that, and a page turn from the card is what the player feels.
 constexpr uint8_t kComicHeaderBytes = 12;
 constexpr uint8_t kComicMaxPages = 64;
+constexpr uint8_t kComicMaxColours = 64;
+constexpr uint16_t kComicPaletteBytes = kComicMaxColours * 2;
+
+// Which page encoding a file uses, read from its magic.
+enum class ComicFormat : uint8_t { V1Runs, V2Palette };
 
 // Everything a caller needs to show a comic, and everything a writer needs to
 // produce one.
@@ -33,6 +50,9 @@ struct ComicHeader {
   uint16_t pages = 0;
   uint16_t width = 0;
   uint16_t height = 0;
+  ComicFormat format = ComicFormat::V1Runs;
+  uint8_t colours = 0;                                 // palette entries, TBC2
+  uint16_t palette[kComicMaxColours] = {};             // RGB565, TBC2
   uint32_t pageOffset[kComicMaxPages] = {};
 };
 
@@ -44,6 +64,7 @@ enum class ComicError : uint8_t {
   TooManyPages,   // more than kComicMaxPages
   WrongSize,      // not 128x160: the panels are not
   PageOutOfRange, // an offset points past the end of the file
+  TooManyColours, // TBC2 with a palette larger than kComicMaxColours
 };
 
 // Short, fixed strings so the caller can put them on a 128 px screen without
@@ -64,10 +85,21 @@ bool decodeComicPage(const uint8_t* bytes, uint32_t length, const ComicHeader& h
 // generator and by the tests, so the format has one implementation and not two.
 uint32_t encodeComicPage(const uint16_t* pixels, uint8_t* out, uint32_t capacity);
 
+// Builds the palette for one page: the distinct colours in first-seen order, up
+// to kComicMaxColours. Returns the count, or 0 if the page uses more colours than
+// the format allows (the caller then falls back to TBC1 for that file).
+uint8_t buildComicPalette(const uint16_t* pixels, uint16_t* palette);
+
+// Encodes one page as TBC2: runs of (index, count), with a 16-bit count escape
+// for runs longer than a byte can hold, so a page is never bigger than in TBC1.
+uint32_t encodeComicPagePalette(const uint16_t* pixels, const uint16_t* palette,
+                                uint8_t colours, uint8_t* out, uint32_t capacity);
+
 // The header a writer must emit before the pages, and the total size it implies
 // once the page lengths are known.
 void writeComicHeader(uint8_t* out, uint16_t pages, const uint32_t* pageLengths,
-                      uint32_t* pageOffsets);
+                      uint32_t* pageOffsets, ComicFormat format = ComicFormat::V1Runs,
+                      uint8_t colours = 0, const uint16_t* palette = nullptr);
 
 // Page turning, with the wrap behaviour of a book rather than a form: push past
 // the last page and you are at the end, not at the start.

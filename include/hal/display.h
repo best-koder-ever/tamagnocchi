@@ -6,6 +6,7 @@
 #pragma once
 
 #include <Adafruit_ST7735.h>
+#include "hal/gamma.h"
 #include <Arduino.h>
 
 #include "gfx/canvas.h"
@@ -32,6 +33,22 @@ class TunedST7735 : public Adafruit_ST7735 {
   void applyOffset(int16_t dx, int16_t dy) {
     _xstart = static_cast<int16_t>(_xstart + dx);
     _ystart = static_cast<int16_t>(_ystart + dy);
+  }
+
+  // Gamma, because the two libraries disagree and only a pair of eyes can settle
+  // it. Adafruit's INITR_BLACKTAB path uses the generic 7735R gamma table;
+  // displaylib_16bit_PICO ships a differently tuned pair specifically for the
+  // ST7735S Black Tab. Both are written here so the panel can be switched between
+  // them at run time (`V` over serial) instead of being reflashed to compare.
+  //
+  // Only the gamma registers are touched. displaylib also differs in the power
+  // control registers, and changing those blind could dim or destabilise the
+  // panel - gamma only changes how the same colours are mapped.
+  void writeGamma(const uint8_t positive[16], const uint8_t negative[16]) {
+    sendCommand(ST7735_GMCTRP1, positive, 16);
+    sendCommand(ST7735_GMCTRN1, negative, 16);
+    // Gamma only latches on the next frame; nothing else needs re-sending.
+    sendCommand(ST77XX_NORON);
   }
 };
 
@@ -60,6 +77,10 @@ class Panel {
   int16_t height() const { return tft_.height(); }
   int16_t offsetX() const { return dx_; }
   int16_t offsetY() const { return dy_; }
+
+  void writeGamma(const uint8_t positive[16], const uint8_t negative[16]) {
+    tft_.writeGamma(positive, negative);
+  }
 
   // Full-frame push, ignoring the change tracking.
   void present(const gfx::Canvas& canvas);
@@ -113,6 +134,9 @@ class DualPanel {
 
   // Present both canvases, pushing only what changed on each.
   void presentBoth(const gfx::Canvas& a, const gfx::Canvas& b);
+
+  // Applies a gamma profile to both panels. Safe to call at any time.
+  void setGamma(GammaProfile profile);
 
   // Present both canvases in full, ignoring change tracking.
   void presentBothFull(const gfx::Canvas& a, const gfx::Canvas& b);

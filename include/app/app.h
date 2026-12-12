@@ -131,6 +131,14 @@ class App {
   ComicError comicError() const { return comicError_; }
   uint16_t comicPages() const { return comic_.pages; }
   uint16_t comicPage() const { return comicPage_; }
+  // How long the last page decode took, in microseconds. Zero on the host, where
+  // the clock is stubbed out; the board fills it in.
+  uint32_t comicDecodeMicros() const;
+  // The loaded file, so a diagnostic can time a decode without the app owning a
+  // second copy of the page buffer.
+  const uint8_t* comicBytes() const { return comicBytes_; }
+  uint32_t comicLength() const { return comicLength_; }
+  const ComicHeader& comicHeader() const { return comic_; }
   // Test hook, the same shape as playGame: open a comic at page `page`.
   void openComic(uint16_t page);
   bool songPlaying() const { return player_.playing() && !player_.paused(); }

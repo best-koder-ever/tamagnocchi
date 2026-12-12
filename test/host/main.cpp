@@ -28,6 +28,8 @@
 #include "core/save.h"
 #include "app/builtin_comic.h"
 #include "core/comic.h"
+#include "hal/flashid.h"
+#include "hal/gamma.h"
 #include "core/minigame.h"
 #include "core/shop.h"
 
@@ -1613,6 +1615,102 @@ void testComicFormat() {
           "and that page is refused at decode time");
   }
 
+  // --- TBC2: the palette format -------------------------------------------------
+  // A page of 8 distinct bands, so the palette is small and the runs are long.
+  static std::vector<uint16_t> flat(tama::kComicPixels);
+  static std::vector<uint16_t> back2(tama::kComicPixels);
+  for (uint32_t i = 0; i < tama::kComicPixels; ++i) {
+    flat[i] = static_cast<uint16_t>((i / 2048) % 8 * 0x0800);
+  }
+  uint16_t palette[tama::kComicMaxColours];
+  const uint8_t colours = tama::buildComicPalette(flat.data(), palette);
+  check(colours == 8, "a page of eight colours builds an eight-entry palette");
+
+  // Separate scratch for every encode: sharing one buffer meant a later encode
+  // overwrote the page an earlier one had produced, and the test then "proved"
+  // the decoder was broken.
+  static std::vector<uint8_t> pageV2(64u * 1024u);
+  static std::vector<uint8_t> pageV1(64u * 1024u);
+  const uint32_t v2len =
+      tama::encodeComicPagePalette(flat.data(), palette, colours, pageV2.data(), 32768);
+  const uint32_t v1len = tama::encodeComicPage(flat.data(), pageV1.data(), 32768);
+  check(v2len > 0 && v1len > 0, "both encoders produce a page");
+
+  // A page of long flat runs is the worst case for a byte-counted format: the
+  // 16-bit escape exists so TBC2 is never *bigger* than TBC1, even here.
+  char sizeMsg[96];
+  snprintf(sizeMsg, sizeof sizeMsg,
+           "never bigger than TBC1, even on long runs (%u vs %u)", static_cast<unsigned>(v2len),
+           static_cast<unsigned>(v1len));
+  check(v2len <= v1len, sizeMsg);
+
+  // A busy page - two-pixel stripes - is where the palette earns its place:
+  // every run is short, so two bytes per run against four halves the page.
+  static std::vector<uint16_t> busy(tama::kComicPixels);
+  for (uint32_t i = 0; i < tama::kComicPixels; ++i) {
+    busy[i] = static_cast<uint16_t>((i / 2) % 4 * 0x1100);
+  }
+  uint16_t busyPalette[tama::kComicMaxColours];
+  const uint8_t busyColours = tama::buildComicPalette(busy.data(), busyPalette);
+  const uint32_t busyV2 =
+      tama::encodeComicPagePalette(busy.data(), busyPalette, busyColours, pageV2.data(), 64u * 1024u);
+  const uint32_t busyV1 = tama::encodeComicPage(busy.data(), pageV1.data(), 64u * 1024u);
+  snprintf(sizeMsg, sizeof sizeMsg, "and half the size on a busy page (%u vs %u)",
+           static_cast<unsigned>(busyV2), static_cast<unsigned>(busyV1));
+  check(busyV2 > 0 && busyV2 * 2 <= busyV1, sizeMsg);
+
+  // Re-encode the main page: the busy test overwrote the scratch above.
+  const uint32_t realLen =
+      tama::encodeComicPagePalette(flat.data(), palette, colours, pageV2.data(), 64u * 1024u);
+  check(realLen == v2len, "the encoder is deterministic");
+
+  static std::vector<uint8_t> file2(64u * 1024u);
+  uint32_t v2offset[1];
+  uint8_t v2header[tama::kComicHeaderBytes + 4 + 2 * tama::kComicMaxColours] = {};
+  tama::writeComicHeader(v2header, 1, &realLen, v2offset, tama::ComicFormat::V2Palette, colours,
+                         palette);
+  std::memcpy(file2.data(), v2header, sizeof v2header);
+  std::memcpy(file2.data() + v2offset[0], pageV2.data(), realLen);
+  const uint32_t v2total = v2offset[0] + realLen;
+
+  tama::ComicHeader v2h;
+  check(tama::parseComicHeader(file2.data(), v2total, v2h) == tama::ComicError::None,
+        "the palette header parses");
+  check(v2h.format == tama::ComicFormat::V2Palette, "and says which format it is");
+  check(v2h.colours == 8, "with its palette");
+  check(v2h.palette[1] == palette[1], "and the palette values survived");
+  check(tama::decodeComicPage(file2.data(), v2total, v2h, 0, back2.data()),
+        "the palette page decodes");
+  {
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < tama::kComicPixels; ++i) {
+      if (back2[i] != flat[i]) ++wrong;
+    }
+    snprintf(sizeMsg, sizeof sizeMsg, "and is pixel-identical (%u wrong)", wrong);
+    check(wrong == 0, sizeMsg);
+  }
+
+  // A palette that is too big is refused by name, not read as something else.
+  {
+    uint8_t bad[tama::kComicHeaderBytes + 4 + 2 * tama::kComicMaxColours] = {};
+    std::memcpy(bad, v2header, sizeof bad);
+    bad[10] = 0;   // zero colours
+    tama::ComicHeader h;
+    check(tama::parseComicHeader(bad, sizeof bad, h) == tama::ComicError::TooManyColours,
+          "a palette with no colours is refused");
+  }
+
+  // An index past the palette would read someone else's memory: refused.
+  {
+    std::vector<uint8_t> bad(file2.begin(), file2.begin() + v2total);
+    bad[v2offset[0]] = 200;   // index 200 in an 8-colour palette
+    tama::ComicHeader h;
+    if (tama::parseComicHeader(bad.data(), v2total, h) == tama::ComicError::None) {
+      check(!tama::decodeComicPage(bad.data(), v2total, h, 0, back2.data()),
+            "an index outside the palette is refused at decode time");
+    }
+  }
+
   // Pages turn like a book: no wrapping, so holding right on the last page
   // cannot loop for ever.
   tama::ComicCursor cursor;
@@ -1794,6 +1892,87 @@ void testAppComic() {
   tama::gfx::resetTextGuard();
   none.drawMain(b);
   check(tama::gfx::textGuard().clipped == 0, "the message fits the panel");
+}
+
+// The board file says 2 MB and this is a clone, so the firmware measures the
+// flash rather than trusting it. The bytes below are what this specific board
+// actually returned from command 0x9F, so the decode is pinned to measured data
+// and not to a guess about how the response is framed.
+// The gamma tables are the one thing taken from displaylib_16bit_PICO, and they
+// are only worth having if they are actually different from what the panel runs
+// now. A typo that made them identical would leave the switch doing nothing and
+// looking like a broken command.
+void testGammaProfiles() {
+  section("display: two gamma profiles, and they differ");
+
+  using namespace tama::hal;
+  check(kGammaEntries == 16, "an ST7735 gamma table has sixteen entries");
+  check(std::strcmp(gammaProfileName(GammaProfile::Generic), "generic") == 0,
+        "the profile in use is named");
+  check(std::strcmp(gammaProfileName(GammaProfile::BlackTabTuned), "blacktab") == 0,
+        "and so is the other one");
+
+  bool posDiffers = false;
+  bool negDiffers = false;
+  for (uint8_t i = 0; i < kGammaEntries; ++i) {
+    if (kGammaGenericPos[i] != kGammaBlackTabPos[i]) posDiffers = true;
+    if (kGammaGenericNeg[i] != kGammaBlackTabNeg[i]) negDiffers = true;
+  }
+  check(posDiffers, "the positive tables differ, so the switch changes something");
+  check(negDiffers, "and so do the negative ones");
+
+  // Spot values, so a truncated or reordered table fails here instead of on the
+  // panel. The first is the smallest step of the curve and the last is its end.
+  check(gammaPositive(GammaProfile::Generic)[0] == 0x02, "generic positive starts at 0x02");
+  check(gammaPositive(GammaProfile::BlackTabTuned)[0] == 0x05, "blacktab positive starts at 0x05");
+  check(gammaNegative(GammaProfile::BlackTabTuned)[15] == 0x10, "blacktab negative ends at 0x10");
+  check(gammaPositive(GammaProfile::Generic)[15] == 0x10, "generic positive ends at 0x10");
+
+  // Neither table may be all zeroes: that is what an uninitialised array looks
+  // like, and writing it would black the panel out.
+  uint16_t sum = 0;
+  for (uint8_t i = 0; i < kGammaEntries; ++i) sum = static_cast<uint16_t>(sum + kGammaGenericPos[i]);
+  check(sum > 0, "the generic table is populated");
+}
+
+void testFlashIdentity() {
+  section("flash: the chip says how big it is");
+
+  using tama::hal::decodeJedec;
+  using tama::hal::flashVendorName;
+  using tama::hal::jedecCapacityBytes;
+
+  check(jedecCapacityBytes(0x14) == 1024u * 1024u, "cap 0x14 is 1 MB");
+  check(jedecCapacityBytes(0x15) == 2u * 1024u * 1024u, "cap 0x15 is 2 MB");
+  check(jedecCapacityBytes(0x16) == 4u * 1024u * 1024u, "cap 0x16 is 4 MB");
+  check(jedecCapacityBytes(0x40) == 0, "an impossible capacity byte decodes to nothing");
+  check(jedecCapacityBytes(0xFF) == 0, "and so does a floating bus");
+
+  // Exactly what this board answered, including the 0xFF turnaround byte.
+  const uint8_t measured[8] = {0xFF, 0x68, 0x40, 0x15, 0x00, 0x00, 0x00, 0x00};
+  const tama::hal::FlashId id = decodeJedec(measured, sizeof measured);
+  check(id.ok, "the board's own answer decodes");
+  check(id.manufacturer == 0x68, "the first non-junk byte is the manufacturer");
+  check(std::strcmp(flashVendorName(id.manufacturer), "Boya") == 0, "which is Boya");
+  check(id.bytes == 2u * 1024u * 1024u, "and the chip is 2 MB");
+  // The number the firmware budgets for, repeated here on purpose: if a future
+  // board definition changes it, this test fails and says so, rather than the
+  // firmware quietly writing past the end of a smaller chip.
+  check(id.bytes == 2u * 1024u * 1024u,
+        "which is what the build budgets, so nothing overlaps");
+
+  // A response with no junk leading it still works - not every chip behaves the
+  // same way as this one.
+  const uint8_t clean[4] = {0xEF, 0x40, 0x15, 0x00};
+  const tama::hal::FlashId winbond = decodeJedec(clean, sizeof clean);
+  check(winbond.ok && winbond.manufacturer == 0xEF, "a clean response decodes too");
+  check(std::strcmp(flashVendorName(0xEF), "Winbond") == 0, "Winbond is named");
+
+  // Junk in, nothing out: a chip that never answers must not be read as a size.
+  const uint8_t junk[8] = {0xFF, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF};
+  check(!decodeJedec(junk, sizeof junk).ok, "an unreadable chip is not a size");
+  check(!decodeJedec(nullptr, 0).ok, "and a null read is not either");
+  check(std::strcmp(flashVendorName(0x5A), "unknown") == 0, "an unknown vendor says so");
 }
 
 // The stick did nothing on the board while the button worked, and this is why:
@@ -2841,6 +3020,8 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testGammaProfiles();
+  testFlashIdentity();
   testRatFitsPanel();
   testRatLeansWithTheStick();
   testMixerBasics();

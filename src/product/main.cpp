@@ -15,6 +15,7 @@
 #include "core/governor.h"
 #include "core/save.h"
 #include "app/builtin_comic.h"
+#include "hal/flashid.h"
 #include "app/builtin_songs.h"
 #include "core/song.h"
 #include "gfx/canvas.h"
@@ -46,6 +47,9 @@ constexpr const char* kSlot1 = "/tama/slot1";
 // Per-unit display calibration: the two panels are not guaranteed identical, and
 // one may be mounted the other way up. Saved on the card so it survives a flash.
 constexpr const char* kDisplayCfg = "/tama/display.txt";
+// Which gamma table the panels are using. Persisted in the same file, as a
+// seventh number, so an older config (six numbers) reads as profile 0.
+tama::hal::GammaProfile g_gamma = tama::hal::GammaProfile::Generic;
 
 // The frame interval for the diagnostic tuner, which redraws both panels in
 // full every frame and so cannot hold 30 fps. The product loop asks the
@@ -401,10 +405,15 @@ void loadDisplayConfig() {
   int rotA = tama::hal::kPortraitA;
   int rotB = tama::hal::kPortraitA;
   int dxA = 0, dyA = 0, dxB = 0, dyB = 0;
-  if (sscanf(buf, "%d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB) != 6) {
+  int gamma = 0;
+  const int fields =
+      sscanf(buf, "%d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB, &gamma);
+  if (fields < 6) {
     Serial.println("display: config unreadable, using defaults");
     return;
   }
+  g_gamma = gamma == 1 ? tama::hal::GammaProfile::BlackTabTuned : tama::hal::GammaProfile::Generic;
+  panels.setGamma(g_gamma);
   // A config written by an older build could name a landscape rotation, which
   // would silently wrap the bottom of the canvas onto the top. Refuse it.
   auto portrait = [](int r) {
@@ -419,8 +428,8 @@ void loadDisplayConfig() {
   panels.b().setRotation(static_cast<uint8_t>(rotB));
   panels.a().setOffset(static_cast<int16_t>(dxA), static_cast<int16_t>(dyA));
   panels.b().setOffset(static_cast<int16_t>(dxB), static_cast<int16_t>(dyB));
-  Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d)\n", rotA, rotB, dxA, dyA, dxB,
-                dyB);
+  Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d) gamma=%s\n", rotA, rotB, dxA,
+                dyA, dxB, dyB, tama::hal::gammaProfileName(g_gamma));
 }
 
 void saveDisplayConfig() {
@@ -428,11 +437,12 @@ void saveDisplayConfig() {
   FsFile f;
   if (!f.open(kDisplayCfg, O_WRONLY | O_CREAT | O_TRUNC)) return;
   char buf[64];
-  const int n = snprintf(buf, sizeof buf, "%u %u %d %d %d %d\n",
+  const int n = snprintf(buf, sizeof buf, "%u %u %d %d %d %d %u\n",
                          static_cast<unsigned>(panels.a().rotation()),
                          static_cast<unsigned>(panels.b().rotation()),
                          panels.a().offsetX(), panels.a().offsetY(), panels.b().offsetX(),
-                         panels.b().offsetY());
+                         panels.b().offsetY(),
+                         g_gamma == tama::hal::GammaProfile::BlackTabTuned ? 1u : 0u);
   f.write(buf, n);
   f.close();
 }
@@ -603,6 +613,29 @@ void printState() {
                 static_cast<unsigned long>(g_lastFrameUs));
 }
 
+// Says what the flash chip actually is, once, at boot. The board file claims
+// 2 MB and nothing on this clone confirms it, so the firmware measures it: the
+// JEDEC ID is the only thing that knows, and a build that assumed wrong would
+// fail at run time in a way that looks like memory corruption.
+void reportOurFlash() {
+  const tama::hal::FlashId id = tama::hal::readFlashId();
+  if (!id.ok) {
+    Serial.printf("FLASH unknown: JEDEC %02X %02X %02X (no answer)\n", id.manufacturer,
+                  id.memoryType, id.capacity);
+    return;
+  }
+  Serial.printf("FLASH %s %02X %02X cap=%02X -> %lu bytes (%lu KB), build assumes %lu KB\n",
+                tama::hal::flashVendorName(id.manufacturer), id.manufacturer, id.memoryType,
+                id.capacity, static_cast<unsigned long>(id.bytes),
+                static_cast<unsigned long>(id.bytes / 1024),
+                static_cast<unsigned long>(PICO_FLASH_SIZE_BYTES / 1024));
+  if (id.bytes != PICO_FLASH_SIZE_BYTES) {
+    Serial.printf("FLASH MISMATCH: chip is %lu KB, build budgets %lu KB\n",
+                  static_cast<unsigned long>(id.bytes / 1024),
+                  static_cast<unsigned long>(PICO_FLASH_SIZE_BYTES / 1024));
+  }
+}
+
 // A serial channel so the firmware can be driven and checked without looking at
 // the panel. Deliberately tiny: this is a development aid, not a protocol.
 bool handleSerial(tama::Input& in) {
@@ -624,6 +657,9 @@ bool handleSerial(tama::Input& in) {
                     static_cast<unsigned>(w.hz[2]));
       return false;
     }
+    // The boot banner scrolls past before a serial terminal can attach, so the
+    // one thing worth re-reading on demand gets its own command.
+    case 'f': reportOurFlash(); return false;
     case 'g': {
       Serial.print("best:");
       for (uint8_t i = 0; i < tama::minigameCount(); ++i) {
@@ -654,10 +690,16 @@ bool handleSerial(tama::Input& in) {
       return false;
     }
     case 'c': {
-      Serial.printf("comic: %u page(s), on page %u, error=%d\n",
-                    static_cast<unsigned>(app.comicPages()),
-                    static_cast<unsigned>(app.comicPage()),
-                    static_cast<int>(app.comicError()));
+      // A real page turn: decode the current page again into panel B's canvas
+      // and time it. Same work drawMain does, so the number means something.
+      const uint32_t t0 = micros();
+      const bool ok = tama::decodeComicPage(app.comicBytes(), app.comicLength(),
+                                            app.comicHeader(), app.comicPage(), g_canvasB.data());
+      const uint32_t us = micros() - t0;
+      Serial.printf("comic: %u page(s), page %u, error=%d, decode=%luus ok=%d, last=%luus\n",
+                    static_cast<unsigned>(app.comicPages()), static_cast<unsigned>(app.comicPage()),
+                    static_cast<int>(app.comicError()), static_cast<unsigned long>(us),
+                    ok ? 1 : 0, static_cast<unsigned long>(app.comicDecodeMicros()));
       return false;
     }
     case 'j': {
@@ -694,6 +736,18 @@ bool handleSerial(tama::Input& in) {
     // A / B choose the panel, t flips it 180, [ ] move it up/down, { } left/right.
     case 'A': g_tuningB = false; printDisplayConfig(); return false;
     case 'B': g_tuningB = true; printDisplayConfig(); return false;
+    // Compare the two gamma tables with your eyes. This is the one thing from
+    // displaylib_16bit_PICO worth having, and only a person looking at the panel
+    // can say which is better - so it is a switch, not a decision.
+    case 'V': {
+      g_gamma = g_gamma == tama::hal::GammaProfile::Generic
+                    ? tama::hal::GammaProfile::BlackTabTuned
+                    : tama::hal::GammaProfile::Generic;
+      panels.setGamma(g_gamma);
+      saveDisplayConfig();
+      Serial.printf("display: gamma=%s (persisted)\n", tama::hal::gammaProfileName(g_gamma));
+      return false;
+    }
     case 't': cycleRotation(); return false;
     case 'R': resetDisplayConfig(); return false;
     case 'T':
@@ -729,6 +783,7 @@ bool handleSerial(tama::Input& in) {
 
 void setup() {
   Serial.begin(115200);
+  reportOurFlash();
 
   pinMode(kJoySw, INPUT_PULLUP);
   pinMode(kLed, OUTPUT);
