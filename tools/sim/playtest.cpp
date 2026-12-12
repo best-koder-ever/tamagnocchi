@@ -234,6 +234,33 @@ int fieldDiff(const std::vector<uint16_t>& x, const std::vector<uint16_t>& y) {
   return n;
 }
 
+// The HUD band: the top of the panel, where every game puts its score. A change
+// up there is feedback the player can feel - a number that moved - as opposed to
+// the field, which is the game itself.
+int hudDiff(const std::vector<uint16_t>& x, const std::vector<uint16_t>& y) {
+  int n = 0;
+  for (int16_t row = 0; row < tama::kFieldTop; ++row) {
+    for (int16_t col = 0; col < tama::gfx::kPanelWidth; ++col) {
+      const size_t i = static_cast<size_t>(row) * tama::gfx::kPanelWidth + col;
+      if (x[i] != y[i]) ++n;
+    }
+  }
+  return n;
+}
+
+// A hash of the play field, for comparing two runs frame by frame without
+// holding 6 MB of pixels. A difference means the frames differ; a collision is
+// a 1-in-4-billion reason to look again by hand.
+uint32_t fieldHash(const std::vector<uint16_t>& px) {
+  uint32_t h = 2166136261u;
+  for (int16_t row = tama::kFieldTop; row <= tama::kFieldBottom; ++row) {
+    for (int16_t col = 0; col < tama::gfx::kPanelWidth; ++col) {
+      h = (h ^ px[static_cast<size_t>(row) * tama::gfx::kPanelWidth + col]) * 16777619u;
+    }
+  }
+  return h;
+}
+
 // Plays a game with `lag` frames of reaction delay: the autopilot still knows
 // what it is doing, but the input arrives as late as a person's would. The
 // perfect autopilot in the host tests proves a game is winnable in principle;
@@ -305,6 +332,114 @@ uint32_t playWithLag(Harness& h, int lag, int maxFrames, int reaction = kReactio
   return h.app.lastScore();
 }
 
+// --- how it feels, measured ------------------------------------------------
+// The probe answers "does it work". This answers "is it alive": how long a push
+// takes to show, how much of the time the picture is doing something, how long
+// the longest still stretch is, and whether the score arrives at a pace a person
+// can feel. None of it is a substitute for playing the thing - it is how to find
+// a game that is technically fine and feels dead without staring at it for
+// twenty seconds.
+struct Feel {
+  int responseFrames = -1;    // push to a visible difference
+  int alivePercent = 0;       // frames where the field changed at all
+  int longestStill = 0;       // frames of nothing changing, back to back
+  int firstScoreFrames = -1;  // until the number on screen moves
+  int feedbackPercent = 0;    // frames where the HUD changed
+  int seconds = 0;            // how long the run took
+};
+
+Feel measureFeel(uint8_t g) {
+  Feel feel;
+
+  // 1. A push, against a control doing nothing: the first frame the two differ
+  // is the first frame the player could see their input.
+  //
+  // The two runs have to be captured one after the other, never interleaved:
+  // makeMinigame() hands out a single shared instance, so two Apps playing the
+  // same game are playing the *same* game object and their frames are identical
+  // by construction. That is exactly what it did, and it reported that Maze
+  // Runner ignores the stick when it answers in one frame.
+  {
+    const int warmup = static_cast<int>(tama::app::kGameIntro * 30.0f) + 15;
+    const int kProbeFrames = 150;
+    std::vector<uint32_t> idleHashes;
+    {
+      Harness idle;
+      idle.start(g, 4242);
+      Keys none;
+      bool prev = false;
+      for (int f = 0; f < warmup; ++f) idle.frame(toInput(none, prev));
+      for (int f = 0; f < kProbeFrames; ++f) {
+        idle.frame(toInput(none, prev));
+        idleHashes.push_back(fieldHash(idle.bufB));
+      }
+    }
+    // All four directions, then the button, and the smallest answer. One
+    // direction may be a wall (Maze Runner's start cell can have no way right),
+    // and Beat Drop is a button game that the stick is not supposed to affect -
+    // asking only about the stick said "ignores the stick" about a game that
+    // responds to every press.
+    for (int d = 0; d < 5 && feel.responseFrames < 0; ++d) {
+      Keys k;
+      if (d == 0) k.right = true;
+      if (d == 1) k.left = true;
+      if (d == 2) k.up = true;
+      if (d == 3) k.down = true;
+      if (d == 4) k.button = true;
+      Harness pushed;
+      pushed.start(g, 4242);
+      Keys none;
+      bool prev = false;
+      for (int f = 0; f < warmup; ++f) pushed.frame(toInput(none, prev));
+      for (int f = 0; f < kProbeFrames; ++f) {
+        pushed.frame(toInput(k, prev));
+        if (fieldHash(pushed.bufB) != idleHashes[static_cast<size_t>(f)]) {
+          feel.responseFrames = f + 1;
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. A whole run played by the autopilot, sampled every frame.
+  Harness h;
+  h.start(g, 4242);
+  std::vector<uint16_t> previous = h.bufB;
+  int still = 0;
+  int alive = 0;
+  int feedback = 0;
+  int frames = 0;
+  const int intro = static_cast<int>(tama::app::kGameIntro * 30.0f);
+  std::vector<uint16_t> previousHud = h.bufB;
+  while (frames < 60 * 30) {
+    tama::Input want;
+    if (!h.app.gameInputForTest(want)) break;
+    h.frame(want);
+    ++frames;
+    if (frames > intro) {
+      if (fieldDiff(previous, h.bufB) > 0) {
+        ++alive;
+        still = 0;
+      } else {
+        ++still;
+        if (still > feel.longestStill) feel.longestStill = still;
+      }
+      if (hudDiff(previousHud, h.bufB) > 0) {
+        ++feedback;
+        if (feel.firstScoreFrames < 0) feel.firstScoreFrames = frames - intro;
+      }
+    }
+    previous = h.bufB;
+    previousHud = h.bufB;
+    if (h.app.gameOverForTest()) break;
+  }
+  const int played = frames > intro ? frames - intro : 1;
+  feel.alivePercent = alive * 100 / played;
+  feel.feedbackPercent = feedback * 100 / played;
+  feel.seconds = played / 30;
+  return feel;
+}
+
 int indexOfGame(const char* name) {
   if (name == nullptr) return -1;
   for (uint8_t i = 0; i < kShortCount; ++i) {
@@ -336,12 +471,14 @@ int main(int argc, char** argv) {
   const char* script = nullptr;
   bool both = false;
   bool probe = false;
+  bool review = false;
   int atFrame = -1;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dumpGame = argv[++i];
     else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];
     else if (std::strcmp(argv[i], "--both") == 0) both = true;
     else if (std::strcmp(argv[i], "--probe") == 0) probe = true;
+    else if (std::strcmp(argv[i], "--review") == 0) review = true;
     else if (std::strcmp(argv[i], "--at") == 0 && i + 1 < argc) atFrame = std::atoi(argv[++i]);
     else if (std::strcmp(argv[i], "--list") == 0) {
       for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
@@ -349,6 +486,31 @@ int main(int argc, char** argv) {
       }
       return 0;
     }
+  }
+
+  if (review) {
+    // Thresholds are what "feels alive" means numerically, and they are stated
+    // so a failure says which one broke rather than "it looks bad".
+    std::printf("%-14s %5s %6s %6s %6s %6s  %s\n", "game", "in", "alive", "still",
+                "first", "hud", "verdict");
+    std::printf("%-14s %5s %6s %6s %6s %6s\n", "", "frm", "%", "frm", "frm", "%");
+    for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
+      const Feel feel = measureFeel(g);
+      std::string verdict;
+      if (feel.alivePercent < 20) verdict += "dead picture; ";
+      if (feel.longestStill > 12) verdict += "long still stretch; ";
+      if (feel.responseFrames < 0) verdict += "ignores every input; ";
+      if (feel.firstScoreFrames < 0 || feel.firstScoreFrames > 4 * 30) verdict += "no feedback early; ";
+      if (verdict.empty()) verdict = "fine";
+      std::printf("%-14s %5d %5d%% %6d %6d %5d%%  %s\n", tama::minigameName(g),
+                  feel.responseFrames, feel.alivePercent, feel.longestStill,
+                  feel.firstScoreFrames, feel.feedbackPercent, verdict.c_str());
+    }
+    std::printf("\nThresholds: a push shows within 6 frames (200 ms), the picture changes on at\n"
+                "least 20%% of frames, never for more than 12 frames at once (0.4 s), and the\n"
+                "score moves within 4 s. These are not fun - they are the floor below which a\n"
+                "game looks broken even when it works.\n");
+    return 0;
   }
 
   if (probe) {

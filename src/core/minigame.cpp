@@ -583,6 +583,7 @@ class SimonSqueak final : public Minigame {
     phase_ = Phase::Show;
     flash_ = 0.0f;
     since_ = 0.0f;
+    t_ = 0.0f;
     timeLeft_ = kSeconds;
     score_ = 0;
     streak_ = 0;
@@ -603,6 +604,7 @@ class SimonSqueak final : public Minigame {
       return;
     }
 
+    t_ += dt;
     if (phase_ == Phase::Show) {
       since_ += dt;
       // Flash each note in turn: it lights the quadrant and holds the pitch.
@@ -693,8 +695,19 @@ class SimonSqueak final : public Minigame {
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
     gfx::drawTextCentred(c, buf, 64, 4, gfx::rgb565(240, 236, 220), 2);
+    // Whose turn it is, and a pulse so the screen is never still while the
+    // player is thinking: 23% of frames used to change, and a still screen in a
+    // waiting game reads as a frozen game.
+    const bool myTurn = phase_ == Phase::Wait;
+    const float beat = 0.5f + 0.5f * sinf(t_ * 6.0f);
+    const uint16_t turnColour = myTurn
+                                    ? gfx::rgb565(150, static_cast<uint8_t>(200 + 40 * beat), 160)
+                                    : gfx::rgb565(140, 136, 156);
+    gfx::drawTextCentred(c, myTurn ? "your turn" : "listen", 64, 146, turnColour, 1);
+    const int16_t pulse = static_cast<int16_t>(4 + 10 * beat);
+    c.rect(static_cast<int16_t>(64 - pulse), 142, static_cast<int16_t>(2 * pulse), 2, turnColour);
     snprintf(buf, sizeof buf, "%u notes", static_cast<unsigned>(length_));
-    gfx::drawTextCentred(c, buf, 64, 146, gfx::rgb565(160, 156, 176), 1);
+    gfx::drawText(c, buf, 4, 4, gfx::rgb565(160, 156, 176), 1);
   }
 
   bool finished() const override { return finished_; }
@@ -756,6 +769,7 @@ class SimonSqueak final : public Minigame {
   Phase phase_ = Phase::Show;
   float flash_ = 0.0f;
   float since_ = 0.0f;
+  float t_ = 0.0f;        // run clock, for the "your turn" pulse
   float timeLeft_ = kSeconds;
   uint32_t score_ = 0;
   uint8_t streak_ = 0;
@@ -791,6 +805,7 @@ class WhiskerReflex final : public Minigame {
     lastDir_ = 0;
     flash_ = 0.0f;
     hit_ = false;
+    t_ = 0.0f;
   }
 
   void update(const Input& in, float dt) override {
@@ -803,6 +818,7 @@ class WhiskerReflex final : public Minigame {
       return;
     }
     if (flash_ > 0.0f) flash_ -= dt;
+    t_ += dt;
 
     if (target_ == 0) {   // between cues: let the hand come back to centre
       since_ -= dt;
@@ -848,8 +864,12 @@ class WhiskerReflex final : public Minigame {
     const uint16_t lit = gfx::rgb565(250, 214, 130);
     c.fill(gfx::rgb565(34, 28, 32));
 
-    // The face, so the whiskers belong to something.
-    c.circle(64, 80, 22, gfx::rgb565(198, 168, 148));
+    // The face, so the whiskers belong to something - and it breathes. A reflex
+    // game spends most of its time waiting for the next cue, and a completely
+    // still screen between cues reads as "it has stopped working"; the review
+    // tool measured 17% of frames changing and called it a dead picture.
+    const int16_t breathe = static_cast<int16_t>(1.0f + 0.5f * (1.0f + sinf(t_ * 2.6f)));
+    c.circle(64, 80, static_cast<int16_t>(21 + breathe), gfx::rgb565(198, 168, 148));
     c.circle(56, 74, 4, gfx::rgb565(36, 30, 30));
     c.circle(72, 74, 4, gfx::rgb565(36, 30, 30));
     c.circle(64, 84, 3, gfx::rgb565(232, 158, 168));
@@ -864,9 +884,15 @@ class WhiskerReflex final : public Minigame {
     for (uint8_t i = 0; i < 4; ++i) {
       const bool on = target_ == static_cast<int8_t>(i + 1);
       const uint16_t col = on ? lit : dim;
-      c.line(64, 80, cx[i], cy[i], col);
-      c.circle(cx[i], cy[i], on ? 8 : 5, col);
-      if (on) c.circle(cx[i], cy[i], 3, gfx::rgb565(255, 250, 230));
+      // The waiting whiskers quiver, one pixel, out of phase: it costs nothing
+      // and it is the difference between a drawing and a rat.
+      const int16_t quiver = static_cast<int16_t>((i & 1) ? (sinf(t_ * 7.0f + i) > 0 ? 1 : 0)
+                                                          : (sinf(t_ * 7.0f + i) > 0 ? 0 : 1));
+      const int16_t bx = static_cast<int16_t>(cx[i] + ((i == 2 || i == 3) ? quiver : 0));
+      const int16_t by = static_cast<int16_t>(cy[i] + ((i == 0 || i == 2) ? quiver : 0));
+      c.line(64, 80, bx, by, col);
+      c.circle(bx, by, on ? 8 : 5, col);
+      if (on) c.circle(bx, by, 3, gfx::rgb565(255, 250, 230));
       // Labels go above the top bulb and below the other three. Beside them
       // does not fit: "right" is 25 px wide and the bulb is 16 px from the edge,
       // so it was drawn two pixels off the panel.
@@ -887,6 +913,22 @@ class WhiskerReflex final : public Minigame {
                                                : gfx::rgb565(240, 150, 150))
                                        : gfx::rgb565(150, 140, 140),
                          1);
+
+    // How long is left to answer. Without it the player has no idea whether the
+    // whisker is about to drop, and a game of pure guesswork about timing is
+    // not a reflex game - it is a coin toss.
+    const int16_t barY = 138;
+    c.rect(14, barY, 100, 4, gfx::rgb565(58, 50, 54));
+    if (target_ != 0) {
+      const float left = 1.0f - since_ / kWindow;
+      const int16_t width = static_cast<int16_t>(100.0f * (left < 0.0f ? 0.0f : left));
+      if (width > 0) {
+        const uint16_t bar = left > 0.5f   ? gfx::rgb565(150, 230, 150)
+                             : left > 0.2f ? gfx::rgb565(240, 214, 120)
+                                           : gfx::rgb565(240, 120, 120);
+        c.rect(14, barY, width, 4, bar);
+      }
+    }
   }
 
   bool finished() const override { return finished_; }
@@ -935,6 +977,7 @@ class WhiskerReflex final : public Minigame {
   uint16_t misses_ = 0;
   bool finished_ = false;
   int8_t target_ = 0;
+  float t_ = 0.0f;        // run clock, for the breathing and the quiver
   float since_ = 0.0f;
   float flash_ = 0.0f;
   bool hit_ = false;

@@ -53,6 +53,7 @@ tools/play.sh --dump cheese    # one frame of one game, as text
 tools/play.sh --script cheese "r:60 u:8 r:8"   # drive it, then dump
 tools/play.sh --probe          # three player models, see below
 tools/play.sh --list
+tools/play.sh --review   # how it feels: input latency, dead air, feedback
 ```
 
 This exists because the host tests played the games with a perfect autopilot and
@@ -66,6 +67,13 @@ it *feels* like anything. `--probe` prints, for every game:
 | `hands` | sees instantly, stick has weight (2-4 frames) | the fairness gate: under 80% of `perfect` means an ordinary hand cannot play it; asserted by `testGamesArePlayableByAHand` |
 | `eyes` | as above plus 300 ms of reaction, no anticipation | diagnostic only: this model holds full deflection until it arrives, so it overshoots a steering game for ever where a person eases off. For a reflex game it is the number that matters |
 | `perfect` | every frame optimal | the baseline |
+
+`--review` asks the other question: not "does it work" but "is it alive". It
+measures how long a push takes to show, what fraction of frames change at all,
+the longest still stretch, and how soon the score moves. It is what caught
+Whisker Reflex being a dead picture and Simon Squeak sitting still for
+three-quarters of its run. The thresholds and the changes they produced are in
+[game-feel.md](game-feel.md).
 
 The probe measures after the instruction card clears, because the game is paused
 while it is up: measuring before that reports that a push moves nothing.

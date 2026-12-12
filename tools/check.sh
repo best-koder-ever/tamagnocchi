@@ -29,6 +29,7 @@ g++ -std=c++17 -Wall -Wextra -Iinclude \
     src/core/shop.cpp src/core/save.cpp src/core/session.cpp src/core/song.cpp \
     src/core/comic.cpp tools/sim/playtest.cpp -o build/playtest
 ./build/playtest --probe
+./build/playtest --review
 
 echo
 echo "== pico build =="
