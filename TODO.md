@@ -8,11 +8,11 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
 
 Where things stand, so tomorrow does not start by guessing.
 
-- **Everything is committed**, tip `b80337f`. `tools/check.sh` is green: 623
-  host checks, ten golden images (including the comic reader), the playable
-  simulator and its probe, and the pico build.
+- **Everything is committed.** `tools/check.sh` is green: 705 host checks, eleven
+  golden images (including the comic reader and its chooser), the playable
+  simulator, its probe and its feel review, and the pico build.
 - **The board is on the product firmware**, on the home screen, at 30 fps:
-  `GOV p50=15000us p99=24000us over=0 level=0`.
+  `GOV p50=14000us p99=24000us over=1/2075 level=0`.
 - **Eight minigames and a comic reader**, all measured. `tools/play.sh --probe`
   is the fastest way to see whether a game is still playable; the numbers are in
   [minigames.md](docs/minigames.md).
@@ -24,7 +24,14 @@ Where things stand, so tomorrow does not start by guessing.
 - **Best scores** are per game, in the save record, shown on the games list title
   and as "new best!" on the result. `g` over serial prints the table - verified on
   the board that Beat Drop=90 survives a reboot.
-- **Serial quick reference:** `s` state (+`GOV`), `g` bests, `c` comic, `m` music, `j` stick
+- **The rat plays too:** panel A leans with the stick, and a happy rat lifts a
+  run's pay by up to 20% - only ever a bonus, and never the score, so petting
+  cannot buy a high score. The result screen says where the extra coins came
+  from.
+- **Comics:** up to eight on the card, a chooser when there is more than one, and
+  `C` over serial copies the built-in one so the chooser can be tested without a
+  card reader.
+- **Serial quick reference:** `s` state (+`GOV`), `g` bests, `c` comic, `C` copy a comic, `m` music, `j` stick
   watch, `b` button, `u d l r` stick, `0`-`5` effects, `+`/`-` volume, `R` reset.
   Holding left needs a burst: `s.write(b'l'*45)`.
 - **Flashing:** `pio run -e pico`, then a 1200-baud touch on `/dev/ttyACM0` and
@@ -33,12 +40,11 @@ Where things stand, so tomorrow does not start by guessing.
 
 ### Tomorrow, in order
 
-1. **Make the games be about the rat.** The strongest complaint from real owners
-   is "I feel much more like an observer than an active player": the toy is a pet
-   with an arcade beside it. The games should feed the pet and the pet should show
-   up in the games - see docs/game-feel.md for the quotes.
-2. **A chooser for comics.** The reader opens the first `.tbc` it finds; the card
-   can hold several and the format already has room for them.
+1. **Make the games be about the rat.** Partly done: the rat leans with the stick
+   on panel A, and a cared-for rat lifts a run's pay by up to 20% (never less,
+   never the score). Still missing: a game whose *rules* change with the pet.
+2. ~~A chooser for comics.~~ Done: up to eight, `Menu -> Comics` lists them and
+   the app keeps only the names.
 3. **Panel-by-panel timing** for comics, so the toy can play a story itself.
 4. A **funeral and a graveyard** of past rats, if there is time: the most
    up-voted wish from the same threads (54 points) and cheap on the card.
