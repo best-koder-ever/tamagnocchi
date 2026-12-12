@@ -251,12 +251,29 @@ Ordered by fun per hour of work. Costs are rough and all small.
       RLE pages decoded straight into the panel canvas, a sample comic drawn by
       the generator and installed to the card on first boot. Format, licence
       rules and limits in [comics.md](docs/comics.md).
-- [ ] A chooser for several comics: the reader opens the first `.tbc` it finds.
-- [ ] High scores kept per game in the save record, shown on the game list.
+- [x] A chooser for several comics, from Menu -> Comics.
+- [x] High scores kept per game in the save record, shown on the game list.
 - [ ] More mini-games. Next judged against portrait: whatever the toy is
       missing; the comic reader is the current milestone.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
+
+## Bright colours only
+
+Both panels are cheap TN. Off-axis the mid-tones wash out long before white
+does, so the app no longer uses grey text or dark grey fills anywhere: text is
+white, panels are black, and every accent is saturated. `TextGuard` samples the
+canvas under each text box and records the worst contrast it actually drew, and
+a test fails below 140. That check caught three real overlaps.
+
+- [ ] **Move the backlight wire.** The module `LED` pin is tied to 3V3, so the
+      brightness setting changes the PWM duty and nothing else - which is why
+      the stick looks dead on the calibration screen. TFT A `LED` -> GP8,
+      TFT B `LED` -> GP9. The screen now says `led on 3v3` for as long as this
+      is true.
+- [ ] Judge the two gamma tables with eyes; they only touch mid-tones, so they
+      are invisible on flat UI - use the calibration pattern (hold the button at
+      power-on).
 
 ## Small jobs that keep biting
 
