@@ -93,6 +93,15 @@ frame. With the 6.5 KB file read at the measured ~1 MB/s, a page turn is about
 8.5 ms of work before the panel refresh - and the refresh is spread over frames
 by the row budget.
 
+## Why the gamma switch looked like it did nothing
+
+It was tested against the app's own UI, which is flat, saturated colour. A gamma
+curve changes *mid-tones*; on a solid `0xFFFF` or a solid brand colour there is
+almost nothing to see. The fix is a calibration screen (hold the action button at
+power-on): sixteen grey steps, three colour ramps, four flat reference patches and
+four corner markers, which is where a curve - and a bad viewing angle - actually
+show. `V` or the button swaps the table while you look at it.
+
 ## Not adopted, and why
 
 - **A full-screen framebuffer** (the "advanced buffer mode" idea): two 128x160

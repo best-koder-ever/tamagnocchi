@@ -15,6 +15,7 @@
 #include "core/governor.h"
 #include "core/save.h"
 #include "app/builtin_comic.h"
+#include "hal/backlight.h"
 #include "hal/flashid.h"
 #include "app/builtin_songs.h"
 #include "core/song.h"
@@ -50,6 +51,12 @@ constexpr const char* kDisplayCfg = "/tama/display.txt";
 // Which gamma table the panels are using. Persisted in the same file, as a
 // seventh number, so an older config (six numbers) reads as profile 0.
 tama::hal::GammaProfile g_gamma = tama::hal::GammaProfile::Generic;
+// Backlight. Pins only work after the module's LED wire is moved off 3V3; until
+// then this writes to a pin nothing is listening to, which is harmless.
+constexpr int8_t kBacklightA = 8;
+constexpr int8_t kBacklightB = 9;
+tama::hal::Backlight g_backlight;
+bool g_calibrate = false;   // the calibration pattern instead of the app
 
 // The frame interval for the diagnostic tuner, which redraws both panels in
 // full every frame and so cannot hold 30 fps. The product loop asks the
@@ -406,14 +413,18 @@ void loadDisplayConfig() {
   int rotB = tama::hal::kPortraitA;
   int dxA = 0, dyA = 0, dxB = 0, dyB = 0;
   int gamma = 0;
-  const int fields =
-      sscanf(buf, "%d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB, &gamma);
+  int bright = 60;
+  const int fields = sscanf(buf, "%d %d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB,
+                            &gamma, &bright);
   if (fields < 6) {
     Serial.println("display: config unreadable, using defaults");
     return;
   }
   g_gamma = gamma == 1 ? tama::hal::GammaProfile::BlackTabTuned : tama::hal::GammaProfile::Generic;
   panels.setGamma(g_gamma);
+  if (fields >= 8 && bright >= 0 && bright <= 100) {
+    g_backlight.setLevel(static_cast<uint8_t>(bright));
+  }
   // A config written by an older build could name a landscape rotation, which
   // would silently wrap the bottom of the canvas onto the top. Refuse it.
   auto portrait = [](int r) {
@@ -437,12 +448,13 @@ void saveDisplayConfig() {
   FsFile f;
   if (!f.open(kDisplayCfg, O_WRONLY | O_CREAT | O_TRUNC)) return;
   char buf[64];
-  const int n = snprintf(buf, sizeof buf, "%u %u %d %d %d %d %u\n",
+  const int n = snprintf(buf, sizeof buf, "%u %u %d %d %d %d %u %u\n",
                          static_cast<unsigned>(panels.a().rotation()),
                          static_cast<unsigned>(panels.b().rotation()),
                          panels.a().offsetX(), panels.a().offsetY(), panels.b().offsetX(),
                          panels.b().offsetY(),
-                         g_gamma == tama::hal::GammaProfile::BlackTabTuned ? 1u : 0u);
+                         g_gamma == tama::hal::GammaProfile::BlackTabTuned ? 1u : 0u,
+                         static_cast<unsigned>(g_backlight.level()));
   f.write(buf, n);
   f.close();
 }
@@ -525,6 +537,71 @@ void nudge(int16_t dx, int16_t dy) {
 // bottom, an arrow pointing up, and row ticks with numbers. If a panel is
 // offset or flipped, this shows exactly how, instead of leaving you to guess
 // from a drawing of a rat.
+// A calibration pattern, for judging things a person has to look at: the two
+// gamma tables, the viewing angle, and how evenly the backlight sits behind the
+// panel.
+//
+// The gamma switch looked like it did nothing, and that is the pattern's fault
+// for not existing earlier: the app's own UI is flat, saturated colour, and a
+// gamma curve changes *mid-tones*. On a solid 0xFFFF or a solid brand colour
+// there is almost nothing to see. Here there are sixteen grey steps, three
+// colour ramps, and four flat reference patches, which is where a curve shows.
+void drawCalibration(tama::gfx::Canvas& c) {
+  c.fill(tama::gfx::kBlack);
+
+  // Title, so it is obvious which screen this is and which panel.
+  c.rect(0, 0, tama::gfx::kPanelWidth, 12, tama::gfx::rgb565(60, 60, 70));
+  tama::gfx::drawTextCentred(c, "calibrate", 64, 2, tama::gfx::kWhite, 1);
+
+  // Sixteen grey steps across the width, 3 rows each: the band where gamma
+  // lives. A wrong curve crushes the dark half or washes out the light half.
+  const int16_t rampTop = 14;
+  const int16_t stepW = tama::gfx::kPanelWidth / 16;
+  for (int16_t i = 0; i < 16; ++i) {
+    const uint8_t v = static_cast<uint8_t>(i * 17);   // 0, 17, ... 255
+    c.rect(static_cast<int16_t>(i * stepW), rampTop, stepW, 26, tama::gfx::rgb565(v, v, v));
+  }
+
+  // Three colour ramps, one per channel, 6 rows each.
+  for (int16_t i = 0; i < 16; ++i) {
+    const uint8_t v = static_cast<uint8_t>(i * 17);
+    const int16_t x = static_cast<int16_t>(i * stepW);
+    c.rect(x, 42, stepW, 6, tama::gfx::rgb565(v, 0, 0));
+    c.rect(x, 49, stepW, 6, tama::gfx::rgb565(0, v, 0));
+    c.rect(x, 56, stepW, 6, tama::gfx::rgb565(0, 0, v));
+  }
+
+  // Flat reference patches: black, white, and the two colours the app uses most.
+  // If these shift between gamma settings, the setting is doing something.
+  const uint16_t patches[5] = {tama::gfx::kBlack, tama::gfx::rgb565(128, 128, 128),
+                               tama::gfx::kWhite, tama::gfx::rgb565(242, 198, 92),
+                               tama::gfx::rgb565(26, 24, 36)};
+  for (int16_t i = 0; i < 5; ++i) {
+    c.rect(static_cast<int16_t>(4 + i * 24), 66, 22, 22, patches[i]);
+    c.frameRect(static_cast<int16_t>(4 + i * 24), 66, 22, 22, tama::gfx::rgb565(90, 90, 90));
+  }
+
+  // Full-width white-on-black text at both ends: legibility is what a bad
+  // viewing angle destroys first, and it degrades with the angle, not the curve.
+  tama::gfx::drawTextCentred(c, "the rat sat", 64, 96, tama::gfx::kWhite, 2);
+
+  // Edge markers. If these are washed out or inverted, the panel is being looked
+  // at from the wrong side - which is the one thing a gamma table cannot fix.
+  c.rect(0, 118, 6, 6, tama::gfx::kWhite);
+  c.rect(tama::gfx::kPanelWidth - 6, 118, 6, 6, tama::gfx::kWhite);
+  c.rect(0, tama::gfx::kPanelHeight - 6, 6, 6, tama::gfx::kWhite);
+  c.rect(tama::gfx::kPanelWidth - 6, tama::gfx::kPanelHeight - 6, 6, 6, tama::gfx::kWhite);
+
+  char buf[24];
+  snprintf(buf, sizeof buf, "%s %u%%", g_gamma == tama::hal::GammaProfile::BlackTabTuned
+                                          ? "blacktab"
+                                          : "generic",
+           static_cast<unsigned>(g_backlight.level()));
+  tama::gfx::drawTextCentred(c, buf, 64, 130, tama::gfx::rgb565(160, 160, 170), 1);
+  tama::gfx::drawTextCentred(c, "V gamma  < > bright", 64, 144,
+                             tama::gfx::rgb565(120, 120, 130), 1);
+}
+
 void drawDiagnostic(tama::gfx::Canvas& c, const char* name) {
   c.fill(tama::gfx::rgb565(16, 16, 24));
 
@@ -748,6 +825,21 @@ bool handleSerial(tama::Input& in) {
       Serial.printf("display: gamma=%s (persisted)\n", tama::hal::gammaProfileName(g_gamma));
       return false;
     }
+    // The calibration pattern: the screen where a gamma change is visible.
+    case 'P':
+      g_calibrate = !g_calibrate;
+      Serial.printf("calibrate %s (V gamma, < > brightness)\n", g_calibrate ? "on" : "off");
+      return false;
+    case '<':
+      g_backlight.setLevel(tama::hal::backlightStep(g_backlight.level(), -1));
+      saveDisplayConfig();
+      Serial.printf("backlight %u%%\n", static_cast<unsigned>(g_backlight.level()));
+      return false;
+    case '>':
+      g_backlight.setLevel(tama::hal::backlightStep(g_backlight.level(), 1));
+      saveDisplayConfig();
+      Serial.printf("backlight %u%%\n", static_cast<unsigned>(g_backlight.level()));
+      return false;
     case 't': cycleRotation(); return false;
     case 'R': resetDisplayConfig(); return false;
     case 'T':
@@ -792,6 +884,8 @@ void setup() {
   SPI.setSCK(kTftSck);
   SPI.setTX(kTftMosi);
   panels.begin();
+  g_backlight.begin(kBacklightA, kBacklightB);
+  g_backlight.setLevel(60);
   buzzer.begin(kSpeaker);
   buzzer.setVolume(50);   // the PAM8403 is loud; start well below full
 
@@ -812,6 +906,24 @@ void setup() {
   app.begin(micros());
   if (g_mounted && g_comicCount > 0) loadComic(0);
   loadSave();
+
+  // Hold the action button while powering on for the calibration pattern. It is
+  // device-only on purpose: the point of that screen is to be looked at, and
+  // needing a laptop to reach it defeats it.
+  {
+    uint32_t low = 0;
+    const uint32_t start = millis();
+    while (millis() - start < 900) {
+      if (digitalRead(kJoySw) == LOW) {
+        low += 10;
+      } else if (low > 0) {
+        low = 0;
+      }
+      delay(10);
+      if (low >= 500) break;
+    }
+    if (low >= 500) g_calibrate = true;
+  }
 
   // Hold the stick up while powering on to enter display tuning. Checked over a
   // second so a stick resting slightly off-centre cannot trigger it.
@@ -907,6 +1019,37 @@ void loop() {
     drawDiagnostic(g_canvasA, "A");
     drawDiagnostic(g_canvasB, "B");
     drawTuneOverlay(g_canvasB);
+    panels.presentBoth(g_canvasA, g_canvasB);
+    delayMicroseconds(kFrameUs);
+    return;
+  }
+
+  if (g_calibrate) {
+    // Operable from the device, not just from a serial terminal, because this is
+    // the screen you look at with the toy in your hand: the stick is brightness
+    // and the button swaps the gamma table.
+    static uint8_t lastLevel = g_backlight.level();
+    static bool held = false;
+    if (in.pressed) {
+      g_gamma = g_gamma == tama::hal::GammaProfile::Generic
+                    ? tama::hal::GammaProfile::BlackTabTuned
+                    : tama::hal::GammaProfile::Generic;
+      panels.setGamma(g_gamma);
+      saveDisplayConfig();
+    }
+    if (in.y >= 40 || in.y <= -40) {
+      if (!held) {
+        g_backlight.setLevel(tama::hal::backlightStep(g_backlight.level(), in.y > 0 ? 1 : -1, 5));
+        saveDisplayConfig();
+        held = true;
+      }
+    } else {
+      held = false;
+    }
+    if (g_backlight.level() != lastLevel) lastLevel = g_backlight.level();
+
+    drawCalibration(g_canvasA);
+    drawCalibration(g_canvasB);
     panels.presentBoth(g_canvasA, g_canvasB);
     delayMicroseconds(kFrameUs);
     return;

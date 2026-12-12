@@ -1152,3 +1152,54 @@ TAG:            nothing in view
 One line per event, no acknowledgement: if the Pico misses one, the next frame
 repeats it. The Pico needs no parser beyond splitting on `:` and newline, and
 the pet keeps running even if the camera board is unplugged.
+
+## The backlight is on 3V3, which is why it is too bright
+
+Both modules come with their `LED` pin tied to 3V3. Nothing can turn it down, so
+the panel runs at full glare, the light bleeds out of the sides of the light
+guide, and there is no "off" - which a pet toy wants at night.
+
+**The one-wire fix.** Each module's `LED` pin moves from 3V3 to its own free GPIO:
+
+| Module | From | To |
+| --- | --- | --- |
+| TFT A | 3V3 | **GP8** |
+| TFT B | 3V3 | **GP9** |
+
+Two pins rather than one shared: a module backlight draws about 20 mA, and two
+of them off one pin is at the edge of what the RP2040 will source. `VCC` stays on
+3V3 - only the LED moves.
+
+Firmware side, already done: `hal::backlight` drives both pins with PWM at
+20 kHz (above hearing, because a dimmed LED can buzz), maps level 0-100 to duty
+with a square curve so the slider feels even rather than "bright, bright,
+bright, dim", and persists the level in `/tama/display.txt`. Controls:
+
+- **hold the action button while plugging in** → the calibration screen
+- stick up / down → brightness (in 5 % steps)
+- the button → swap gamma tables
+- or from serial: `P` calibration, `<` / `>` brightness, `V` gamma
+
+Until the wires are moved, brightness does nothing - the LED is still on 3V3 -
+and that is harmless rather than broken: the firmware is writing to a pin that
+nothing is listening to.
+
+## The viewing angle is what a TN panel is
+
+These are TN panels, not IPS. Expect a narrow cone: roughly 45 degrees from
+above, under 20 from below, and colour inversion at the extremes. No gamma table
+fixes that.
+
+What helps, in order of how much:
+
+1. **Look at the calibration screen** (hold the button at power-on). The four
+   white corner markers are the test: if they wash out or invert, the panel is
+   being viewed from the wrong side.
+2. **Try the other rotation.** `t` over serial cycles 0 and 2, which is 180
+   degrees. On a TN panel the good cone is not symmetric top-to-bottom, so one
+   orientation is always better than the other for how the toy is held.
+3. **Turn the brightness down.** Bleed and wash-out both scale with how hard the
+   LED is driven, so the one-wire fix above improves the viewing angle
+   *perceptually* as well as the glare.
+4. **Keep the UI high-contrast.** The interface is already dark-background,
+   bright-foreground, which degrades last as the angle worsens.

@@ -29,6 +29,7 @@
 #include "app/builtin_comic.h"
 #include "core/comic.h"
 #include "hal/flashid.h"
+#include "hal/backlight.h"
 #include "hal/gamma.h"
 #include "core/minigame.h"
 #include "core/shop.h"
@@ -1902,6 +1903,45 @@ void testAppComic() {
 // are only worth having if they are actually different from what the panel runs
 // now. A typo that made them identical would leave the switch doing nothing and
 // looking like a broken command.
+// The backlight is 0-100 in, 0-255 out, and the mapping has to be monotonic,
+// reach both ends, and never wrap. A brightness control that jumps from off to
+// full is a way to blind yourself in the dark.
+void testBacklightMapping() {
+  section("display: the backlight level maps to a duty, and stops at the ends");
+
+  using tama::hal::backlightDuty;
+  using tama::hal::backlightStep;
+
+  check(backlightDuty(0) == 0, "0 is off");
+  check(backlightDuty(100) == 255, "100 is full");
+  check(backlightDuty(200) == 255, "past the top clamps instead of wrapping");
+
+  uint8_t previous = 0;
+  bool monotonic = true;
+  for (uint8_t level = 0; level <= 100; ++level) {
+    const uint8_t duty = backlightDuty(level);
+    if (duty < previous) monotonic = false;
+    previous = duty;
+  }
+  check(monotonic, "and it never goes backwards as the level rises");
+
+  // Perceptual, not linear: half the slider must be well below half the light,
+  // because a linear duty reads as "bright, bright, bright, slightly dimmer".
+  const uint8_t half = backlightDuty(50);
+  char msg[96];
+  snprintf(msg, sizeof msg, "half the level is under half the duty (%u of 255)",
+           static_cast<unsigned>(half));
+  check(half * 2 < 255, msg);
+  check(half > 40, "but it is still a usable amount of light");
+
+  check(backlightStep(0, -1) == 0, "stepping down from off stays off");
+  check(backlightStep(100, 1) == 100, "stepping up from full stays full");
+  check(backlightStep(60, 1) == 70, "one step up is ten");
+  check(backlightStep(60, -1) == 50, "one step down is ten");
+  check(backlightStep(5, -1) == 0, "a step near the bottom does not wrap");
+  check(backlightStep(95, 1) == 100, "and neither does one near the top");
+}
+
 void testGammaProfiles() {
   section("display: two gamma profiles, and they differ");
 
@@ -3020,6 +3060,7 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testBacklightMapping();
   testGammaProfiles();
   testFlashIdentity();
   testRatFitsPanel();
