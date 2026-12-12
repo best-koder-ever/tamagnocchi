@@ -28,6 +28,10 @@ acknowledged, and it is deliberate: everything else is optional.
 result screen, so a score the player just earned is still seen. It fires as soon
 as they leave.
 
+**Burying lands you in the yard**, not back at the pet. Dropping the player
+straight onto a brand-new rat makes the old one look replaced, which is the exact
+feeling the graveyard exists to avoid. The grave just dug is the top row.
+
 **The name is the biggest thing on the panel.** At scale 3 it is the only word
 on that screen that means anything. Names come from a fixed list of 24, chosen
 by a counter, because the toy has a joystick and one button and no keyboard. The

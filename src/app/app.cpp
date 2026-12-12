@@ -201,7 +201,11 @@ void App::bury() {
   ++ratsBorn_;
   pet_.reset();
   nameNewRat();
-  screen_ = Screen::Home;
+  // Land in the yard rather than back at the pet. The point of burying is to see
+  // the row you have added to: dropping the player straight onto a brand-new rat
+  // makes the old one look replaced, which is the exact feeling this exists to
+  // avoid.
+  screen_ = Screen::Graveyard;
   sel_ = 0;
   game_ = nullptr;
   note("rest well");

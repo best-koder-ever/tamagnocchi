@@ -2237,7 +2237,8 @@ void testTheFuneralHappensOnce() {
   press.pressed = true;
   app.tick(1.0f / 30.0f, press);
 
-  check(app.screen() == Screen::Home, "one press buries the rat and returns home");
+  check(app.screen() == Screen::Graveyard, "one press buries the rat and shows the yard");
+  check(app.selection() == 0, "with the grave just dug at the top");
   check(app.pet().isAlive(), "and a new rat is alive");
   check(app.pet().hearts() == app.pet().config().maxHearts, "at full health");
   check(app.graveyard().count() == 1, "the old one is in the yard");
@@ -2253,12 +2254,13 @@ void testTheFuneralHappensOnce() {
   // The funeral must not re-fire: a buried rat is gone from the pet, so nothing
   // should keep dragging the player back to the grave.
   for (int i = 0; i < 10; ++i) app.tick(1.0f / 30.0f, tama::Input{});
-  check(app.screen() == Screen::Home, "the funeral does not repeat");
+  check(app.screen() == Screen::Graveyard, "the funeral does not repeat");
   check(app.graveyard().count() == 1, "and no second grave appears");
 
   // A second death adds a second grave, newest first.
   app.forceGoneForTest();
   app.tick(1.0f / 30.0f, tama::Input{});
+  check(app.screen() == Screen::Funeral, "and dying again brings the funeral back");
   app.tick(1.0f / 30.0f, press);
   check(app.graveyard().count() == 2, "a second rat gets its own grave");
   check(std::strcmp(app.graveyard().at(0).name, nameAfter) == 0, "newest first");

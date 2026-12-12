@@ -280,6 +280,11 @@ long it lived, the stage it reached, the day, and how well it was cared for.
   are now wired: one free revive per day, then medicine. Without this the funeral
   was a trap rather than a loss.
 
+- [ ] **One 56 ms frame at a burial.** The grave file and the save are written
+      back to back when a rat is buried, and the governor records
+      `max=56365us over=2`. It happens on a static screen, so nothing is seen,
+      but it is the worst frame in the toy and the two writes could be one.
+
 ## Bright colours only
 
 Both panels are cheap TN. Off-axis the mid-tones wash out long before white
