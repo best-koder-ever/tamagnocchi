@@ -405,7 +405,7 @@ class TailChase final : public Minigame {
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
     gfx::drawText(c, buf, 4, 4, kHudInk, 1);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, 104, 4, gfx::rgb565(180, 176, 166), 1);
+    gfx::drawText(c, buf, 104, 4, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }

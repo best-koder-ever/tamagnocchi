@@ -32,6 +32,11 @@ g++ -std=c++17 -Wall -Wextra -Iinclude \
 ./build/playtest --review
 
 echo
+echo "== palette lint =="
+# src/product/main.cpp is device-only, so its screens never meet TextGuard.
+tools/lint_palette.py
+
+echo
 echo "== pico build =="
 pio run -e pico >/dev/null
 echo "pico: OK"

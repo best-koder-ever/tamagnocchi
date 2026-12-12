@@ -625,16 +625,16 @@ void drawDiagnostic(tama::gfx::Canvas& c, const char* name) {
 
   // row ticks with their numbers, so an offset is readable as a number
   for (int y = 60; y < 140; y += 20) {
-    c.hLine(0, static_cast<int16_t>(y), 10, tama::gfx::rgb565(120, 200, 120));
+    c.hLine(0, static_cast<int16_t>(y), 10, tama::gfx::rgb565(190, 255, 190));
     char buf[8];
     snprintf(buf, sizeof buf, "%d", y);
-    tama::gfx::drawText(c, buf, 14, static_cast<int16_t>(y - 2), tama::gfx::rgb565(120, 200, 120), 1);
+    tama::gfx::drawText(c, buf, 14, static_cast<int16_t>(y - 2), tama::gfx::rgb565(190, 255, 190), 1);
   }
 
   // which panel this is: left third letter A, right third letter B
   tama::gfx::drawTextCentred(c, name, 24, 118, tama::gfx::kWhite, 2);
-  tama::gfx::drawTextCentred(c, "left", 24, 136, tama::gfx::rgb565(140, 140, 160), 1);
-  tama::gfx::drawTextCentred(c, "right", 104, 136, tama::gfx::rgb565(140, 140, 160), 1);
+  tama::gfx::drawTextCentred(c, "left", 24, 136, tama::gfx::kWhite, 1);
+  tama::gfx::drawTextCentred(c, "right", 104, 136, tama::gfx::kWhite, 1);
   c.rect(0, 100, 4, 30, tama::gfx::rgb565(200, 200, 60));    // left edge marker
   c.rect(tama::gfx::kPanelWidth - 4, 100, 4, 30, tama::gfx::rgb565(200, 60, 200));  // right edge
 }
@@ -653,19 +653,21 @@ int16_t nextRowOffset(int16_t current) {
   return kValues[0];
 }
 
+// The unselected line of the tuner is dimmed, not grey: it still has to survive
+// this panel at an angle.
+constexpr uint16_t kDimmed = 0xCE79;  // rgb565(206,206,220)
+
 void drawTuneOverlay(tama::gfx::Canvas& c) {
   const tama::hal::Panel& a = panels.a();
   const tama::hal::Panel& b = panels.b();
   c.rect(0, 46, tama::gfx::kPanelWidth, 52, tama::gfx::rgb565(10, 10, 16));
   char buf[40];
   snprintf(buf, sizeof buf, "A rot%u y%+d", static_cast<unsigned>(a.rotation()), a.offsetY());
-  tama::gfx::drawText(c, buf, 4, 50, g_tuningB ? tama::gfx::rgb565(120, 120, 140)
-                                                : tama::gfx::kWhite, 1);
+  tama::gfx::drawText(c, buf, 4, 50, g_tuningB ? kDimmed : tama::gfx::kWhite, 1);
   snprintf(buf, sizeof buf, "B rot%u y%+d", static_cast<unsigned>(b.rotation()), b.offsetY());
-  tama::gfx::drawText(c, buf, 4, 62, g_tuningB ? tama::gfx::kWhite
-                                                : tama::gfx::rgb565(120, 120, 140), 1);
-  tama::gfx::drawText(c, "left/right panel", 4, 78, tama::gfx::rgb565(150, 200, 150), 1);
-  tama::gfx::drawText(c, "up/down offset", 4, 88, tama::gfx::rgb565(150, 200, 150), 1);
+  tama::gfx::drawText(c, buf, 4, 62, g_tuningB ? tama::gfx::kWhite : kDimmed, 1);
+  tama::gfx::drawText(c, "left/right panel", 4, 78, tama::gfx::rgb565(190, 255, 190), 1);
+  tama::gfx::drawText(c, "up/down offset", 4, 88, tama::gfx::rgb565(190, 255, 190), 1);
 }
 
 void printState() {
