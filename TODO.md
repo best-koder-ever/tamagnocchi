@@ -21,7 +21,10 @@ Where things stand, so tomorrow does not start by guessing.
 - **Feel review:** `tools/play.sh --review` prints input latency, how much of the
   screen moves, the longest still stretch and how soon the score moves. Two games
   were fixed from it (docs/game-feel.md) and it now runs inside `check.sh`.
-- **Serial quick reference:** `s` state (+`GOV`), `c` comic, `m` music, `j` stick
+- **Best scores** are per game, in the save record, shown on the games list title
+  and as "new best!" on the result. `g` over serial prints the table - verified on
+  the board that Beat Drop=90 survives a reboot.
+- **Serial quick reference:** `s` state (+`GOV`), `g` bests, `c` comic, `m` music, `j` stick
   watch, `b` button, `u d l r` stick, `0`-`5` effects, `+`/`-` volume, `R` reset.
   Holding left needs a burst: `s.write(b'l'*45)`.
 - **Flashing:** `pio run -e pico`, then a 1200-baud touch on `/dev/ttyACM0` and
@@ -30,13 +33,16 @@ Where things stand, so tomorrow does not start by guessing.
 
 ### Tomorrow, in order
 
-1. **A chooser for comics.** The reader opens the first `.tbc` it finds; the card
-   can hold several and the format already has room for them. This is the one
-   item from the last list that did not get done - the feel review took the slot.
-2. **Panel-by-panel timing** for comics, so the toy can play a story itself.
-3. **High scores per game** in the save record, shown on the game list - the
-   record has spare room and the session code already knows the score.
-4. Then the SVG sprite compiler (`tools/svgc.py`) so the rat is drawn from a file
+1. **Make the games be about the rat.** The strongest complaint from real owners
+   is "I feel much more like an observer than an active player": the toy is a pet
+   with an arcade beside it. The games should feed the pet and the pet should show
+   up in the games - see docs/game-feel.md for the quotes.
+2. **A chooser for comics.** The reader opens the first `.tbc` it finds; the card
+   can hold several and the format already has room for them.
+3. **Panel-by-panel timing** for comics, so the toy can play a story itself.
+4. A **funeral and a graveyard** of past rats, if there is time: the most
+   up-voted wish from the same threads (54 points) and cheap on the card.
+5. Then the SVG sprite compiler (`tools/svgc.py`) so the rat is drawn from a file
    instead of `Circle` calls.
 
 ### Still needs a human, not a test

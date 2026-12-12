@@ -605,6 +605,14 @@ bool handleSerial(tama::Input& in) {
                     static_cast<unsigned>(w.hz[2]));
       return false;
     }
+    case 'g': {
+      Serial.print("best:");
+      for (uint8_t i = 0; i < tama::minigameCount(); ++i) {
+        Serial.printf(" %s=%u", tama::minigameName(i), static_cast<unsigned>(app.bestScore(i)));
+      }
+      Serial.println();
+      return false;
+    }
     case 'c': {
       Serial.printf("comic: %u page(s), on page %u, error=%d\n",
                     static_cast<unsigned>(app.comicPages()),
