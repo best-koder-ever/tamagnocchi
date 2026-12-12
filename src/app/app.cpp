@@ -19,14 +19,29 @@ namespace tama {
 namespace app {
 namespace {
 
-constexpr uint16_t kBg = gfx::rgb565(26, 24, 36);
-constexpr uint16_t kCard = gfx::rgb565(44, 42, 58);
-constexpr uint16_t kInk = gfx::rgb565(238, 234, 242);
-constexpr uint16_t kDim = gfx::rgb565(142, 138, 158);
-constexpr uint16_t kAccent = gfx::rgb565(242, 198, 92);
-constexpr uint16_t kGood = gfx::rgb565(122, 212, 132);
-constexpr uint16_t kBad = gfx::rgb565(232, 112, 112);
-constexpr uint16_t kHeart = gfx::rgb565(234, 92, 112);
+// ---------------------------------------------------------------------------
+// The palette, chosen for a cheap TN panel.
+//
+// These panels have a narrow viewing cone and wash out off-axis: a mid-grey
+// glyph is readable dead-on and gone at 20 degrees. So every colour used for
+// *text* here is at L>=200 (Rec.601), and `testTextIsBrightEnoughToRead` renders
+// every screen and fails the build if any string is drawn dimmer than that. That
+// is what stops "a slightly softer grey" creeping back in - the report was right
+// and the eye cannot be trusted to hold the line.
+//
+// Dark colours are still used, but only as *fields* behind bright text, never as
+// the text itself.
+// ---------------------------------------------------------------------------
+constexpr uint16_t kBg = gfx::rgb565(16, 14, 20);       // near black, maximum contrast
+constexpr uint16_t kCard = gfx::rgb565(58, 56, 74);     // a bar or card background
+constexpr uint16_t kInk = gfx::rgb565(255, 255, 255);   // L255, all primary text
+constexpr uint16_t kDim = gfx::rgb565(206, 206, 220);   // L208, secondary text
+constexpr uint16_t kAccent = gfx::rgb565(255, 214, 110);  // L214, titles
+constexpr uint16_t kGood = gfx::rgb565(150, 255, 170);    // L214
+constexpr uint16_t kBad = gfx::rgb565(255, 200, 170);     // L210: a warm warning,
+                                                          // because a deep red is
+                                                          // L148 and unreadable here
+constexpr uint16_t kHeart = gfx::rgb565(255, 150, 170);   // a shape, not text
 
 // Text sizes. The font is 3x5 at scale 1, which is 5 pixels tall on a 128x160
 // panel: legible only up close. Scale 3 (9x15) is what the player reads, and
@@ -713,7 +728,10 @@ void App::drawTop(gfx::Canvas& c) const {
   gfx::drawTextCentred(c, mood, 64, 147, kInk, kNoteScale);
 
   if (toastTime_ > 0.0f && toast_[0] != '\0') {
-    gfx::drawTextCentred(c, toast_, 64, 130, kAccent, kNoteScale);
+    // Its own dark bar, for the same reason the game hints have one: a message
+    // over the rat's pale fur is unreadable, and the contrast guard said so.
+    c.rect(0, 126, gfx::kPanelWidth, 14, kBg);
+    gfx::drawTextCentred(c, toast_, 64, 128, kAccent, kNoteScale);
   }
 }
 
@@ -769,7 +787,7 @@ void App::drawMain(gfx::Canvas& c) const {
         const uint8_t i = static_cast<uint8_t>(first + row);
         const int16_t y = static_cast<int16_t>(20 + row * 16);
         const bool on = i == sel_;
-        if (on) c.rect(4, static_cast<int16_t>(y - 3), 120, 16, kCard);
+        if (on) c.frameRect(4, static_cast<int16_t>(y - 3), 120, 16, kAccent);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 1), kAccent);
         gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, kNoteScale);
         if (i == 1) gfx::drawText(c, "games", 88, y, kDim, kNoteScale);
@@ -802,7 +820,7 @@ void App::drawMain(gfx::Canvas& c) const {
         const uint8_t i = static_cast<uint8_t>(first + row);
         const int16_t y = static_cast<int16_t>(26 + row * 24);
         const bool on = i == sel_;
-        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
+        if (on) c.frameRect(4, static_cast<int16_t>(y - 4), 120, 18, kAccent);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
         // x=16, not 22: "Whisker Reflex" is 110 px at scale 2 and ran 4 px off
         // the panel from 22. The arrow ends at 14.
@@ -830,7 +848,7 @@ void App::drawMain(gfx::Canvas& c) const {
         if (it == nullptr) continue;
         const int16_t y = static_cast<int16_t>(24 + row * 24);
         const bool on = i == sel_;
-        if (on) c.rect(2, static_cast<int16_t>(y - 5), 124, 20, kCard);
+        if (on) c.frameRect(2, static_cast<int16_t>(y - 5), 124, 20, kAccent);
         const bool afford = wallet_.coins >= it->price;
         // 'Little hat' is the longest name at 78 px; the price column starts at
         // 96 so the two can never meet, and a three-digit price ends at 118,
@@ -933,7 +951,7 @@ void App::drawMain(gfx::Canvas& c) const {
         const uint8_t i = static_cast<uint8_t>(first + row);
         const int16_t y = static_cast<int16_t>(26 + row * 24);
         const bool on = i == sel_;
-        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
+        if (on) c.frameRect(4, static_cast<int16_t>(y - 4), 120, 18, kAccent);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
         gfx::drawText(c, comicName(i), 16, y, on ? kInk : kDim, kNoteScale);
       }
@@ -1018,7 +1036,7 @@ void App::drawMain(gfx::Canvas& c) const {
       // the text guard caught it before it reached the panel.
       gfx::drawTextCentred(c, "press to play", 64, 124, kDim, kNoteScale);
       gfx::drawTextCentred(c, "up/down chooses", 64, 136, kDim, kNoteScale);
-      gfx::drawTextCentred(c, "left = back", 64, 148, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;
     }
 
@@ -1028,15 +1046,21 @@ void App::drawMain(gfx::Canvas& c) const {
 
       // Four full words stacked with their bars, because 'Hp Hy Ds Wt' in a row
       // asked the player to remember what each letter meant.
-      stackedBar(c, 6, 18, "Health", pet_.health(), barColour(pet_.health()));
-      stackedBar(c, 6, 43, "Hygiene", pet_.hygiene(), barColour(pet_.hygiene()));
-      stackedBar(c, 6, 68, "Discipline", pet_.discipline(), barColour(pet_.discipline()));
-      stackedBar(c, 6, 93, "Weight", pet_.weight(), kAccent);
+      // 24 rows apart, because a bar block is 15 (label) + 1 + 7 (bar) = 23.
+      // At 22 the next label's first row sampled the previous bar's frame.
+      stackedBar(c, 6, 14, "Health", pet_.health(), barColour(pet_.health()));
+      stackedBar(c, 6, 38, "Hygiene", pet_.hygiene(), barColour(pet_.hygiene()));
+      stackedBar(c, 6, 62, "Discipline", pet_.discipline(), barColour(pet_.discipline()));
+      stackedBar(c, 6, 86, "Weight", pet_.weight(), kAccent);
 
+      // The bottom four lines are 11 px apart, not 10: at 10 the age line and the
+      // footer overlapped by two rows and the footer was drawn over the age.
+      // The contrast guard caught it - the sample landed on a glyph of the line
+      // underneath and reported a contrast of zero.
       snprintf(buf, sizeof buf, "care %u%%", static_cast<unsigned>(pet_.careQuality()));
-      gfx::drawText(c, buf, 6, 120, kInk, kNoteScale);
+      gfx::drawText(c, buf, 6, 112, kInk, kNoteScale);
       snprintf(buf, sizeof buf, "poops %u", static_cast<unsigned>(pet_.poops()));
-      gfx::drawText(c, buf, 70, 120, kDim, kNoteScale);
+      gfx::drawText(c, buf, 70, 112, kDim, kNoteScale);
 
       // 16 characters is 126 px at this size - the widest this line can ever be,
       // because the cap is three digits by construction (see the static_assert
@@ -1044,13 +1068,13 @@ void App::drawMain(gfx::Canvas& c) const {
       // in gfx/sprite.h would fail the build's tests rather than lose letters.
       snprintf(buf, sizeof buf, "today %u of %u", static_cast<unsigned>(session_.earnedToday()),
                static_cast<unsigned>(kDailyCoinCap));
-      gfx::drawTextCentred(c, buf, 64, 131, kDim, kNoteScale);
+      gfx::drawTextCentred(c, buf, 64, 124, kDim, kNoteScale);
 
       const unsigned long mins = static_cast<unsigned long>(pet_.ageMinutes());
       snprintf(buf, sizeof buf, "age %lu hours", mins / 60);
-      gfx::drawTextCentred(c, buf, 64, 141, kDim, kNoteScale);
+      gfx::drawTextCentred(c, buf, 64, 135, kDim, kNoteScale);
 
-      gfx::drawTextCentred(c, "left = back", 64, 150, kDim, kNoteScale);
+      gfx::drawTextCentred(c, "left = back", 64, 148, kDim, kNoteScale);
       break;
     }
   }

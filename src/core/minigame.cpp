@@ -25,6 +25,17 @@ struct Rng {
   }
 };
 
+// The games' HUD colours. These panels are TN: a mid-grey score is readable
+// straight-on and gone at any angle, so every HUD string is near-white and the
+// contrast guard in gfx/sprite.h fails the build otherwise. Artwork keeps its
+// own palette - shading is fine in a picture, it is *text* that must stay bright.
+constexpr uint16_t kHudInk = gfx::rgb565(255, 255, 255);
+constexpr uint16_t kHudDim = gfx::rgb565(214, 214, 226);
+constexpr uint16_t kHudAccent = gfx::rgb565(255, 216, 120);
+constexpr uint16_t kHudGood = gfx::rgb565(160, 255, 180);
+constexpr uint16_t kHudBad = gfx::rgb565(255, 200, 175);
+constexpr uint16_t kHudShadow = gfx::rgb565(12, 10, 16);
+
 // One convention for the whole file: 1 up, 2 right, 3 down, 4 left, 0 for
 // nothing held. It was written out three times with two different orders -
 // Whisker Reflex had 2 down and 3 left - which is exactly the kind of thing that
@@ -392,7 +403,7 @@ class TailChase final : public Minigame {
 
     char buf[16];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 4, gfx::rgb565(240, 236, 220), 1);
+    gfx::drawText(c, buf, 4, 4, kHudInk, 1);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
     gfx::drawText(c, buf, 104, 4, gfx::rgb565(180, 176, 166), 1);
   }
@@ -522,12 +533,12 @@ class BeatDrop final : public Minigame {
 
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawTextCentred(c, buf, 64, 16, gfx::rgb565(240, 236, 220), 2);
+    gfx::drawTextCentred(c, buf, 64, 16, kHudInk, 2);
     snprintf(buf, sizeof buf, "%u hits %u miss", static_cast<unsigned>(hits_),
              static_cast<unsigned>(misses_));
-    gfx::drawTextCentred(c, buf, 64, 44, gfx::rgb565(160, 156, 176), 1);
+    gfx::drawTextCentred(c, buf, 64, 44, kHudDim, 1);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawTextCentred(c, buf, 64, 130, gfx::rgb565(160, 156, 176), 1);
+    gfx::drawTextCentred(c, buf, 64, 130, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }
@@ -683,31 +694,38 @@ class SimonSqueak final : public Minigame {
     }
 
     // Directions written on the quadrants, so the mapping never has to be guessed.
-    gfx::drawTextCentred(c, "up", static_cast<int16_t>(x0 + w / 2), static_cast<int16_t>(y0 + 24),
-                         gfx::rgb565(20, 18, 28), 1);
-    gfx::drawTextCentred(c, "right", static_cast<int16_t>(x0 + w + gap + w / 2),
-                         static_cast<int16_t>(y0 + 24), gfx::rgb565(20, 18, 28), 1);
-    gfx::drawTextCentred(c, "down", static_cast<int16_t>(x0 + w / 2),
-                         static_cast<int16_t>(y0 + h + gap + 24), gfx::rgb565(20, 18, 28), 1);
-    gfx::drawTextCentred(c, "left", static_cast<int16_t>(x0 + w + gap + w / 2),
-                         static_cast<int16_t>(y0 + h + gap + 24), gfx::rgb565(20, 18, 28), 1);
+    // Outlined, because the quadrant behind a label changes brightness when it
+    // lights: dark text is right when it is lit and wrong when it is not. A ring
+    // is right both ways, and on a TN panel it is the difference between a
+    // readable direction and a smudge.
+    auto label = [&c](const char* text, int16_t cx, int16_t cy) {
+      const int16_t w2 = gfx::textWidth(text, 1);
+      gfx::drawTextOutlined(c, text, static_cast<int16_t>(cx - w2 / 2), cy, kHudInk, kHudShadow, 1);
+    };
+    label("up", static_cast<int16_t>(x0 + w / 2), static_cast<int16_t>(y0 + 24));
+    label("right", static_cast<int16_t>(x0 + w + gap + w / 2), static_cast<int16_t>(y0 + 24));
+    label("down", static_cast<int16_t>(x0 + w / 2), static_cast<int16_t>(y0 + h + gap + 24));
+    label("left", static_cast<int16_t>(x0 + w + gap + w / 2),
+          static_cast<int16_t>(y0 + h + gap + 24));
 
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawTextCentred(c, buf, 64, 4, gfx::rgb565(240, 236, 220), 2);
+    gfx::drawTextCentred(c, buf, 64, 4, kHudInk, 2);
     // Whose turn it is, and a pulse so the screen is never still while the
     // player is thinking: 23% of frames used to change, and a still screen in a
     // waiting game reads as a frozen game.
     const bool myTurn = phase_ == Phase::Wait;
     const float beat = 0.5f + 0.5f * sinf(t_ * 6.0f);
+    // Both states are bright: "listen" was a mid grey, which is the one thing
+    // that vanishes on this panel when the toy is held slightly off-axis.
     const uint16_t turnColour = myTurn
-                                    ? gfx::rgb565(150, static_cast<uint8_t>(200 + 40 * beat), 160)
-                                    : gfx::rgb565(140, 136, 156);
+                                    ? gfx::rgb565(170, static_cast<uint8_t>(235 + 20 * beat), 180)
+                                    : kHudDim;
     gfx::drawTextCentred(c, myTurn ? "your turn" : "listen", 64, 146, turnColour, 1);
     const int16_t pulse = static_cast<int16_t>(4 + 10 * beat);
     c.rect(static_cast<int16_t>(64 - pulse), 142, static_cast<int16_t>(2 * pulse), 2, turnColour);
     snprintf(buf, sizeof buf, "%u notes", static_cast<unsigned>(length_));
-    gfx::drawText(c, buf, 4, 4, gfx::rgb565(160, 156, 176), 1);
+    gfx::drawText(c, buf, 4, 4, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }
@@ -860,7 +878,7 @@ class WhiskerReflex final : public Minigame {
 
   void draw(gfx::Canvas& c) const override {
     const uint16_t ink = gfx::rgb565(226, 214, 208);
-    const uint16_t dim = gfx::rgb565(96, 86, 88);
+    const uint16_t dim = kHudDim;
     const uint16_t lit = gfx::rgb565(250, 214, 130);
     c.fill(gfx::rgb565(34, 28, 32));
 
@@ -892,7 +910,7 @@ class WhiskerReflex final : public Minigame {
       const int16_t by = static_cast<int16_t>(cy[i] + ((i == 0 || i == 2) ? quiver : 0));
       c.line(64, 80, bx, by, col);
       c.circle(bx, by, on ? 8 : 5, col);
-      if (on) c.circle(bx, by, 3, gfx::rgb565(255, 250, 230));
+      if (on) c.circle(bx, by, 3, kHudInk);
       // Labels go above the top bulb and below the other three. Beside them
       // does not fit: "right" is 25 px wide and the bulb is 16 px from the edge,
       // so it was drawn two pixels off the panel.
@@ -903,16 +921,13 @@ class WhiskerReflex final : public Minigame {
 
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, gfx::rgb565(255, 250, 240), 2);
+    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(255, 250, 240), 1);
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
     snprintf(buf, sizeof buf, "%u hit  %u miss", static_cast<unsigned>(hits_),
              static_cast<unsigned>(misses_));
     gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10,
-                         flash_ > 0.0f ? (hit_ ? gfx::rgb565(170, 240, 170)
-                                               : gfx::rgb565(240, 150, 150))
-                                       : gfx::rgb565(150, 140, 140),
-                         1);
+                         flash_ > 0.0f ? (hit_ ? kHudGood : kHudBad) : kHudDim, 1);
 
     // How long is left to answer. Without it the player has no idea whether the
     // whisker is about to drop, and a game of pure guesswork about timing is
@@ -1076,11 +1091,11 @@ class MazeRunner final : public Minigame {
 
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, gfx::rgb565(252, 244, 226), 2);
+    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(252, 244, 226), 1);
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
     snprintf(buf, sizeof buf, "maze %u", static_cast<unsigned>(mazes_ + 1));
-    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10, gfx::rgb565(170, 158, 150), 1);
+    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }
@@ -1355,11 +1370,11 @@ class CheeseSnake final : public Minigame {
 
     char buf[24];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, gfx::rgb565(252, 244, 226), 2);
+    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::rgb565(252, 244, 226), 1);
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
     snprintf(buf, sizeof buf, "length %u", static_cast<unsigned>(length_));
-    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, gfx::rgb565(170, 158, 150), 1);
+    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }

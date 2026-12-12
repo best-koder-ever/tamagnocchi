@@ -1385,6 +1385,81 @@ void testEveryMazeCanBeFinished() {
   check(worst > 120, msg);
 }
 
+// The panels are TN, and on a TN panel a mid-grey glyph is legible straight-on
+// and gone at any other angle - which is exactly the report that came back. So
+// "is the text bright enough" is a number, checked on every screen and every
+// game, rather than a colour someone liked the look of.
+// Contrast, not brightness: white on near-black is 239, the old mid-grey on
+// near-black was 123. 140 is the line where text still reads on a TN panel held
+// at an angle, and it is the number every screen and every game is held to.
+constexpr uint16_t kMinTextContrast = 140;
+
+void testTextIsBrightEnoughToRead() {
+  section("ui: no screen draws text too dim to read on a TN panel");
+
+  static uint16_t bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas a(bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas b(bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  auto report = [](const char* where) {
+    const tama::gfx::TextGuard& g = tama::gfx::textGuard();
+    char msg[128];
+    snprintf(msg, sizeof msg, "%s: worst text contrast is %u ('%s'), want >= %u", where,
+             static_cast<unsigned>(g.worstContrast), g.worstText,
+             static_cast<unsigned>(kMinTextContrast));
+    check(g.drawn > 0 && g.worstContrast >= kMinTextContrast, msg);
+  };
+
+  // Every screen of the app, reached the way a player reaches it.
+  tama::app::App app;
+  app.begin(4242);
+  tama::Input press;
+  press.pressed = true;
+  press.button = true;
+  tama::Input down;
+  down.y = -100;
+  tama::Input none;
+
+  auto draw = [&](const char* where) {
+    tama::gfx::resetTextGuard();
+    app.drawTop(a);
+    app.drawMain(b);
+    report(where);
+  };
+
+  draw("home");
+
+  app.tick(1.0f / 30.0f, press);
+  draw("menu");
+  for (uint8_t i = 0; i < tama::app::kMenuItems; ++i) {
+    app.tick(1.0f / 30.0f, down);
+    for (int k = 0; k < 20; ++k) app.tick(1.0f / 30.0f, none);
+    draw("every menu item");
+  }
+
+  // Stats, shop, games list, music and the comic chooser, each opened the way a
+  // player opens it.
+  for (uint8_t item = 0; item < tama::app::kMenuItems; ++item) {
+    // Land on this item and activate it.
+    tama::app::App one;
+    one.begin(4242);
+    one.tick(1.0f / 30.0f, press);
+    for (uint8_t k = 0; k < item; ++k) {
+      one.tick(1.0f / 30.0f, down);
+      for (int w = 0; w < 20; ++w) one.tick(1.0f / 30.0f, none);
+    }
+    one.tick(1.0f / 30.0f, press);
+    for (int w = 0; w < 40; ++w) one.tick(1.0f / 30.0f, none);
+    tama::gfx::resetTextGuard();
+    one.drawTop(a);
+    one.drawMain(b);
+    char where[48];
+    snprintf(where, sizeof where, "menu item %u", static_cast<unsigned>(item));
+    report(where);
+  }
+}
+
 // A game draws its own HUD, so "no text off the panel" has to cover games too -
 // and the goldens only cover one of them. Whisker Reflex drew "right" two pixels
 // past the edge the first time it was written.
@@ -1423,6 +1498,13 @@ void testEveryGameDrawsItsTextOnThePanel() {
              tama::minigameName(g), static_cast<unsigned>(guard.drawn),
              static_cast<unsigned>(guard.widest), guard.widestText);
     check(guard.clipped == 0, msg);
+
+    // The games draw their own HUD, so the brightness rule has to reach them too
+    // - a dim score is just as unreadable in a game as in a menu.
+    snprintf(msg, sizeof msg, "%s: worst text contrast is %u ('%s'), want >= %u",
+             tama::minigameName(g), static_cast<unsigned>(guard.worstContrast), guard.worstText,
+             static_cast<unsigned>(kMinTextContrast));
+    check(guard.drawn > 0 && guard.worstContrast >= kMinTextContrast, msg);
   }
 }
 
@@ -3060,6 +3142,7 @@ int main() {
   testThreeDaysOfCare();
   testNeglectIsSurvivable();
   testMinigames();
+  testTextIsBrightEnoughToRead();
   testBacklightMapping();
   testGammaProfiles();
   testFlashIdentity();

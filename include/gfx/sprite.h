@@ -48,7 +48,30 @@ struct TextGuard {
   uint16_t clipped = 0;
   uint16_t widest = 0;
   char widestText[24] = {0};
+  // The worst *contrast* between the text drawn and what it sits on, and where.
+  // The panels are TN: a mid-grey glyph on a black field is legible at zero
+  // degrees and gone at twenty, so "is this readable" has to be an assertion
+  // rather than a matter of taste.
+  //
+  // Contrast, not brightness: dark text on a lit quadrant is perfectly readable,
+  // and measuring raw luminance would forbid it for no reason. The background is
+  // sampled from the canvas just before the glyphs go down.
+  uint16_t worstContrast = 0xFFFF;
+  char worstText[24] = {0};
+  // Set while an outlined label is drawing its dark ring: those passes are not
+  // what the reader sees, and letting them record would make a label look like
+  // it had zero contrast with itself.
+  bool suppress = false;
 };
+
+// Perceived brightness of an RGB565 colour, 0..255. Rec. 601 weights, which is
+// close enough for "can a person read this on a cheap TN panel".
+constexpr uint8_t luma565(uint16_t c) {
+  const uint16_t r = static_cast<uint16_t>(((c >> 11) & 0x1F) * 255 / 31);
+  const uint16_t g = static_cast<uint16_t>(((c >> 5) & 0x3F) * 255 / 63);
+  const uint16_t b = static_cast<uint16_t>((c & 0x1F) * 255 / 31);
+  return static_cast<uint8_t>((r * 299u + g * 587u + b * 114u) / 1000u);
+}
 
 inline TextGuard& textGuard() {
   static TextGuard guard;
@@ -86,8 +109,55 @@ inline void drawChar(Canvas& c, char ch, int16_t x, int16_t y, uint16_t colour,
   }
 }
 
+// What is behind the text: sampled just above the box, falling back to just to
+// the left, then the box's own corner. Sampling inside the box can land on a lit
+// glyph pixel and report a contrast that is not real.
+inline uint8_t backgroundLuma(Canvas& c, int16_t x, int16_t y, uint8_t scale) {
+  const uint8_t height = static_cast<uint8_t>(kFontHeight * scale);
+  if (y > 0) return luma565(c.pixelAt(x, static_cast<int16_t>(y - 1)));
+  if (x > 0) return luma565(c.pixelAt(static_cast<int16_t>(x - 1), y));
+  if (y + height < c.height()) return luma565(c.pixelAt(x, static_cast<int16_t>(y + height)));
+  return 0;
+}
+
+inline void recordContrast(TextGuard& g, const char* text, uint16_t colour, uint8_t background) {
+  const int fg = luma565(colour);
+  const int contrast = fg > background ? fg - background : background - fg;
+  if (contrast < g.worstContrast) {
+    g.worstContrast = static_cast<uint16_t>(contrast);
+    uint8_t i = 0;
+    for (; text[i] != '\0' && i < sizeof(g.worstText) - 1; ++i) g.worstText[i] = text[i];
+    g.worstText[i] = '\0';
+  }
+}
+
 inline void drawText(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t colour,
-                     uint8_t scale = 1) {
+                     uint8_t scale);
+
+// Text with its own one-pixel dark ring: the only way to keep a label readable
+// when it has to sit on a colour that changes under it, like a quadrant that
+// lights up. The ring also means the contrast is against the ring, not whichever
+// colour happens to be behind it at that moment.
+inline void drawTextOutlined(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t ink,
+                             uint16_t outline, uint8_t scale = 1) {
+  static const int8_t kDx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+  static const int8_t kDy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  TextGuard& g = textGuard();
+  const bool wasSuppressed = g.suppress;
+  g.suppress = true;
+  for (uint8_t i = 0; i < 8; ++i) {
+    drawText(c, text, static_cast<int16_t>(x + kDx[i]), static_cast<int16_t>(y + kDy[i]), outline,
+             scale);
+  }
+  g.suppress = wasSuppressed;
+  drawText(c, text, x, y, ink, scale);
+  // The reader sees ink against the ring, so that is the contrast to record -
+  // not whatever colour the panel happens to be behind it.
+  recordContrast(textGuard(), text, ink, luma565(outline));
+}
+
+inline void drawText(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t colour,
+                     uint8_t scale) {
   if (text == nullptr) return;
   TextGuard& g = textGuard();
   const int16_t w = textWidth(text, scale);
@@ -101,12 +171,17 @@ inline void drawText(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t
     for (; text[i] != '\0' && i < sizeof(g.widestText) - 1; ++i) g.widestText[i] = text[i];
     g.widestText[i] = '\0';
   }
+  if (!g.suppress) recordContrast(g, text, colour, backgroundLuma(c, x, y, scale));
   int16_t cx = x;
   const int16_t advance = static_cast<int16_t>((kFontWidth + 1) * scale);
   for (const char* p = text; *p != '\0'; ++p) {
     drawChar(c, *p, cx, y, colour, scale);
     cx = static_cast<int16_t>(cx + advance);
   }
+}
+
+inline void drawText(Canvas& c, const char* text, int16_t x, int16_t y, uint16_t colour) {
+  drawText(c, text, x, y, colour, static_cast<uint8_t>(1));
 }
 
 inline void drawTextCentred(Canvas& c, const char* text, int16_t centreX, int16_t y,

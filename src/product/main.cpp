@@ -597,9 +597,14 @@ void drawCalibration(tama::gfx::Canvas& c) {
                                           ? "blacktab"
                                           : "generic",
            static_cast<unsigned>(g_backlight.level()));
-  tama::gfx::drawTextCentred(c, buf, 64, 130, tama::gfx::rgb565(160, 160, 170), 1);
-  tama::gfx::drawTextCentred(c, "V gamma  < > bright", 64, 144,
-                             tama::gfx::rgb565(120, 120, 130), 1);
+  // White, not grey: this screen exists to be judged at an angle, and grey text
+  // is the first thing a TN panel loses.
+  tama::gfx::drawTextCentred(c, buf, 64, 126, tama::gfx::kWhite, 1);
+  tama::gfx::drawTextCentred(c, "V gamma  < > bright", 64, 138, tama::gfx::kWhite, 1);
+  // Until the module LED wire moves off 3V3 the stick changes the number and
+  // nothing else, which reads as a dead control. Say it on the screen.
+  tama::gfx::drawTextCentred(c, "led on 3v3", 64, 150,
+                             tama::gfx::rgb565(255, 216, 120), 1);
 }
 
 void drawDiagnostic(tama::gfx::Canvas& c, const char* name) {
