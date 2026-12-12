@@ -26,7 +26,9 @@
 namespace tama {
 namespace app {
 
-enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music, Comic };
+// `Comics` is the chooser and `Comic` is the reader. Two screens rather than a
+// mode flag, so "back" from a page lands on the list the player picked from.
+enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music, Comics, Comic };
 
 // Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music. New items go on the end so
 // that adding one never moves the entries the tests and the simulator navigate
@@ -38,6 +40,8 @@ constexpr uint8_t kMenuItems = 9;
 // bottom of that field for the first two seconds, which is exactly when the
 // player is trying to look at it.
 constexpr float kGameIntro = 2.5f;
+
+constexpr uint8_t kMaxComics = 8;
 
 constexpr uint8_t kMaxSongs = 8;
 constexpr uint8_t kSongNameLength = 24;
@@ -114,6 +118,15 @@ class App {
   // A comic is a file on the card (or the built-in sample in flash). The app
   // holds a borrowed pointer and decodes a page straight into the panel canvas,
   // so a full page of art costs no RAM of its own.
+  //
+  // The card can hold more than one, so the app keeps only the *names*: the
+  // product layer owns the file bytes and hands one over when the player picks
+  // it, exactly like the music player. That keeps a second full comic out of RAM.
+  void setComicList(const char* const* names, uint8_t count);
+  uint8_t comicCount() const { return comicCount_; }
+  const char* comicName(uint8_t index) const;
+  uint8_t takeComicRequest();   // index, or 0xFF if nothing was asked for
+  void provideComic(const uint8_t* bytes, uint32_t length);   // opens the reader
   void setComic(const uint8_t* bytes, uint32_t length);
   ComicError comicError() const { return comicError_; }
   uint16_t comicPages() const { return comic_.pages; }
@@ -134,7 +147,8 @@ class App {
   bool animating() const { return animating_; }
 
  private:
-  static Screen parentOf(Screen screen);
+  // Not static: a comic's parent depends on how many comics the card holds.
+  Screen parentOf(Screen screen) const;
   void goBack();
   void activate();
   void startGame(uint8_t gameIndex);
@@ -190,6 +204,11 @@ class App {
   ComicCursor comicCursor_ = {};
   ComicError comicError_ = ComicError::NoPages;
   uint16_t comicPage_ = 0;
+  void requestComic(uint8_t index);
+  uint8_t comicCount_ = 0;
+  uint8_t comicIndex_ = 0;
+  uint8_t comicRequest_ = 0xFF;
+  const char* comicNames_[kMaxComics] = {};
   bool songLoaded_ = false;
   Song song_;
   SongPlayer player_;

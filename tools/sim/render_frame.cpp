@@ -121,6 +121,19 @@ bool driveTo(App& app, const char* screen) {
     for (int i = 0; i < 90; ++i) app.tick(kDt, in);   // a second and a half in
     return true;
   }
+  if (std::strcmp(screen, "comics") == 0) {
+    // The chooser with three comics, so the list, the highlight and the window
+    // are all exercised: this screen only appears when the card holds more than
+    // one.
+    static const char* kComicNames[] = {"first-day.tbc", "moon-rat.tbc", "the-big-nap.tbc"};
+    app.setComicList(kComicNames, 3);
+    app.setComic(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+    press(app);
+    move(app, 8);
+    press(app);
+    move(app, 1);
+    return true;
+  }
   if (std::strcmp(screen, "comic") == 0) {
     // The reader, on the built-in sample: no card needed, because the sample
     // ships in flash and is the same .tbc the installer writes.

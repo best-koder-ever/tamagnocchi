@@ -137,44 +137,59 @@ void installComicIfEmpty() {
                 static_cast<unsigned>(tama::kBuiltinComicBytes));
 }
 
-// The first .tbc in the folder, in whatever order the card gives them. Several
-// comics with a chooser is the next step; the format already holds them.
-void loadFirstComic() {
+// The comics on the card, by name. The app keeps the names and asks for one at a
+// time, because a second full comic does not fit in RAM alongside the first.
+uint8_t g_comicCount = 0;
+char g_comicNames[tama::app::kMaxComics][tama::app::kSongNameLength];
+const char* g_comicNamePtrs[tama::app::kMaxComics];
+
+uint8_t scanComics() {
+  uint8_t n = 0;
   FsFile dir = sd.open(kComicDir);
-  if (!dir) {
-    app.setComic(nullptr, 0);
-    Serial.println("comic: no comics folder");
-    return;
-  }
+  if (!dir) return 0;
   FsFile entry;
-  while (entry.openNext(&dir, O_RDONLY)) {
-    char name[64];
+  while (n < tama::app::kMaxComics && entry.openNext(&dir, O_RDONLY)) {
+    char name[tama::app::kSongNameLength];
     entry.getName(name, sizeof name);
-    const size_t len = strlen(name);
-    if (len <= 4 || strcmp(name + len - 4, ".tbc") != 0) {
-      entry.close();
-      continue;
-    }
-    const int size = static_cast<int>(entry.size());
-    if (size <= 0 || static_cast<uint32_t>(size) > kComicBufferBytes) {
-      Serial.printf("comic: %s is %d bytes, buffer is %u\n", name, size,
-                    static_cast<unsigned>(kComicBufferBytes));
-      entry.close();
-      dir.close();
-      app.setComic(nullptr, 0);
-      return;
-    }
-    const int got = static_cast<int>(entry.read(g_comicBytes, static_cast<size_t>(size)));
     entry.close();
-    dir.close();
-    app.setComic(g_comicBytes, static_cast<uint32_t>(got));
-    Serial.printf("comic: loaded %s (%d bytes, %u pages, error=%d)\n", name, got,
-                  static_cast<unsigned>(app.comicPages()), static_cast<int>(app.comicError()));
-    return;
+    const size_t len = strlen(name);
+    if (len <= 4 || strcmp(name + len - 4, ".tbc") != 0) continue;
+    // The .tbc is kept in the name: it tells the player these are comics and not
+    // the songs above them in another menu.
+    snprintf(g_comicNames[n], tama::app::kSongNameLength, "%s", name);
+    g_comicNamePtrs[n] = g_comicNames[n];
+    ++n;
   }
   dir.close();
-  app.setComic(nullptr, 0);
-  Serial.println("comic: no .tbc on the card");
+  return n;
+}
+
+// Reads one comic into the buffer the app borrows. Returns false with a printed
+// reason, because a silent "it will not open" is the worst possible answer.
+bool loadComic(uint8_t index) {
+  if (index >= g_comicCount) return false;
+  char path[72];
+  snprintf(path, sizeof path, "%s/%s", kComicDir, g_comicNames[index]);
+  FsFile f = sd.open(path, O_RDONLY);
+  if (!f) {
+    Serial.printf("comic: cannot open %s\n", path);
+    app.setComic(nullptr, 0);
+    return false;
+  }
+  const int size = static_cast<int>(f.size());
+  if (size <= 0 || static_cast<uint32_t>(size) > kComicBufferBytes) {
+    Serial.printf("comic: %s is %d bytes, buffer is %u\n", path, size,
+                  static_cast<unsigned>(kComicBufferBytes));
+    f.close();
+    app.setComic(nullptr, 0);
+    return false;
+  }
+  const int got = static_cast<int>(f.read(g_comicBytes, static_cast<size_t>(size)));
+  f.close();
+  app.setComic(g_comicBytes, static_cast<uint32_t>(got));
+  Serial.printf("comic: loaded %s (%d bytes, %u pages, error=%d)\n", path, got,
+                static_cast<unsigned>(app.comicPages()), static_cast<int>(app.comicError()));
+  return true;
 }
 
 // The card is on SPI1 and never appears as a host drive, so the firmware brings
@@ -712,10 +727,13 @@ void setup() {
     app.setSongList(g_songNamePtrs, g_songCount);
     Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
     installComicIfEmpty();
+    g_comicCount = scanComics();
+    app.setComicList(g_comicNamePtrs, g_comicCount);
+    Serial.printf("comic: %u comic(s) on the card\n", static_cast<unsigned>(g_comicCount));
   }
   loadDisplayConfig();
   app.begin(micros());
-  if (g_mounted) loadFirstComic();
+  if (g_mounted && g_comicCount > 0) loadComic(0);
   loadSave();
 
   // Hold the stick up while powering on to enter display tuning. Checked over a
@@ -840,6 +858,15 @@ void loop() {
       g_gov.markSection(tama::Section::Sd);
       static tama::Song song;
       if (loadSong(want, song)) app.provideSong(song);
+      g_gov.markSection(tama::Section::SpiB);
+    }
+  }
+  // The player picked a comic: read it into the buffer and open it.
+  {
+    const uint8_t want = app.takeComicRequest();
+    if (want != 0xFF) {
+      g_gov.markSection(tama::Section::Sd);
+      loadComic(want);
       g_gov.markSection(tama::Section::SpiB);
     }
   }

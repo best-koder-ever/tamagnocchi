@@ -31,6 +31,7 @@ SCENES = {
     "simon": "simon",
     "music": "music",
     "comic": "comic",
+    "comics": "comics",
     "result": "result",
 }
 

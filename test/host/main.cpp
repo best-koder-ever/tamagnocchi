@@ -1710,6 +1710,81 @@ void testAppComic() {
   broken.drawMain(b);
   check(broken.comicPages() == 0, "and there is nothing to turn to");
 
+  // Several comics: the chooser lists them, the player picks one, and back from
+  // a page returns to the list it came from rather than all the way home.
+  {
+    static const char* kNames[] = {"first-day.tbc", "second.tbc", "third.tbc"};
+    tama::app::App multi;
+    multi.begin(4242);
+    multi.setComicList(kNames, 3);
+    multi.setComic(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+    check(multi.comicCount() == 3, "three comics on the card");
+    check(std::strcmp(multi.comicName(1), "second.tbc") == 0, "and they are named");
+
+    // Menu -> Comics opens the chooser rather than a page, because there is a
+    // choice to make.
+    tama::Input press;
+    press.pressed = true;
+    press.button = true;
+    multi.tick(1.0f / 30.0f, press);
+    tama::Input down;
+    down.y = -100;
+    for (int i = 0; i < 8; ++i) {   // menu item 8 is Comics
+      multi.tick(1.0f / 30.0f, down);
+      tama::Input none;
+      for (int k = 0; k < 20; ++k) multi.tick(1.0f / 30.0f, none);
+    }
+    tama::Input go;
+    go.pressed = true;
+    go.button = true;
+    multi.tick(1.0f / 30.0f, go);
+    check(multi.screen() == tama::app::Screen::Comics, "the chooser opens");
+
+    // Pick the second one: the app asks for it by index, and the product layer
+    // answers with bytes - which is the only way a second comic stays off RAM.
+    tama::Input pickDown;
+    pickDown.y = -100;
+    multi.tick(1.0f / 30.0f, pickDown);
+    tama::Input rest;
+    for (int k = 0; k < 20; ++k) multi.tick(1.0f / 30.0f, rest);
+    tama::Input pick;
+    pick.pressed = true;
+    pick.button = true;
+    multi.tick(1.0f / 30.0f, pick);
+    check(multi.takeComicRequest() == 1, "the app asks for the comic that was picked");
+    check(multi.takeComicRequest() == 0xFF, "and asks only once");
+
+    multi.provideComic(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+    check(multi.screen() == tama::app::Screen::Comic, "the bytes open the reader");
+    check(multi.comicPage() == 0, "on the first page");
+    check(multi.comicError() == tama::ComicError::None, "and the comic parsed");
+
+    // Back from a page goes to the chooser, not to the menu.
+    tama::Input left;
+    left.x = -100;
+    for (int i = 0; i < 30 && multi.screen() == tama::app::Screen::Comic; ++i) {
+      multi.tick(1.0f / 30.0f, left);
+    }
+    check(multi.screen() == tama::app::Screen::Comics, "back lands on the list");
+
+    // And the list draws without clipping, on every row.
+    static uint16_t lbuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+    tama::gfx::Canvas lc(lbuf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+    tama::gfx::resetTextGuard();
+    for (int i = 0; i < 4; ++i) {
+      multi.drawMain(lc);
+      multi.tick(1.0f / 30.0f, pickDown);
+      for (int k = 0; k < 20; ++k) multi.tick(1.0f / 30.0f, rest);
+    }
+    multi.drawMain(lc);
+    const tama::gfx::TextGuard& lg = tama::gfx::textGuard();
+    char msg[96];
+    snprintf(msg, sizeof msg, "the comic list fits (%u strings, widest %u '%s')",
+             static_cast<unsigned>(lg.drawn), static_cast<unsigned>(lg.widest),
+             lg.widestText);
+    check(lg.clipped == 0, msg);
+  }
+
   // No comic at all is a message, not a crash.
   tama::app::App none;
   none.begin(4242);

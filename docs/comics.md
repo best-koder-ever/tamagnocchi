@@ -76,9 +76,13 @@ bytes)` and `comic: loaded first-day.tbc (12888 bytes, 4 pages, error=0)`.
 
 ## Next
 
-- **A chooser.** The card can hold several comics; the reader currently opens the
-  first one. A list screen over `comics/` is the missing piece, and the format
-  and the app's catalogue already have room for it.
+- **More than one comic** is done: the card holds up to eight, `Menu -> Comics`
+  lists them when there is a choice, and the app keeps only the *names* - the
+  product layer reads the chosen file when the player picks it, so a second comic
+  never sits in RAM. With a single comic the list is skipped, because an extra
+  tap to reach the only option is not a choice.
+- **A second comic on the card**, for the sample: `tools/make_comic.py --demo`
+  makes one; copy it into `comics/` as `moon-rat.tbc` and it appears in the list.
 - **Panel-by-panel timing.** A `.tbc` variant where each panel also carries how
   long it should stay up, so the toy can play a story at its own pace.
 - **Half-panel pages.** 128x160 in portrait is narrow for a full page; two panels

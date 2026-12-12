@@ -92,6 +92,7 @@ uint8_t App::listLength() const {
   switch (screen_) {
     case Screen::Menu: return kMenuItems;
     case Screen::Games: return minigameCount();
+    case Screen::Comics: return comicCount_;
     case Screen::Shop: return catalogueSize();
     default: return 0;
   }
@@ -257,15 +258,20 @@ void App::fromRecord(const save::Record& rec) {
 // Shop -> back landed on Menu with back_ still pointing at Menu: the stick then
 // did nothing and the player was stuck in the menu for good. A parent that is a
 // function of the screen cannot go stale.
-Screen App::parentOf(Screen screen) {
+Screen App::parentOf(Screen screen) const {
   switch (screen) {
     case Screen::Menu:
     case Screen::Games:
     case Screen::Shop:
     case Screen::Stats:
     case Screen::Music:
-    case Screen::Comic:
+    case Screen::Comics:
       return screen == Screen::Menu ? Screen::Home : Screen::Menu;
+    case Screen::Comic:
+      // With one comic the reader was opened straight from the menu, so back
+      // goes there; with several the player came through the chooser, so back
+      // belongs to the list they picked from.
+      return comicCount_ > 1 ? Screen::Comics : Screen::Menu;
     case Screen::Game:
     case Screen::Result:
       return Screen::Games;
@@ -386,10 +392,17 @@ void App::activate() {
         case 5: screen_ = Screen::Stats; sel_ = 0; break;
         case 7: screen_ = Screen::Music; sel_ = 0; requestSong(songCount_ == 0 ? 0xFF : 0); break;
         case 8:
-          screen_ = Screen::Comic;
-          sel_ = 0;
-          comicCursor_.begin(comic_.pages);
-          comicPage_ = 0;
+          // With one comic the list is a pointless extra tap, so it opens the
+          // page directly; with several, the player picks.
+          if (comicCount_ <= 1) {
+            screen_ = Screen::Comic;
+            sel_ = 0;
+            comicCursor_.begin(comic_.pages);
+            comicPage_ = 0;
+          } else {
+            screen_ = Screen::Comics;
+            sel_ = 0;
+          }
           sfx_ = Sfx::Blip;
           break;
         case 6:
@@ -435,6 +448,14 @@ void App::activate() {
       // The button is play/pause there, not "activate".
       break;
 
+    case Screen::Comics:
+      if (sel_ < comicCount_) {
+        requestComic(sel_);
+        screen_ = Screen::Comic;
+        sfx_ = Sfx::Blip;
+      }
+      break;
+
     case Screen::Comic:
       // The button turns the page, which tickComic already does from the edge.
       break;
@@ -461,6 +482,38 @@ void App::activate() {
 // ---------------------------------------------------------------------------
 // comics
 // ---------------------------------------------------------------------------
+
+void App::setComicList(const char* const* names, uint8_t count) {
+  comicCount_ = count > kMaxComics ? kMaxComics : count;
+  for (uint8_t i = 0; i < comicCount_; ++i) comicNames_[i] = names[i];
+  if (comicIndex_ >= comicCount_) comicIndex_ = 0;
+}
+
+const char* App::comicName(uint8_t index) const {
+  return index < comicCount_ ? comicNames_[index] : "";
+}
+
+uint8_t App::takeComicRequest() {
+  const uint8_t r = comicRequest_;
+  comicRequest_ = 0xFF;
+  return r;
+}
+
+void App::requestComic(uint8_t index) {
+  if (index >= comicCount_) return;
+  comicIndex_ = index;
+  comicRequest_ = index;
+}
+
+// The product hands the bytes back after a request; this is where the reader
+// actually opens them, so the chooser and the reader cannot disagree about
+// which comic is on screen.
+void App::provideComic(const uint8_t* bytes, uint32_t length) {
+  setComic(bytes, length);
+  comicCursor_.begin(comicError_ == ComicError::None ? comic_.pages : 0);
+  comicPage_ = 0;
+  screen_ = Screen::Comic;
+}
 
 void App::setComic(const uint8_t* bytes, uint32_t length) {
   comicBytes_ = bytes;
@@ -844,6 +897,28 @@ void App::drawMain(gfx::Canvas& c) const {
         y = static_cast<int16_t>(y + 16);
       }
       gfx::drawTextCentred(c, "press to go on", 64, 146, kDim, kNoteScale);
+      break;
+    }
+
+    case Screen::Comics: {
+      gfx::drawTextCentred(c, "pick a comic", 64, 4, kAccent, kNoteScale);
+      // A window of five around the cursor, the same as the shop and the game
+      // list: the card can hold up to eight.
+      int16_t first = static_cast<int16_t>(sel_) - 2;
+      if (first < 0) first = 0;
+      if (first > static_cast<int16_t>(comicCount_) - 5) {
+        first = static_cast<int16_t>(comicCount_) - 5;
+      }
+      if (first < 0) first = 0;
+      for (int16_t row = 0; row < 5 && first + row < static_cast<int16_t>(comicCount_); ++row) {
+        const uint8_t i = static_cast<uint8_t>(first + row);
+        const int16_t y = static_cast<int16_t>(26 + row * 24);
+        const bool on = i == sel_;
+        if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
+        if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
+        gfx::drawText(c, comicName(i), 16, y, on ? kInk : kDim, kNoteScale);
+      }
+      gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;
     }
 
