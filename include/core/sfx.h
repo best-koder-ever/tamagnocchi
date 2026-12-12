@@ -24,6 +24,12 @@ enum class Sfx : uint8_t {
   Win,     // a good run
   Lose,    // a poor run
   Faint,   // the rat went down
+  // The fight. Appended, never inserted: the enum is indexed by table position.
+  Punch,   // a glove landing
+  Bonk,    // cartoon impact, high and silly
+  Boing,   // a bounce off the floor
+  Special, // the big one
+  Taunt,   // Calvin being pleased with himself
   Count,
 };
 

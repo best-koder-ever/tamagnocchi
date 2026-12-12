@@ -258,6 +258,23 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 
+## Aurora vs Calvin: done
+
+A tiny arcade fight on the two panels, from `Menu -> Fight!`. Design, controls,
+balance measurements and the performance notes are in [docs/fight.md](docs/fight.md).
+
+- Three states only: title, fight, result. A press after the result starts the
+  next round immediately.
+- The BIG SISTER SMACK fires from the same button when the meter is full, because
+  the toy has one button and a special nobody can find is not a special.
+- Calvin is six cases of behaviour - taunt, hop, flail, shuffle, leap - and leaps
+  over Aurora when cornered, which is the only thing that stops the player pinning
+  him against a wall.
+- Everything drawn from primitives, so a head can inflate to 1.45x on impact
+  without a sprite sheet or any RAM.
+- Tuned against a measurement: a competent player wins in 27-32 s across twelve
+  seeds, so a human lands in the 30-45 s the brief asked for.
+
 ## The graveyard: done
 
 Design notes, format and tests: [docs/graveyard.md](docs/graveyard.md).

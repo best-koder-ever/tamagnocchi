@@ -36,6 +36,9 @@ SCENES = {
     "funeral": "funeral",
     "graveyard": "graveyard",
     "graveyard12": "graveyard12",
+    "fight": "fight",
+    "fightround": "fightround",
+    "fightwon": "fightwon",
 }
 
 

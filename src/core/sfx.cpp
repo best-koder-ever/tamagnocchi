@@ -15,6 +15,15 @@ const Note kWin[] = {{784, 55}, {988, 55}, {1175, 55}, {1568, 110}, {2093, 140},
 const Note kLose[] = {{784, 70}, {622, 70}, {523, 130}, {0, 20}};
 const Note kFaint[] = {{880, 90}, {660, 90}, {494, 110}, {330, 200}, {0, 20}};
 
+// The fight. A punch is a low thump, a bonk is the opposite - high, fast and
+// silly - because the joke is in the contrast between the two.
+const Note kPunch[] = {{196, 22}, {147, 34}, {0, 8}};
+const Note kBonk[] = {{1319, 26}, {1047, 30}, {1568, 46}, {0, 10}};
+const Note kBoing[] = {{392, 28}, {523, 28}, {659, 28}, {880, 40}, {0, 10}};
+const Note kSpecial[] = {{523, 40}, {784, 40}, {1046, 40}, {1319, 40}, {1568, 70}, {2093, 130},
+                         {0, 20}};
+const Note kTaunt[] = {{1046, 40}, {880, 40}, {1046, 40}, {880, 60}, {0, 10}};
+
 struct Entry {
   const Note* notes;
   uint8_t count;
@@ -31,6 +40,11 @@ const Entry kTable[] = {
     {kWin, sizeof(kWin) / sizeof(Note), {Wave::Triangle, 170}},
     {kLose, sizeof(kLose) / sizeof(Note), {Wave::Square, 140}},
     {kFaint, sizeof(kFaint) / sizeof(Note), {Wave::Noise, 110}},
+    {kPunch, sizeof(kPunch) / sizeof(Note), {Wave::Square, 150}},
+    {kBonk, sizeof(kBonk) / sizeof(Note), {Wave::Pulse, 160}},
+    {kBoing, sizeof(kBoing) / sizeof(Note), {Wave::Triangle, 140}},
+    {kSpecial, sizeof(kSpecial) / sizeof(Note), {Wave::Pulse, 180}},
+    {kTaunt, sizeof(kTaunt) / sizeof(Note), {Wave::Triangle, 140}},
 };
 
 }  // namespace

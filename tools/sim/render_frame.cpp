@@ -146,6 +146,53 @@ bool driveTo(App& app, const char* screen) {
     press(app);
     return true;
   }
+  // The fight, in each of its three states.
+  if (std::strcmp(screen, "fight") == 0) {
+    press(app);          // home -> menu
+    move(app, 10);       // -> Fight!
+    press(app);          // the title card
+    for (int i = 0; i < 3; ++i) app.tick(kDt, tama::Input{});
+    return true;
+  }
+  if (std::strcmp(screen, "fightround") == 0) {
+    press(app);
+    move(app, 10);
+    press(app);          // title
+    tama::Input start;
+    start.pressed = true;
+    app.tick(kDt, start);
+    // play it for a few seconds with the competent-player input, so the frame has
+    // fighters mid-punch and effects on screen
+    for (int i = 0; i < 200; ++i) {
+      tama::Input in;
+      if (app.fight().demoInput(in)) {
+        app.tick(kDt, in);
+      } else {
+        app.tick(kDt, tama::Input{});
+      }
+    }
+    return true;
+  }
+  if (std::strcmp(screen, "fightwon") == 0) {
+    press(app);
+    move(app, 10);
+    press(app);
+    tama::Input start;
+    start.pressed = true;
+    app.tick(kDt, start);
+    // Hold the button down and let the punches land until somebody wins.
+    for (int i = 0; i < 4000 && app.fight().phase() == tama::app::FightPhase::Fight; ++i) {
+      tama::Input in;
+      if (app.fight().demoInput(in)) {
+        app.tick(kDt, in);
+      } else {
+        in.button = true;
+        app.tick(kDt, in);
+      }
+    }
+    for (int i = 0; i < 20; ++i) app.tick(kDt, tama::Input{});
+    return true;
+  }
   if (std::strcmp(screen, "music") == 0) {
     // The card is not available to the simulator, so give the player a track list
     // and answer its load request the way main.cpp does - the screen is then the
@@ -258,6 +305,7 @@ const char* screenName(Screen s) {
     case Screen::Comic: return "comic";
     case Screen::Funeral: return "funeral";
     case Screen::Graveyard: return "graveyard";
+    case Screen::Fight: return "fight";
   }
   return "?";
 }

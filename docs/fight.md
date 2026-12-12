@@ -1,0 +1,102 @@
+# AURORA VS CALVIN – BIG SIS BATTLE!
+
+A tiny arcade fight on two portrait panels: the arena above, the commentary
+below. Aurora punches her little brother; Calvin reacts in the most exaggerated
+cartoon way the panel can express. That reaction is the game.
+
+Reached from `Menu → Fight!` (eleventh entry).
+
+## What it deliberately is not
+
+No fighting-game engine. No frame data, no blocking, no parry, no rounds, no
+menus, no unlocks. Three states and nothing else:
+
+```
+Title --press--> Fight --40 s or a knockout--> Won / Lost --press--> next round
+```
+
+The whole design budget went into two things: Aurora reading as a manga
+heroine, and Calvin's face.
+
+## Controls
+
+The toy has a stick and one button, so everything is on those:
+
+| Input | Does |
+| --- | --- |
+| stick left/right | walk (the fighters block each other; he can leap over her) |
+| stick up | jump |
+| stick down | duck |
+| button tap | punch |
+| button held | punch again as fast as the cooldown allows |
+| button, meter full | **BIG SISTER SMACK** – no second button needed |
+| hold left, when a round is *not* running | back to the menu |
+
+The smack fires from the same button on purpose: the toy does not have a second
+one, and a special that needs a rare input is a special nobody finds. When the
+meter fills, the next press is the big one, and the HUD says `ready!`.
+
+Back is only offered outside a round, because left is how you walk in a fight —
+a held-left back would quit every time you retreated.
+
+## Calvin
+
+Six cases of behaviour, chosen every 0.4–0.9 s: taunt, hop, flail, shuffle
+closer, shuffle away, leap over her. He is not trying to win; he is trying to be
+annoying, which is why he taunts more often than he attacks. His whole personality
+is a deterministic function of the seed, so a test can replay a match exactly.
+
+He **leaps over Aurora when cornered**. Without that the player can pin him
+against a wall and punch until the clock runs out, and the first tuning pass
+produced either a ten-second knockout or a forty-second stalemate with nothing in
+between.
+
+## The reactions
+
+Everything is drawn from primitives, not sprite sheets. That is the same choice
+the rat makes, and here it is not a compromise: the joke is squash-and-stretch,
+and a drawn ellipse can inflate a head in one expression where a sprite sheet
+needs a frame per stage. It also costs no RAM.
+
+On every hit: the head inflates to 1.45×, the body squashes, he is thrown
+backwards, bounces off the floor once (`Boing`), and the face goes to `Surprised`
+or, for the smack, `Shocked` with a sweat bead. While dizzy, five stars orbit his
+head. Comic words (`WHAM!`, `BONK!`, `POW!`, `OOPS!`, `THWAP!`, `BOP!`) float up
+outlined in white so they read over anything.
+
+The winning frame has him on his back with his legs in the air.
+
+## Balance
+
+Measured, not guessed. With a competent player — closes the distance, turns
+around, punches on a rhythm — a round runs **27–32 s** across twelve seeds, so a
+human is a little slower and lands in the requested 30–45 s. The test asserts the
+fastest win is over 18 s (below that there is nothing to watch) and the slowest
+under 45 (the clock).
+
+Health is 240 each, a punch is 3, the smack is 26. The numbers were chosen by
+tuning against that measurement, not by feel: the first pass killed him in 8 s.
+
+## Playing it without a board
+
+```
+./build/sim /tmp/a.ppm fight        # the title card
+./build/sim /tmp/b.ppm fightround   # mid-fight, driven by demoInput
+./build/sim /tmp/c.ppm fightwon     # the victory pose
+```
+
+`Fight::demoInput()` is also what the host tests use to measure round length, so
+"the game is playable" is an assertion rather than an opinion.
+
+## Performance
+
+The heaviest screen in the toy: two animated characters, effects and a floating
+word list, all in the bottom 60 rows of a 160-row panel. On the board it holds
+the 30 fps budget (`p50 ≈ 34 ms`, governor level 2–3) and the governor's
+animation freeze does not affect the fight, because every position, squash and
+bounce is driven by `dt` rather than by the shared `anim` counter.
+
+Changes made because of it: the sky is four flat bands instead of a 96-row
+lerped gradient (about 3 ms a frame, and the panels crush subtle ramps anyway),
+and the portraits on panel B are still pictures — animating them changed rows on
+that panel every frame and the push cost came out of the fight.

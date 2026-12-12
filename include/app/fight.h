@@ -1,0 +1,162 @@
+// AURORA VS CALVIN - BIG SIS BATTLE!
+//
+// A tiny arcade fight: a big sister and her little brother, a narrow alley of a
+// panel, and a lot of cartoon violence with no blood in it.
+//
+// Deliberately not a fighting game engine. There is no frame data, no blocking,
+// no combos to learn, no round system and no menu. Aurora punches, Calvin gets
+// hit in a funny way, and the joke is the animation. Everything else is the
+// minimum needed to hang that joke on.
+//
+// Three states and nothing else: Title -> Fight -> Won/Lost -> Title.
+//
+// Layout. The toy has two portrait panels, so the arena is on panel A (the one
+// the rat uses) and the commentary - two portraits, two health bars, the special
+// meter and a combo counter - is on panel B. That is the arcade cabinet split:
+// the picture above, the instrument panel below.
+//
+// The fighters are drawn from primitives rather than from sprite sheets. That is
+// the same decision the rat makes, and here it is not a compromise: the whole
+// point is squash-and-stretch and a head that inflates on impact, and a drawn
+// ellipse can do that in one expression where a sprite sheet needs eight frames.
+// It also costs no RAM, which on a 264 KB micro is the difference between a game
+// and a plan.
+#pragma once
+
+#include <stdint.h>
+
+#include "core/minigame.h"   // Input
+#include "core/sfx.h"
+#include "gfx/canvas.h"
+
+namespace tama {
+namespace app {
+
+// What Aurora is doing. The fighter on panel A is drawn from this.
+enum class Foe : uint8_t {
+  Smirk,
+  Laugh,
+  Surprised,
+  Shocked,
+  Dizzy,
+  Upset,
+};
+
+// Aurora's own expressions, which only panel B's portrait really shows.
+enum class Sis : uint8_t {
+  Focused,
+  Yell,
+  Smug,
+  Annoyed,
+};
+
+enum class FightPhase : uint8_t { Title, Fight, Won, Lost };
+
+// A comic word, floating up and out.
+struct ComicWord {
+  char text[8] = {0};
+  float x = 0.0f;
+  float y = 0.0f;
+  float age = 0.0f;
+  float life = 0.7f;
+};
+
+constexpr uint8_t kMaxComicWords = 4;
+// Stars orbiting a dizzy head.
+constexpr uint8_t kStars = 5;
+
+class Fight {
+ public:
+  // `seed` decides Calvin's whole personality for this round: the AI is a
+  // deterministic function of it, so a test can replay a match exactly.
+  void begin(uint32_t seed);
+  void update(const Input& in, float dt);
+  // Which panel gets drawn is the caller's business, not this file's.
+  void drawArena(gfx::Canvas& c) const;
+  void drawHud(gfx::Canvas& c) const;
+
+  FightPhase phase() const { return phase_; }
+  // The sound this frame produced, or Sfx::Count for silence. Drained by the
+  // caller, so the audio layer stays outside the game.
+  Sfx takeSfx();
+
+  // Panel B's portrait is that sister's face: the same expression Aurora is
+  // wearing, chosen so a test can assert the two panels agree.
+  Sis sisMood() const { return sisMood_; }
+  Foe foeMood() const { return foeMood_; }
+
+  uint8_t foeHealth() const { return foeHealth_; }
+  uint8_t sisHealth() const { return sisHealth_; }
+  uint8_t meter() const { return meter_; }
+  uint8_t combo() const { return combo_; }
+  uint16_t hits() const { return hits_; }
+  float roundLeft() const { return roundLeft_; }
+
+  // One line telling the player what to press, for the title and for the first
+  // seconds of a round.
+  const char* hint() const;
+
+  // The input a competent player would give, so the simulator and the hardware
+  // tests can play this like a person instead of flailing at it.
+  bool demoInput(Input& out) const;
+
+ private:
+  void startRound();
+  void punch(bool special);
+  void hitFoe(uint8_t damage, float push);
+  void comicWord(float x, float y);
+  void tickFoe(float dt);
+  void tickEffects(float dt);
+  uint32_t rand();
+  float range01();
+
+  FightPhase phase_ = FightPhase::Title;
+  float phaseTime_ = 0.0f;
+  float roundLeft_ = 0.0f;
+
+  // Aurora. x is her feet, y is how high off the floor she is.
+  float sisX_ = 34.0f;
+  float sisY_ = 0.0f;
+  float sisVx_ = 0.0f;
+  float sisVy_ = 0.0f;
+  bool sisDucking_ = false;
+  bool sisPunching_ = false;
+  float sisPunchTime_ = 0.0f;
+  float sisHurtFlash_ = 0.0f;
+  uint8_t sisHealth_ = 240;
+  Sis sisMood_ = Sis::Focused;
+
+  // Calvin.
+  float foeX_ = 92.0f;
+  float foeY_ = 0.0f;
+  float foeVx_ = 0.0f;
+  float foeVy_ = 0.0f;
+  float foeSquash_ = 1.0f;      // 1 = normal, >1 = squashed flat
+  float foeStun_ = 0.0f;        // seconds left unable to act
+  float foeDizzy_ = 0.0f;
+  float foeTaunt_ = 0.0f;
+  float foeDecision_ = 0.0f;    // seconds until the next AI decision
+  float foeBounce_ = 0.0f;      // a bounce off the floor, for the fly-back
+  uint8_t foeHealth_ = 240;
+  Foe foeMood_ = Foe::Smirk;
+
+  uint8_t meter_ = 0;           // 0..100, the BIG SISTER SMACK
+  uint8_t combo_ = 0;
+  float comboTime_ = 0.0f;
+  uint16_t hits_ = 0;
+  uint16_t damage_ = 0;
+
+  float punchCooldown_ = 0.0f;
+  float flash_ = 0.0f;          // the special attack's white frame
+  float shake_ = 0.0f;
+  float anim_ = 0.0f;
+  float foeAnim_ = 0.0f;
+  Sfx queued_ = Sfx::Count;
+  uint32_t rng_ = 1;
+
+  ComicWord words_[kMaxComicWords] = {};
+  uint8_t nextWord_ = 0;
+};
+
+}  // namespace app
+}  // namespace tama

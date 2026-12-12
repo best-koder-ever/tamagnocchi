@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "core/comic.h"
+#include "app/fight.h"
 #include "core/graveyard.h"
 #include "core/minigame.h"
 #include "core/pet.h"
@@ -42,12 +43,13 @@ enum class Screen : uint8_t {
   Comic,
   Funeral,
   Graveyard,
+  Fight,
 };
 
-// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music, Comics, Graves. New items
-// go on the end so that adding one never moves the entries the tests and the
-// simulator navigate to - which it did the first time.
-constexpr uint8_t kMenuItems = 10;
+// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music, Comics, Graves, Fight. New
+// items go on the end so that adding one never moves the entries the tests and
+// the simulator navigate to - which it did the first time.
+constexpr uint8_t kMenuItems = 11;
 
 // How long a game shows its instruction before the clock starts. The panel is
 // small: an instruction drawn over a field that is already moving hides the
@@ -173,6 +175,13 @@ class App {
   // Test hook: put the pet on its death bed without waiting 24 real hours.
   void forceGoneForTest();
 
+  // --- the fight ---
+  // Its own screen rather than a ninth minigame: it has a title and a victory
+  // scene of its own, and the shell's instruction banner and result screen would
+  // both land on top of them.
+  Fight& fight() { return fight_; }
+  const Fight& fight() const { return fight_; }
+
   // --- saving ---
   void toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const;
   void fromRecord(const save::Record& rec);
@@ -229,6 +238,7 @@ class App {
   uint8_t songRequest_ = 0xFF;
   float gameClock_ = 0.0f;   // seconds into the current run
   Graveyard graves_;
+  Fight fight_;
   char ratName_[kGraveNameLength] = {0};
   bool gravesDirty_ = false;
   uint16_t ratsBorn_ = 1;

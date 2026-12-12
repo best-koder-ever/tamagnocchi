@@ -22,6 +22,7 @@
 #include "core/session.h"
 #include "core/sfx.h"
 #include "app/app.h"
+#include "app/fight.h"
 #include "app/grave.h"
 #include "app/rat.h"
 #include "gfx/font.h"
@@ -2322,6 +2323,160 @@ void testAFaintedRatCanBeBroughtBack() {
 // onto the other side of the buffer and looks like a display driver fault. So the
 // ink is measured against the edges, and the stone is checked to be lighter than
 // the sky - a headstone the same shade as the background is not a headstone.
+// The fight. The rules are deliberately thin, so what is worth pinning is that
+// a punch lands when it should, that it does not when it should not, and that a
+// round lasts long enough to be a round.
+void testTheFight() {
+  section("fight: a punch lands, a whiff does not, and the smack needs a full meter");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::app::Foe;
+  using tama::Input;
+
+  Fight fight;
+  fight.begin(7);
+  check(fight.phase() == FightPhase::Title, "the fight opens on a title card");
+
+  Input press;
+  press.pressed = true;
+  fight.update(press, 1.0f / 30.0f);
+  check(fight.phase() == FightPhase::Fight, "one press starts the round");
+  check(fight.foeHealth() == 240, "Calvin starts on full health");
+  check(fight.meter() == 0, "with an empty special meter");
+
+  // Out of range: walk her away from him and punch. The whiff must cost nothing.
+  Input away;
+  away.x = -100;
+  for (int i = 0; i < 60; ++i) fight.update(away, 1.0f / 30.0f);
+  const uint8_t before = fight.foeHealth();
+  Input whiff;
+  whiff.pressed = true;
+  fight.update(whiff, 1.0f / 30.0f);
+  check(fight.foeHealth() == before, "punching the air does not hurt anybody");
+
+  // Close the distance and punch again.
+  Input toward;
+  toward.x = 100;
+  for (int i = 0; i < 120 && fight.foeHealth() == before; ++i) {
+    Input in = toward;
+    in.pressed = true;
+    fight.update(in, 1.0f / 30.0f);
+  }
+  check(fight.foeHealth() < before, "closing the distance makes the punch land");
+  check(fight.meter() > 0, "and the meter fills as she lands them");
+  check(fight.hits() > 0, "the hit counter agrees");
+  check(fight.combo() >= 1, "and there is a combo to show");
+
+  // The face is the joke, so a hit has to change it.
+  check(fight.foeMood() == Foe::Surprised || fight.foeMood() == Foe::Shocked,
+        "Calvin reacts to being hit, he does not just lose health");
+
+  // The special: hold the button until the meter is full, then one press must
+  // spend the whole meter and take a big bite.
+  for (int i = 0; i < 60 * 30 && fight.phase() == FightPhase::Fight && fight.meter() < 100; ++i) {
+    Input in;
+    in.x = 100;
+    in.button = (i % 2) == 0;
+    fight.update(in, 1.0f / 30.0f);
+  }
+  check(fight.meter() == 100, "a full meter is reachable by punching");
+  const uint8_t beforeSmack = fight.foeHealth();
+  // Press on a rhythm until it goes off: a single tap can land inside the punch
+  // cooldown of the hit that filled the meter, and a player would just press
+  // again - so the test presses again too.
+  for (int i = 0; i < 40 && fight.meter() > 0; ++i) {
+    Input smack;
+    smack.x = 100;
+    smack.pressed = true;
+    fight.update(smack, 1.0f / 30.0f);
+  }
+  check(fight.meter() == 0, "the smack spends the whole meter");
+  check(beforeSmack - fight.foeHealth() >= 20, "and takes a big bite out of him");
+}
+
+void testARoundIsARound() {
+  section("fight: a round lasts long enough to be a round");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  float worst = 0.0f;
+  float best = 999.0f;
+  float total = 0.0f;
+  int wins = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    float t = 0.0f;
+    int frames = 0;
+    while (fight.phase() == FightPhase::Fight && frames < 30 * 120) {
+      Input in;
+      if (!fight.demoInput(in)) break;
+      fight.update(in, 1.0f / 30.0f);
+      t += 1.0f / 30.0f;
+      ++frames;
+    }
+    if (t < best) best = t;
+    if (t > worst) worst = t;
+    total += t;
+    if (fight.phase() == FightPhase::Won) ++wins;
+  }
+  const float mean = total / 6.0f;
+
+  // A competent player finishes in about half a minute. The floor is the
+  // interesting one: if the game can be won in ten seconds there is nothing to
+  // watch, and the cartoon reactions - which are the whole point - never get
+  // seen. The ceiling matters less, because the round clock ends it at 45.
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "a competent player wins inside the clock (%.1f s)", worst);
+  check(worst < 45.0f, msg);
+  std::snprintf(msg, sizeof msg, "and cannot do it in ten seconds (fastest %.1f s)", best);
+  check(best > 18.0f, msg);
+  std::snprintf(msg, sizeof msg, "the mean is a round, not a blink (%.1f s)", mean);
+  check(mean > 22.0f && mean < 40.0f, msg);
+  std::snprintf(msg, sizeof msg, "and she actually wins (%d of 6)", wins);
+  check(wins == 6, msg);
+}
+
+void testTheFightRestarts() {
+  section("fight: losing is possible, and a press starts over");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  Fight fight;
+  fight.begin(99);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+  check(fight.phase() == FightPhase::Fight, "the round starts");
+
+  // Stand still and let Calvin chip away. He is a little brother: he will.
+  Input idle;
+  int frames = 0;
+  while (fight.phase() == FightPhase::Fight && frames < 30 * 60) {
+    fight.update(idle, 1.0f / 30.0f);
+    ++frames;
+  }
+  check(fight.phase() != FightPhase::Fight, "a round ends on its own if you do nothing");
+  check(fight.sisHealth() < 240 || fight.roundLeft() == 0.0f,
+        "because she took damage or the clock ran out");
+
+  const FightPhase ended = fight.phase();
+  fight.update(start, 1.0f / 30.0f);
+  check(fight.phase() == FightPhase::Fight, "a press after the result starts a new round");
+  check(fight.foeHealth() == 240 && fight.sisHealth() == 240,
+        "with everybody back on full health");
+  check(fight.meter() == 0 && fight.hits() == 0, "and the meter and the counters reset");
+  (void)ended;
+}
+
 void testGraveArtStaysOnThePanel() {
   section("funeral art: every primitive lands inside the panel");
 
@@ -2455,8 +2610,9 @@ void testGraveyardAndFuneralDraw() {
     open.pressed = true;
     app.tick(1.0f / 30.0f, open);            // home -> menu
     check(app.screen() == Screen::Menu, "the menu opens");
-    // Walk to the last menu entry, which is the graveyard.
-    for (int i = 0; i < tama::app::kMenuItems - 1; ++i) {
+    // Walk to the graveyard, which is the tenth entry. Walking to the *last* one
+    // stopped being the graveyard when the fight was added after it.
+    for (int i = 0; i < 9; ++i) {
       tama::Input in;
       in.y = -100;   // y is up-positive, so down the list is negative
       app.tick(1.0f / 30.0f, in);
@@ -3572,6 +3728,9 @@ int main() {
   testGraveyard();
   testTheFuneralHappensOnce();
   testAFaintedRatCanBeBroughtBack();
+  testTheFight();
+  testARoundIsARound();
+  testTheFightRestarts();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();
   testFlashIdentity();

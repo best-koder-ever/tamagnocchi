@@ -110,7 +110,8 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 
 const char* App::menuLabel(uint8_t i) const {
   static const char* const kLabels[kMenuItems] = {"Feed",  "Play",   "Clean", "Nuzzle", "Shop",
-                                                  "Stats", "Heal",   "Music", "Comics", "Graves"};
+                                                  "Stats", "Heal",   "Music", "Comics", "Graves",
+                                                  "Fight!"};
   return i < kMenuItems ? kLabels[i] : "";
 }
 
@@ -365,6 +366,7 @@ Screen App::parentOf(Screen screen) const {
     case Screen::Music:
     case Screen::Comics:
     case Screen::Graveyard:
+    case Screen::Fight:
       return screen == Screen::Menu ? Screen::Home : Screen::Menu;
     case Screen::Funeral:
       // Deliberately unreachable: goBack() is never called from the funeral,
@@ -470,6 +472,11 @@ void App::activate() {
       sfx_ = Sfx::Blip;
       break;
 
+    case Screen::Fight:
+      // The fight consumes its own input - a press there is a punch - so the
+      // shell must not also treat it as "activate this screen".
+      break;
+
     case Screen::Home:
       screen_ = Screen::Menu;
       sel_ = 0;
@@ -521,6 +528,11 @@ void App::activate() {
           sfx_ = Sfx::Blip;
           break;
         case 9: screen_ = Screen::Graveyard; sel_ = 0; break;
+        case 10:
+          fight_.begin(seed_ ^ static_cast<uint32_t>(session_.day()));
+          screen_ = Screen::Fight;
+          sfx_ = Sfx::Play;
+          break;
         case 6:
           // Heal. A fainted rat used to be revivable only with a medicine item,
           // and a player who had none had no move left except to watch the
@@ -761,7 +773,7 @@ void App::tick(float dt, const Input& in) {
   // over any screen except a run in progress and the result of that run, which
   // are allowed to finish so a score already earned is still seen.
   if (pet_.isGone() && screen_ != Screen::Funeral && screen_ != Screen::Game &&
-      screen_ != Screen::Result) {
+      screen_ != Screen::Result && screen_ != Screen::Fight) {
     screen_ = Screen::Funeral;
     sel_ = 0;
     game_ = nullptr;
@@ -778,6 +790,18 @@ void App::tick(float dt, const Input& in) {
     wish_.volume[1] = 150;
     wish_.wave[1] = Wave::Triangle;
     tickGame(dt, in);
+    return;
+  }
+
+  if (screen_ == Screen::Fight) {
+    // Out is only offered when a round is not being played: left is how you walk
+    // in a fight, so a held-left back would quit every time you retreat.
+    if (fight_.phase() != FightPhase::Fight) handleBack(dt, in);
+    if (screen_ == Screen::Fight) {
+      fight_.update(in, dt);
+      const Sfx fromFight = fight_.takeSfx();
+      if (fromFight != Sfx::Count) sfx_ = fromFight;
+    }
     return;
   }
 
@@ -831,6 +855,11 @@ void App::tick(float dt, const Input& in) {
 
 void App::drawTop(gfx::Canvas& c) const {
   c.fill(kBg);
+
+  if (screen_ == Screen::Fight) {
+    fight_.drawArena(c);
+    return;
+  }
 
   if (screen_ == Screen::Funeral) {
     // The one screen in the toy that is a picture rather than a status panel.
@@ -938,6 +967,11 @@ void App::drawMain(gfx::Canvas& c) const {
         if (i == 1) gfx::drawText(c, "games", 88, y, kDim, kNoteScale);
       }
       gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
+      break;
+    }
+
+    case Screen::Fight: {
+      fight_.drawHud(c);
       break;
     }
 

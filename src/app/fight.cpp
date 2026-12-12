@@ -1,0 +1,706 @@
+#include "app/fight.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "app/fighters.h"
+#include "gfx/sprite.h"
+
+namespace tama {
+namespace app {
+namespace {
+
+// Same rule as the rest of the toy: white, near-white or a saturated accent, and
+// never a mid-grey, because these panels lose the mid-tones first.
+constexpr uint16_t kBg = gfx::rgb565(18, 16, 26);
+constexpr uint16_t kInk = gfx::rgb565(255, 255, 255);
+constexpr uint16_t kDim = gfx::rgb565(206, 206, 220);
+constexpr uint16_t kAccent = gfx::rgb565(255, 214, 110);
+constexpr uint16_t kGood = gfx::rgb565(150, 255, 170);
+constexpr uint16_t kWarn = gfx::rgb565(255, 200, 120);
+constexpr uint16_t kSky = gfx::rgb565(44, 34, 72);
+constexpr uint16_t kSkyLow = gfx::rgb565(96, 60, 108);
+constexpr uint16_t kFloor = gfx::rgb565(120, 92, 120);
+constexpr uint16_t kPoster = gfx::rgb565(255, 120, 140);
+constexpr uint16_t kPoster2 = gfx::rgb565(120, 214, 255);
+
+constexpr int16_t kGroundY = 140;      // the floor the fight happens on
+constexpr float kFighterScale = 1.3f;  // both fighters, so 44 and 34 px become 57 and 44
+constexpr int16_t kArenaLeft = 16;     // how far either fighter may walk
+constexpr int16_t kArenaRight = 112;
+constexpr float kGravity = 420.0f;
+constexpr float kJumpSpeed = 150.0f;
+constexpr float kWalkSpeed = 62.0f;
+constexpr float kPunchReach = 26.0f;   // centre to centre
+constexpr float kPunchWindow = 0.13f;  // how long the fist is out and dangerous
+constexpr float kPunchCooldown = 0.36f;
+constexpr float kRoundSeconds = 45.0f;
+// Enough that a round is a fight and not a spelling test: at three damage a
+// punch and roughly one and a half punches a second, 150 is about half a minute
+// of actually connecting, which is the target.
+constexpr uint8_t kMaxHealth = 240;
+constexpr uint8_t kPunchDamage = 3;
+constexpr uint8_t kSpecialDamage = 26;
+constexpr uint8_t kMeterPerHit = 12;
+
+const char* const kWords[] = {"WHAM!", "BONK!", "POW!", "OOPS!", "THWAP!", "BOP!"};
+constexpr uint8_t kWordCount = sizeof(kWords) / sizeof(kWords[0]);
+
+// A five-pointed star, for the ring that orbits a dizzy head. Drawn as two
+// overlapping triangles, which at 3 px reads exactly like a star.
+void star(gfx::Canvas& c, int16_t cx, int16_t cy, int16_t r, uint16_t colour) {
+  c.triangle(cx, static_cast<int16_t>(cy - r), static_cast<int16_t>(cx - r / 2),
+             static_cast<int16_t>(cy + r), static_cast<int16_t>(cx + r / 2),
+             static_cast<int16_t>(cy + r), colour);
+  c.triangle(cx, static_cast<int16_t>(cy + r), static_cast<int16_t>(cx - r / 2),
+             static_cast<int16_t>(cy - r), static_cast<int16_t>(cx + r / 2),
+             static_cast<int16_t>(cy - r), colour);
+}
+
+uint16_t healthColour(int health) {
+  return health > 55 ? kGood : (health > 25 ? kWarn : kInk);
+}
+
+// A bar with a frame, a fill and a tick at the half. Drawn everywhere in this
+// file, so it is one function.
+void bar(gfx::Canvas& c, int16_t x, int16_t y, int16_t w, int16_t h, float fraction,
+         uint16_t fill, bool rightAligned = false) {
+  if (fraction < 0.0f) fraction = 0.0f;
+  if (fraction > 1.0f) fraction = 1.0f;
+  c.frameRect(x, y, w, h, kDim);
+  const int16_t inner = static_cast<int16_t>((w - 2) * fraction);
+  if (inner > 0) {
+    if (rightAligned) {
+      c.rect(static_cast<int16_t>(x + w - 1 - inner), static_cast<int16_t>(y + 1), inner,
+             static_cast<int16_t>(h - 2), fill);
+    } else {
+      c.rect(static_cast<int16_t>(x + 1), static_cast<int16_t>(y + 1), inner,
+             static_cast<int16_t>(h - 2), fill);
+    }
+  }
+}
+
+void centred(gfx::Canvas& c, const char* text, int16_t cx, int16_t y, uint16_t colour,
+             uint8_t scale) {
+  gfx::drawTextCentred(c, text, cx, y, colour, scale);
+}
+
+}  // namespace
+
+uint32_t Fight::rand() {
+  // xorshift32: deterministic from the seed, so a test can replay a match.
+  rng_ ^= rng_ << 13;
+  rng_ ^= rng_ >> 17;
+  rng_ ^= rng_ << 5;
+  return rng_;
+}
+
+float Fight::range01() { return static_cast<float>(rand() % 1000) / 1000.0f; }
+
+void Fight::begin(uint32_t seed) {
+  rng_ = seed ? seed : 1;
+  phase_ = FightPhase::Title;
+  phaseTime_ = 0.0f;
+  sisHealth_ = kMaxHealth;
+  foeHealth_ = kMaxHealth;
+  meter_ = 0;
+  combo_ = 0;
+  comboTime_ = 0.0f;
+  hits_ = 0;
+  damage_ = 0;
+  anim_ = 0.0f;
+  foeAnim_ = 0.0f;
+  flash_ = 0.0f;
+  shake_ = 0.0f;
+  queued_ = Sfx::Count;
+  sisMood_ = Sis::Focused;
+  foeMood_ = Foe::Smirk;
+  sisX_ = 38.0f;
+  foeX_ = 92.0f;
+  sisY_ = 0.0f;
+  foeY_ = 0.0f;
+  sisVy_ = 0.0f;
+  foeVy_ = 0.0f;
+  foeSquash_ = 1.0f;
+  foeStun_ = 0.0f;
+  foeDizzy_ = 0.0f;
+  foeTaunt_ = 0.0f;
+  foeBounce_ = 0.0f;
+  foeDecision_ = 0.6f;
+  punchCooldown_ = 0.0f;
+  sisPunching_ = false;
+  sisPunchTime_ = 0.0f;
+  sisDucking_ = false;
+  for (uint8_t i = 0; i < kMaxComicWords; ++i) words_[i] = ComicWord{};
+}
+
+void Fight::startRound() {
+  phase_ = FightPhase::Fight;
+  phaseTime_ = 0.0f;
+  roundLeft_ = kRoundSeconds;
+  sisHealth_ = kMaxHealth;
+  foeHealth_ = kMaxHealth;
+  meter_ = 0;
+  combo_ = 0;
+  hits_ = 0;
+  damage_ = 0;
+  sisX_ = 38.0f;
+  foeX_ = 92.0f;
+  sisY_ = foeY_ = 0.0f;
+  sisVy_ = foeVy_ = 0.0f;
+  foeStun_ = foeDizzy_ = foeTaunt_ = 0.0f;
+  foeSquash_ = 1.0f;
+  foeMood_ = Foe::Smirk;
+  sisMood_ = Sis::Focused;
+  foeDecision_ = 0.7f;
+}
+
+void Fight::comicWord(float x, float y) {
+  ComicWord& w = words_[nextWord_];
+  nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
+  snprintf(w.text, sizeof w.text, "%s", kWords[rand() % kWordCount]);
+  w.x = x;
+  w.y = y;
+  w.age = 0.0f;
+  w.life = 0.7f;
+}
+
+void Fight::punch(bool special) {
+  const bool inRange = (foeX_ - sisX_) <= kPunchReach && (foeX_ - sisX_) > -8.0f &&
+                       foeY_ < 24.0f;
+  sisPunchTime_ = kPunchWindow;
+  punchCooldown_ = special ? 0.5f : kPunchCooldown;
+  sisMood_ = special ? Sis::Yell : (inRange ? Sis::Focused : Sis::Annoyed);
+
+  if (special) {
+    flash_ = 0.16f;
+    shake_ = 6.0f;
+    queued_ = Sfx::Special;
+    if (inRange) {
+      hitFoe(kSpecialDamage, 46.0f);
+      foeDizzy_ = 1.6f;
+      comicWord(sisX_ + 22.0f, 86.0f);
+      comicWord(sisX_ + 8.0f, 70.0f);
+    } else {
+      // a whiffed special still costs the meter, or there would be no reason to
+      // time it
+      comicWord(sisX_ + 18.0f, 80.0f);
+      snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "MISS!");
+      words_[nextWord_].x = sisX_ + 16.0f;
+      words_[nextWord_].y = 104.0f;
+      words_[nextWord_].age = 0.0f;
+      words_[nextWord_].life = 0.7f;
+      nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
+    }
+    meter_ = 0;
+    return;
+  }
+
+  if (inRange) {
+    hitFoe(kPunchDamage, 30.0f);
+    comicWord(foeX_ - 4.0f, 96.0f);
+    queued_ = Sfx::Punch;
+  } else {
+    queued_ = Sfx::Count;   // a whiff is silent; the animation says it
+  }
+}
+
+void Fight::hitFoe(uint8_t damage, float push) {
+  if (foeHealth_ > damage) {
+    foeHealth_ = static_cast<uint8_t>(foeHealth_ - damage);
+  } else {
+    foeHealth_ = 0;
+  }
+  damage_ = static_cast<uint16_t>(damage_ + damage);
+  ++hits_;
+
+  // Combo: every hit inside a short window adds one. The window is generous
+  // because the point is to be told you are doing well, not to gate anything.
+  comboTime_ = 0.9f;
+  if (combo_ < 99) ++combo_;
+
+  foeVx_ = push;
+  if (damage >= kSpecialDamage) {
+    foeVy_ = 90.0f;   // the special launches him
+  }
+  foeStun_ = 0.34f;
+  foeSquash_ = 1.35f;
+  // The face is the joke: always the most extreme reaction, never a small wince.
+  foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
+  meter_ = static_cast<uint8_t>(meter_ + kMeterPerHit > 100 ? 100 : meter_ + kMeterPerHit);
+  queued_ = damage >= kSpecialDamage ? Sfx::Bonk : Sfx::Punch;
+}
+
+void Fight::tickEffects(float dt) {
+  for (uint8_t i = 0; i < kMaxComicWords; ++i) {
+    if (words_[i].life <= 0.0f) continue;
+    words_[i].age += dt;
+    words_[i].y -= dt * 26.0f;
+    if (words_[i].age >= words_[i].life) words_[i].life = 0.0f;
+  }
+  if (comboTime_ > 0.0f) {
+    comboTime_ -= dt;
+    if (comboTime_ <= 0.0f) combo_ = 0;
+  }
+  if (flash_ > 0.0f) flash_ -= dt;
+  if (shake_ > 0.0f) shake_ -= dt * 24.0f;
+  if (sisHurtFlash_ > 0.0f) sisHurtFlash_ -= dt;
+}
+
+void Fight::tickFoe(float dt) {
+  if (foeStun_ > 0.0f) {
+    foeVx_ *= (1.0f - dt * 6.0f);
+    foeStun_ -= dt;
+    foeSquash_ += (1.0f - foeSquash_) * (dt * 9.0f);
+    // the bounce off the floor while he is still travelling
+    foeX_ += foeVx_ * dt;
+    foeVx_ *= (1.0f - dt * 5.0f);
+    if (foeX_ < kArenaLeft) { foeX_ = kArenaLeft; foeVx_ = -foeVx_ * 0.4f; }
+    if (foeX_ > kArenaRight) { foeX_ = kArenaRight; foeVx_ = -foeVx_ * 0.4f; }
+    if (foeY_ > 0.0f || foeVy_ > 0.0f) {
+      foeVy_ -= kGravity * dt;
+      foeY_ += foeVy_ * dt;
+      if (foeY_ <= 0.0f) {
+        if (foeVy_ < -40.0f) {
+          foeVy_ = -foeVy_ * 0.42f;   // a cartoon bounce
+          foeSquash_ = 1.3f;
+          queued_ = Sfx::Boing;
+        } else {
+          foeY_ = 0.0f;
+          foeVy_ = 0.0f;
+        }
+      }
+    }
+    if (foeStun_ <= 0.0f) {
+      foeMood_ = foeDizzy_ > 0.0f ? Foe::Dizzy : Foe::Upset;
+    }
+    return;
+  }
+
+  if (foeDizzy_ > 0.0f) foeDizzy_ -= dt;
+  if (foeTaunt_ > 0.0f) {
+    foeVx_ = 0.0f;
+    foeTaunt_ -= dt;
+    foeMood_ = Foe::Laugh;
+    foeSquash_ += (1.0f - foeSquash_) * (dt * 6.0f);
+    return;
+  }
+
+  foeSquash_ += (1.0f - foeSquash_) * (dt * 6.0f);
+
+  // He walks rather than teleporting. The first version moved him a fixed 26 px
+  // per decision, which made the whole match a coin flip between "cornered and
+  // pummelled" and "never in range".
+  foeX_ += foeVx_ * dt;
+  if (foeX_ < kArenaLeft) { foeX_ = kArenaLeft; foeVx_ = 0.0f; }
+  if (foeX_ > kArenaRight) { foeX_ = kArenaRight; foeVx_ = 0.0f; }
+  // He cannot walk through her either, but he can leap over her: that is the one
+  // way out of a corner, and it is funnier than being trapped.
+  if (foeY_ < 26.0f) {
+    const float minGap = 16.0f;
+    if (foeX_ > sisX_ - minGap && foeX_ < sisX_ && foeVx_ < 0.0f) {
+      foeX_ = sisX_ - minGap;
+      foeVx_ = 0.0f;
+    } else if (foeX_ < sisX_ + minGap && foeX_ > sisX_ && foeVx_ > 0.0f) {
+      foeX_ = sisX_ + minGap;
+      foeVx_ = 0.0f;
+    }
+  }
+
+  // Gravity, always, so a jump comes back down even if the AI changes its mind.
+  if (foeY_ > 0.0f || foeVy_ > 0.0f) {
+    foeVy_ -= kGravity * dt;
+    foeY_ += foeVy_ * dt;
+    if (foeY_ <= 0.0f) {
+      foeY_ = 0.0f;
+      foeVy_ = 0.0f;
+    }
+  }
+
+  foeDecision_ -= dt;
+  if (foeDecision_ > 0.0f) return;
+
+  // Calvin's whole personality, in six cases. He is not trying to win; he is
+  // trying to be annoying, which is why he taunts more often than he attacks.
+  const float gap = foeX_ - sisX_;
+  const float roll = range01();
+  foeDecision_ = 0.4f + range01() * 0.5f;
+  foeMood_ = foeDizzy_ > 0.0f ? Foe::Dizzy : Foe::Smirk;
+
+  // Cornered with no room to back off: leap over her. Without this the player
+  // can trap him against a wall and punch until the round ends, which is what
+  // made the first tuning pass either 10 seconds or 40 and nothing in between.
+  const bool cornered = (foeX_ > kArenaRight - 12.0f && gap < 28.0f) ||
+                        (foeX_ < kArenaLeft + 12.0f && gap > -28.0f);
+  if (cornered && foeY_ <= 0.0f && roll < 0.7f) {
+    foeVy_ = 150.0f;
+    foeVx_ = gap < 0.0f ? 70.0f : -70.0f;
+    if (fabsf(gap) < 6.0f) foeVx_ = 80.0f;
+    foeTaunt_ = 0.0f;
+    queued_ = Sfx::Boing;
+    return;
+  }
+
+  if (roll < 0.22f) {
+    foeTaunt_ = 0.6f;
+    queued_ = Sfx::Taunt;
+    return;
+  }
+  if (roll < 0.34f && foeY_ == 0.0f) {
+    foeVy_ = 110.0f;   // a little hop
+    queued_ = Sfx::Boing;
+    return;
+  }
+  if (roll < 0.46f) {
+    // a silly counterattack: he flails at her, and it actually lands sometimes
+    if (fabsf(gap) < 26.0f && range01() < 0.35f) {
+      sisHealth_ = static_cast<uint8_t>(sisHealth_ > 4 ? sisHealth_ - 4 : 0);
+      sisHurtFlash_ = 0.25f;
+      sisMood_ = Sis::Annoyed;
+      comicWord(sisX_ + 6.0f, 92.0f);
+      queued_ = Sfx::Bonk;
+    } else {
+      foeMood_ = Foe::Laugh;
+    }
+    return;
+  }
+  // Otherwise he keeps his distance: away when she is close, back in when he is
+  // bored, which is what a little brother does. This is the only thing standing
+  // between the player and a ten-second knockout, so it is deliberately the
+  // biggest number in his behaviour.
+  const float dir = gap < 30.0f ? -1.0f : (gap > 52.0f ? 1.0f : (roll < 0.5f ? 1.0f : -1.0f));
+  foeVx_ = dir * 54.0f;
+  if (foeX_ < kArenaLeft) foeX_ = kArenaLeft;
+  if (foeX_ > kArenaRight) foeX_ = kArenaRight;
+}
+
+void Fight::update(const Input& in, float dt) {
+  if (dt > 0.1f) dt = 0.1f;
+  anim_ += dt;
+  phaseTime_ += dt;
+  tickEffects(dt);
+
+  if (phase_ == FightPhase::Title) {
+    if (in.pressed) {
+      startRound();
+      queued_ = Sfx::Play;
+    }
+    return;
+  }
+
+  if (phase_ == FightPhase::Won || phase_ == FightPhase::Lost) {
+    // The victory scene runs on its own; a press starts the whole thing again.
+    foeAnim_ += dt;
+    if (in.pressed) {
+      // Straight into the next round. Going back through the title card would be
+      // two presses for "again", and the result screen is the arcade's
+      // continue prompt, not a menu.
+      const uint32_t next = rng_ ^ 0x9E3779B9u;
+      begin(next);
+      startRound();
+      queued_ = Sfx::Play;
+    }
+    return;
+  }
+
+  // --- the fight ---
+  roundLeft_ -= dt;
+  if (roundLeft_ <= 0.0f) {
+    roundLeft_ = 0.0f;
+    phase_ = sisHealth_ >= foeHealth_ ? FightPhase::Won : FightPhase::Lost;
+    queued_ = sisHealth_ >= foeHealth_ ? Sfx::Win : Sfx::Lose;
+    return;
+  }
+
+  if (punchCooldown_ > 0.0f) punchCooldown_ -= dt;
+  if (sisPunchTime_ > 0.0f) {
+    sisPunchTime_ -= dt;
+    if (sisPunchTime_ <= 0.0f) sisMood_ = Sis::Focused;
+  }
+
+  // walk and jump
+  const float dir = in.x > 25 ? 1.0f : (in.x < -25 ? -1.0f : 0.0f);
+  sisDucking_ = in.y < -40 && sisY_ <= 0.0f;
+  if (!sisDucking_) {
+    const float before = sisX_;
+    sisX_ += dir * kWalkSpeed * dt;
+    if (sisX_ < kArenaLeft) sisX_ = kArenaLeft;
+    if (sisX_ > kArenaRight) sisX_ = kArenaRight;
+    // They block each other. Walking straight through him was not just a visual
+    // bug: it put her behind him, where the punch test says she is not in range,
+    // so a player holding right could end up punching the air at point-blank.
+    const float minGap = 18.0f;
+    if (foeY_ < 26.0f) {
+      if (dir > 0.0f && sisX_ > foeX_ - minGap) sisX_ = foeX_ - minGap;
+      if (dir < 0.0f && sisX_ < foeX_ + minGap) sisX_ = foeX_ + minGap;
+      if (sisX_ < kArenaLeft) sisX_ = kArenaLeft;
+      if (sisX_ > kArenaRight) sisX_ = kArenaRight;
+    }
+    (void)before;
+  }
+  if (in.y > 40 && sisY_ <= 0.0f) {
+    sisVy_ = kJumpSpeed;
+    queued_ = Sfx::Boing;
+  }
+  if (sisY_ > 0.0f || sisVy_ > 0.0f) {
+    sisVy_ -= kGravity * dt;
+    sisY_ += sisVy_ * dt;
+    if (sisY_ <= 0.0f) {
+      sisY_ = 0.0f;
+      sisVy_ = 0.0f;
+    }
+  }
+
+  // punch: a tap always throws one, a held button keeps throwing them, and a full
+  // meter turns the next one into the BIG SISTER SMACK. That means the special
+  // needs no second button, which the toy does not have.
+  const bool wantPunch = in.pressed || in.button;
+  if (wantPunch && punchCooldown_ <= 0.0f && !sisDucking_) {
+    punch(meter_ >= 100);
+  }
+
+  tickFoe(dt);
+
+  if (foeHealth_ == 0) {
+    phase_ = FightPhase::Won;
+    phaseTime_ = 0.0f;
+    foeMood_ = Foe::Upset;
+    queued_ = Sfx::Win;
+    return;
+  }
+  if (sisHealth_ == 0) {
+    phase_ = FightPhase::Lost;
+    phaseTime_ = 0.0f;
+    sisMood_ = Sis::Annoyed;
+    queued_ = Sfx::Lose;
+  }
+}
+
+Sfx Fight::takeSfx() {
+  const Sfx s = queued_;
+  queued_ = Sfx::Count;
+  return s;
+}
+
+const char* Fight::hint() const {
+  switch (phase_) {
+    case FightPhase::Title:
+      return "press to fight";
+    case FightPhase::Fight:
+      return phaseTime_ < 2.5f ? "stick move, press punch" : "";
+    case FightPhase::Won:
+      return "press again";   // 11 chars: 17 was 134 px and clipped
+    case FightPhase::Lost:
+      return "next time!";
+  }
+  return "";
+}
+
+bool Fight::demoInput(Input& out) const {
+  if (phase_ == FightPhase::Title) {
+    out.pressed = true;
+    return true;
+  }
+  if (phase_ != FightPhase::Fight) return false;
+  const float gap = foeX_ - sisX_;
+  out = Input{};
+  // He leaps over her when cornered, so a competent player has to turn round.
+  // The first version of this only ever walked right, which left it punching air
+  // behind its own back - and made the tuning report a round that was either 10
+  // seconds or 40 with nothing in between.
+  if (gap > kPunchReach - 4.0f) {
+    out.x = 80;
+    return true;
+  }
+  if (gap < -(kPunchReach - 4.0f)) {
+    out.x = -80;
+    return true;
+  }
+  // in range: punch on a rhythm, like a person would
+  const float beat = fmodf(anim_ * 4.0f, 1.0f);
+  out.pressed = beat < 0.12f;
+  out.button = false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// panel A: the fight
+// ---------------------------------------------------------------------------
+
+void Fight::drawArena(gfx::Canvas& c) const {
+  const int16_t shakeY = shake_ > 0.0f ? static_cast<int16_t>(sinf(anim_ * 60.0f) * shake_ * 0.5f)
+                                       : 0;
+  c.fill(kBg);
+
+  // The alley: a wall, a horizon, a floor. Flat bands rather than a gradient -
+  // not only because 96 lerped rows cost about 3 ms a frame on the RP2040, but
+  // because these panels crush subtle ramps into one flat colour anyway.
+  c.rect(0, 18, gfx::kPanelWidth, 34, kSky);
+  c.rect(0, 52, gfx::kPanelWidth, 26, kSkyLow);
+  c.rect(0, 78, gfx::kPanelWidth, 62, gfx::rgb565(70, 46, 88));
+  // One poster, not two: the second was under Calvin every time they fought in
+  // that corner, which made it look like scenery he was standing in.
+  c.rect(5, 24, 20, 26, kPoster);
+  c.rect(7, 27, 16, 19, kBg);
+  c.rect(9, 30, 12, 2, kPoster2);
+  c.rect(9, 35, 8, 2, kPoster2);
+  c.rect(0, static_cast<int16_t>(kGroundY + shakeY), gfx::kPanelWidth, 2, kDim);
+  c.rect(0, static_cast<int16_t>(kGroundY + 2 + shakeY), gfx::kPanelWidth,
+         static_cast<int16_t>(gfx::kPanelHeight - kGroundY - 2), kFloor);
+
+  // Health, small, at the top: the big ones are on the other panel, but a fight
+  // with nothing at the top of the picture feels like a demo.
+  bar(c, 4, 3, 54, 6, foeHealth_ / static_cast<float>(kMaxHealth), healthColour(foeHealth_), true);
+  bar(c, gfx::kPanelWidth - 58, 3, 54, 6, sisHealth_ / static_cast<float>(kMaxHealth), healthColour(sisHealth_));
+
+  if (phase_ == FightPhase::Title) {
+    // The names sit on their own dark card. Over the wall bands, `vs` measured 137
+    // against a 140 floor: legible-ish is the failure mode these panels have.
+    c.rect(28, 46, 72, 42, kBg);
+    c.frameRect(28, 46, 72, 42, kAccent);
+    centred(c, "aurora", 64, 50, kInk, 2);
+    centred(c, "vs", 64, 62, kAccent, 2);
+    centred(c, "calvin", 64, 74, kInk, 2);
+    // the two of them, posing, so the title is not just words
+    AuroraPose a;
+    a.scale = kFighterScale;
+    a.cx = 34;
+    a.feetY = kGroundY;
+    a.mood = Sis::Smug;
+    a.anim = anim_;
+    a.victory = true;
+    drawAurora(c, a);
+    CalvinPose k;
+    k.scale = kFighterScale;
+    k.cx = 94;
+    k.feetY = kGroundY;
+    k.mood = Foe::Laugh;
+    k.anim = anim_ * 1.3f;
+    drawCalvin(c, k);
+    return;
+  }
+
+  // Fighters. Aurora is drawn second so her fist lands in front of him.
+  CalvinPose foe;
+  foe.scale = kFighterScale;
+  foe.cx = static_cast<int16_t>(foeX_);
+  foe.feetY = static_cast<int16_t>(kGroundY - foeY_ + shakeY);
+  foe.mood = foeMood_;
+  foe.anim = foeAnim_;
+  foe.headScale = foeMood_ == Foe::Shocked ? 1.45f : 1.0f;
+  foe.squash = foeSquash_;
+  foe.midAir = foeY_ > 1.0f;
+  foe.lyingDown = phase_ == FightPhase::Won;
+  foe.lean = static_cast<int8_t>(foeVx_ * 0.04f);
+  drawCalvin(c, foe);
+
+  AuroraPose sis;
+  sis.scale = kFighterScale;
+  sis.cx = static_cast<int16_t>(sisX_);
+  sis.feetY = static_cast<int16_t>(kGroundY - sisY_ + shakeY);
+  sis.mood = sisMood_;
+  sis.anim = anim_;
+  sis.punchReach = sisPunchTime_ > 0.0f ? 12 : 0;
+  sis.ducking = sisDucking_;
+  sis.midAir = sisY_ > 1.0f;
+  sis.victory = phase_ == FightPhase::Won;
+  drawAurora(c, sis);
+
+  // Stars orbiting a dizzy head. The single most important effect in the game:
+  // it is the picture everyone remembers from a cartoon knockout.
+  if (foeDizzy_ > 0.0f || phase_ == FightPhase::Won) {
+    const float cy = kGroundY - foeY_ - 34.0f * kFighterScale + shakeY;
+    for (uint8_t i = 0; i < kStars; ++i) {
+      const float a = anim_ * 5.0f + static_cast<float>(i) * 6.2831853f / kStars;
+      const int16_t x = static_cast<int16_t>(foeX_ + cosf(a) * 13.0f);
+      const int16_t y = static_cast<int16_t>(cy + sinf(a) * 4.0f);
+      star(c, x, y, 3, kAccent);
+    }
+  }
+
+  // Comic words, outlined so they read over anything.
+  for (uint8_t i = 0; i < kMaxComicWords; ++i) {
+    const ComicWord& w = words_[i];
+    if (w.life <= 0.0f || w.text[0] == '\0') continue;
+    const int16_t x = static_cast<int16_t>(w.x - gfx::textWidth(w.text, 2) / 2.0f);
+    gfx::drawTextOutlined(c, w.text, x, static_cast<int16_t>(w.y), kAccent, kInk, 2);
+  }
+
+  // The special's white frame. One frame, which is all a flash needs to be.
+  if (flash_ > 0.0f) {
+    c.fill(gfx::rgb565(255, 250, 230));
+  }
+
+  // Combo, on the arena where the eye already is.
+  if (combo_ > 1) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "%u hits!", static_cast<unsigned>(combo_));
+    centred(c, buf, 64, 22, kAccent, 2);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// panel B: the commentary
+// ---------------------------------------------------------------------------
+
+void Fight::drawHud(gfx::Canvas& c) const {
+  c.fill(kBg);
+  centred(c, "big sis battle", 64, 2, kAccent, 1);
+
+  // Portraits. The frame is drawn last because a portrait is a crop, and the
+  // frame is what does the cropping - drawn first, the shoulders spilled over
+  // the bars below.
+  constexpr int16_t kPortraitY = 9;
+  constexpr int16_t kPortraitH = 52;
+  // Portraits are still pictures. Animating them changed rows on this panel every
+  // frame, and the frame governor then spent its whole row budget on the HUD
+  // instead of the fight: p99 went to 43 ms with the culprit on spiB.
+  drawAuroraPortrait(c, 2, kPortraitY, sisMood_, 0.0f);
+  drawCalvinPortrait(c, 76, kPortraitY, foeMood_, 0.0f);
+  c.frameRect(2, kPortraitY, 50, kPortraitH, kDim);
+  c.frameRect(76, kPortraitY, 50, kPortraitH, kDim);
+
+  char buf[24];
+  // The clock and "vs" live in the gap between the portraits, on their own dark
+  // column. Without the backing, Calvin's hair grew under the word and the
+  // contrast guard measured 137 against a 140 floor - which is exactly the kind
+  // of "just about readable" that these panels punish.
+  c.rect(53, 16, 22, 46, kBg);
+  snprintf(buf, sizeof buf, "%02u", static_cast<unsigned>(roundLeft_ + 0.99f));
+  centred(c, buf, 64, 22, kAccent, 2);
+  centred(c, "vs", 64, 44, kDim, 2);
+
+  // Health, with the number a player can actually read.
+  const int16_t kBarsY = 64;
+  bar(c, 2, kBarsY, 50, 7, sisHealth_ / static_cast<float>(kMaxHealth), healthColour(sisHealth_));
+  bar(c, 76, kBarsY, 50, 7, foeHealth_ / static_cast<float>(kMaxHealth),
+      healthColour(foeHealth_), true);
+  snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(sisHealth_));
+  gfx::drawText(c, buf, 4, 74, kInk, 2);
+  snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(foeHealth_));
+  gfx::drawText(c, buf, static_cast<int16_t>(126 - gfx::textWidth(buf, 2)), 74, kInk, 2);
+
+  // The result, where the player is already looking after the last punch.
+  if (phase_ == FightPhase::Won) {
+    centred(c, "aurora wins!", 64, 88, kAccent, 2);
+  } else if (phase_ == FightPhase::Lost) {
+    centred(c, "calvin wins?!", 64, 88, kAccent, 2);
+  }
+
+  // The special meter: the one thing here that changes what the player can do, so
+  // it gets a label and a word when it is ready.
+  centred(c, "smack", 64, 102, kDim, 2);
+  bar(c, 8, 114, 112, 9, meter_ / 100.0f, meter_ >= 100 ? kAccent : kGood);
+  if (meter_ >= 100) {
+    centred(c, "ready!", 64, 126, kAccent, 2);
+  } else if (combo_ > 1) {
+    snprintf(buf, sizeof buf, "%u in a row", static_cast<unsigned>(combo_));
+    centred(c, buf, 64, 126, kGood, 2);
+  }
+
+  centred(c, hint(), 64, 144, kDim, 2);
+}
+
+}  // namespace app
+}  // namespace tama
