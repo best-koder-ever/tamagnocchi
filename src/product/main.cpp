@@ -383,6 +383,7 @@ const char* screenName(tama::app::Screen s) {
     case tama::app::Screen::Result: return "result";
     case tama::app::Screen::Stats: return "stats";
     case tama::app::Screen::Music: return "music";
+    case tama::app::Screen::Comics: return "comics";
     case tama::app::Screen::Comic: return "comic";
   }
   return "?";
@@ -629,6 +630,27 @@ bool handleSerial(tama::Input& in) {
         Serial.printf(" %s=%u", tama::minigameName(i), static_cast<unsigned>(app.bestScore(i)));
       }
       Serial.println();
+      return false;
+    }
+    // Duplicate the built-in comic under another name. A development aid, and a
+    // deliberate one: the card is SPI1 and never appears as a host drive, so
+    // this is the only way to get a second comic in front of the chooser without
+    // writing a card image by hand.
+    case 'C': {
+      char path[72];
+      snprintf(path, sizeof path, "%s/copy-%u.tbc", kComicDir,
+               static_cast<unsigned>(g_comicCount));
+      FsFile f = sd.open(path, O_WRONLY | O_CREAT | O_TRUNC);
+      if (!f) {
+        Serial.printf("comic: cannot write %s\n", path);
+        return false;
+      }
+      const size_t wrote = f.write(tama::kBuiltinComic, tama::kBuiltinComicBytes);
+      f.close();
+      g_comicCount = scanComics();
+      app.setComicList(g_comicNamePtrs, g_comicCount);
+      Serial.printf("comic: wrote %s (%u bytes), %u comic(s) now\n", path,
+                    static_cast<unsigned>(wrote), static_cast<unsigned>(g_comicCount));
       return false;
     }
     case 'c': {

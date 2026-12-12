@@ -74,6 +74,20 @@ a borrowed pointer.
 Serial, at 115200: `comic: installed /tama/comics/first-day.tbc (12888 of 12888
 bytes)` and `comic: loaded first-day.tbc (12888 bytes, 4 pages, error=0)`.
 
+## Testing the chooser without a card reader
+
+The card is on SPI1 and never appears as a host drive, so there is no way to
+drop a second `.tbc` on it from the computer. `C` over serial (capital C) writes
+a copy of the built-in comic as `copy-N.tbc` and rescans, which is enough to see
+the chooser and to prove the request path against real files. It is a development
+aid, not a feature: the filename it produces is not a good one, and the way to
+get a real second comic there is `tools/make_comic.py` plus a card written by
+another machine.
+
+Verified on the board with two comics present: `Menu -> Comics` shows
+`screen=comics`, picking the second opens `screen=comic` on page 1 of 4, and
+holding left leaves.
+
 ## Next
 
 - **More than one comic** is done: the card holds up to eight, `Menu -> Comics`
