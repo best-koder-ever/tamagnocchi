@@ -180,11 +180,6 @@ void DualPanel::presentBoth(const gfx::Canvas& a, const gfx::Canvas& b) {
   b_.presentChanged(b);
 }
 
-void DualPanel::setGamma(GammaProfile profile) {
-  a_.writeGamma(gammaPositive(profile), gammaNegative(profile));
-  b_.writeGamma(gammaPositive(profile), gammaNegative(profile));
-}
-
 void DualPanel::presentBothFull(const gfx::Canvas& a, const gfx::Canvas& b) {
   a_.invalidate();
   b_.invalidate();

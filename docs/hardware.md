@@ -1250,13 +1250,12 @@ rather than "bright, bright, bright, dim", and persists the level in
 
 - **hold the action button while plugging in** -> the calibration screen
 - stick up / down -> brightness (in 5 % steps)
-- the button -> next gamma profile (`generic`, `blacktab`, `linear`, `dark`)
-- or from serial: `P` calibration, `<` / `>` brightness, `V` gamma
+- or from serial: `P` calibration, `<` / `>` brightness
 
-The last two profiles are instruments, not candidates: `linear` is a straight
-0..63 ramp and `dark` is the same at 60 %. If `linear` does not visibly change
-the grey strip, this panel ignores the gamma registers and the setting should be
-deleted rather than left in the UI. Reasoning in [research.md](research.md).
+There is no gamma control: a straight-ramp test table, 38 counts away from the
+tuned curve, changed nothing either, so this clone ignores the gamma registers.
+The calibration screen stays, because it is how you judge the angle, the
+backlight and how badly mid-tones die. See [research.md](research.md).
 
 Until a wire moves, brightness does nothing: the LED is still on 3V3, and the
 firmware is writing to a pin nobody is listening to. The calibration screen
@@ -1265,8 +1264,10 @@ prints `pwm gp8 gp9` so you know which pad the wire is meant to land on.
 ## The viewing angle is what a TN panel is
 
 These are TN panels, not IPS. Expect a narrow cone: roughly 45 degrees from
-above, under 20 from below, and colour inversion at the extremes. No gamma table
-fixes that.
+above, under 20 from below, and colour inversion at the extremes. Nothing in
+software fixes that - the gamma registers were tried and are ignored by this
+clone, and the mid-grey range is compressed hard enough that a 38-count shift is
+invisible. That is why the UI is white and saturated accents only.
 
 What helps, in order of how much:
 

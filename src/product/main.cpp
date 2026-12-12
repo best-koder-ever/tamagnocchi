@@ -48,9 +48,9 @@ constexpr const char* kSlot1 = "/tama/slot1";
 // Per-unit display calibration: the two panels are not guaranteed identical, and
 // one may be mounted the other way up. Saved on the card so it survives a flash.
 constexpr const char* kDisplayCfg = "/tama/display.txt";
-// Which gamma table the panels are using. Persisted in the same file, as a
-// seventh number, so an older config (six numbers) reads as profile 0.
-tama::hal::GammaProfile g_gamma = tama::hal::GammaProfile::Generic;
+// The config file keeps a seventh field where the gamma profile used to live.
+// It is written as 0 and ignored on read, so an older `display.txt` still loads
+// into the right fields instead of shifting brightness into the gamma slot.
 // Backlight. Pins only work after the module's LED wire is moved off 3V3; until
 // then this writes to a pin nothing is listening to, which is harmless.
 constexpr int8_t kBacklightA = 8;
@@ -412,16 +412,14 @@ void loadDisplayConfig() {
   int rotA = tama::hal::kPortraitA;
   int rotB = tama::hal::kPortraitA;
   int dxA = 0, dyA = 0, dxB = 0, dyB = 0;
-  int gamma = 0;
+  int legacyGamma = 0;   // position 7, no longer used; see kDisplayCfg
   int bright = 60;
   const int fields = sscanf(buf, "%d %d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB, &dyB,
-                            &gamma, &bright);
+                            &legacyGamma, &bright);
   if (fields < 6) {
     Serial.println("display: config unreadable, using defaults");
     return;
   }
-  g_gamma = tama::hal::gammaFromIndex(gamma);
-  panels.setGamma(g_gamma);
   if (fields >= 8 && bright >= 0 && bright <= 100) {
     g_backlight.setLevel(static_cast<uint8_t>(bright));
   }
@@ -439,8 +437,8 @@ void loadDisplayConfig() {
   panels.b().setRotation(static_cast<uint8_t>(rotB));
   panels.a().setOffset(static_cast<int16_t>(dxA), static_cast<int16_t>(dyA));
   panels.b().setOffset(static_cast<int16_t>(dxB), static_cast<int16_t>(dyB));
-  Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d) gamma=%s\n", rotA, rotB, dxA,
-                dyA, dxB, dyB, tama::hal::gammaProfileName(g_gamma));
+  Serial.printf("display: loaded rotA=%d rotB=%d A(%d,%d) B(%d,%d)\n", rotA, rotB, dxA, dyA, dxB,
+                dyB);
 }
 
 void saveDisplayConfig() {
@@ -453,7 +451,7 @@ void saveDisplayConfig() {
                          static_cast<unsigned>(panels.b().rotation()),
                          panels.a().offsetX(), panels.a().offsetY(), panels.b().offsetX(),
                          panels.b().offsetY(),
-                         static_cast<unsigned>(tama::hal::gammaIndex(g_gamma)),
+                         0u,   // was the gamma profile; the panel ignores it, so it is fixed
                          static_cast<unsigned>(g_backlight.level()));
   f.write(buf, n);
   f.close();
@@ -537,15 +535,15 @@ void nudge(int16_t dx, int16_t dy) {
 // bottom, an arrow pointing up, and row ticks with numbers. If a panel is
 // offset or flipped, this shows exactly how, instead of leaving you to guess
 // from a drawing of a rat.
-// A calibration pattern, for judging things a person has to look at: the two
-// gamma tables, the viewing angle, and how evenly the backlight sits behind the
-// panel.
+// A calibration pattern, for judging things a person has to look at: the viewing
+// angle, how evenly the backlight sits behind the panel, and whether mid-tones
+// survive it. Sixteen grey steps, three colour ramps and five flat patches.
 //
-// The gamma switch looked like it did nothing, and that is the pattern's fault
-// for not existing earlier: the app's own UI is flat, saturated colour, and a
-// gamma curve changes *mid-tones*. On a solid 0xFFFF or a solid brand colour
-// there is almost nothing to see. Here there are sixteen grey steps, three
-// colour ramps, and four flat reference patches, which is where a curve shows.
+// It exists because the app's own UI is flat, saturated colour and hidden
+// problems do not show there. The gamma tables that used to be switched from
+// this screen are gone: a straight ramp - deliberately far from any tuned curve
+// - changed nothing either, so this clone ignores the registers. See
+// docs/research.md.
 void drawCalibration(tama::gfx::Canvas& c) {
   c.fill(tama::gfx::kBlack);
 
@@ -553,8 +551,8 @@ void drawCalibration(tama::gfx::Canvas& c) {
   c.rect(0, 0, tama::gfx::kPanelWidth, 12, tama::gfx::rgb565(60, 60, 70));
   tama::gfx::drawTextCentred(c, "calibrate", 64, 2, tama::gfx::kWhite, 1);
 
-  // Sixteen grey steps across the width, 3 rows each: the band where gamma
-  // lives. A wrong curve crushes the dark half or washes out the light half.
+  // Sixteen grey steps across the width, 3 rows each: the band where this
+  // panel loses its mid-tones first, and the first thing to look at.
   const int16_t rampTop = 14;
   const int16_t stepW = tama::gfx::kPanelWidth / 16;
   for (int16_t i = 0; i < 16; ++i) {
@@ -572,7 +570,7 @@ void drawCalibration(tama::gfx::Canvas& c) {
   }
 
   // Flat reference patches: black, white, and the two colours the app uses most.
-  // If these shift between gamma settings, the setting is doing something.
+  // Mid-greys, which is where a cheap panel loses the most.
   const uint16_t patches[5] = {tama::gfx::kBlack, tama::gfx::rgb565(128, 128, 128),
                                tama::gfx::kWhite, tama::gfx::rgb565(242, 198, 92),
                                tama::gfx::rgb565(26, 24, 36)};
@@ -586,22 +584,19 @@ void drawCalibration(tama::gfx::Canvas& c) {
   tama::gfx::drawTextCentred(c, "the rat sat", 64, 96, tama::gfx::kWhite, 2);
 
   // Edge markers. If these are washed out or inverted, the panel is being looked
-  // at from the wrong side - which is the one thing a gamma table cannot fix.
+  // at from the wrong side; nothing in software can fix that.
   c.rect(0, 118, 6, 6, tama::gfx::kWhite);
   c.rect(tama::gfx::kPanelWidth - 6, 118, 6, 6, tama::gfx::kWhite);
   c.rect(0, tama::gfx::kPanelHeight - 6, 6, 6, tama::gfx::kWhite);
   c.rect(tama::gfx::kPanelWidth - 6, tama::gfx::kPanelHeight - 6, 6, 6, tama::gfx::kWhite);
 
   char buf[24];
-  snprintf(buf, sizeof buf, "%s %u%%", tama::hal::gammaProfileName(g_gamma),
-           static_cast<unsigned>(g_backlight.level()));
+  snprintf(buf, sizeof buf, "bright %u%%", static_cast<unsigned>(g_backlight.level()));
   // White, not grey: this screen exists to be judged at an angle, and grey text
   // is the first thing a TN panel loses. Line length is capped at 18 characters
   // so the centred text clears the corner markers at y=118 and y=154.
   tama::gfx::drawTextCentred(c, buf, 64, 118, tama::gfx::kWhite, 1);
-  tama::gfx::drawTextCentred(c, tama::hal::gammaProfileNote(g_gamma), 64, 128,
-                             tama::gfx::kWhite, 1);
-  tama::gfx::drawTextCentred(c, "button: next curve", 64, 140, tama::gfx::kWhite, 1);
+  tama::gfx::drawTextCentred(c, "stick: brightness", 64, 140, tama::gfx::kWhite, 1);
   // Until the module LED wire moves off 3V3 the stick changes the number and
   // nothing else, which reads as a dead control. Point at the destination
   // rather than at the fault: where the wire goes is the thing you need to know
@@ -823,20 +818,10 @@ bool handleSerial(tama::Input& in) {
     // A / B choose the panel, t flips it 180, [ ] move it up/down, { } left/right.
     case 'A': g_tuningB = false; printDisplayConfig(); return false;
     case 'B': g_tuningB = true; printDisplayConfig(); return false;
-    // Compare the two gamma tables with your eyes. This is the one thing from
-    // displaylib_16bit_PICO worth having, and only a person looking at the panel
-    // can say which is better - so it is a switch, not a decision.
-    case 'V': {
-      g_gamma = tama::hal::nextGammaProfile(g_gamma);
-      panels.setGamma(g_gamma);
-      saveDisplayConfig();
-      Serial.printf("display: gamma=%s (persisted)\n", tama::hal::gammaProfileName(g_gamma));
-      return false;
-    }
-    // The calibration pattern: the screen where a gamma change is visible.
+    // The calibration pattern: the screen to judge the panels by eye.
     case 'P':
       g_calibrate = !g_calibrate;
-      Serial.printf("calibrate %s (V gamma, < > brightness)\n", g_calibrate ? "on" : "off");
+      Serial.printf("calibrate %s (stick brightness, < >)\n", g_calibrate ? "on" : "off");
       return false;
     case '<':
       g_backlight.setLevel(tama::hal::backlightStep(g_backlight.level(), -1));
@@ -1034,15 +1019,9 @@ void loop() {
 
   if (g_calibrate) {
     // Operable from the device, not just from a serial terminal, because this is
-    // the screen you look at with the toy in your hand: the stick is brightness
-    // and the button swaps the gamma table.
+    // the screen you look at with the toy in your hand: the stick is brightness.
     static uint8_t lastLevel = g_backlight.level();
     static bool held = false;
-    if (in.pressed) {
-      g_gamma = tama::hal::nextGammaProfile(g_gamma);
-      panels.setGamma(g_gamma);
-      saveDisplayConfig();
-    }
     if (in.y >= 40 || in.y <= -40) {
       if (!held) {
         g_backlight.setLevel(tama::hal::backlightStep(g_backlight.level(), in.y > 0 ? 1 : -1, 5));

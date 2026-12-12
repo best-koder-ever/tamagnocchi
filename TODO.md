@@ -271,13 +271,11 @@ a test fails below 140. That check caught three real overlaps.
       the stick looks dead on the calibration screen. TFT A `LED` -> GP8,
       TFT B `LED` -> GP9. The screen now says `led on 3v3` for as long as this
       is true.
-- [ ] **Decide whether the panel honours gamma at all.** On the calibration
-      screen (hold the button at power-on) press the action button to cycle
-      `generic -> blacktab -> linear -> dark`. The 16-step grey strip is the
-      thing to watch. `linear` is a deliberately crude straight ramp, so if that
-      does not change the strip the registers are being ignored and the whole
-      gamma switch should be deleted; if it does and `blacktab` does not, the
-      tuned pair is just too close to see and the switch stays with that noted.
+- [x] **Gamma settled and deleted.** A straight-ramp control table, 38 counts
+      from the tuned curve at quarter-grey, changed nothing - so this clone
+      ignores the registers and the switch came out of the firmware instead of
+      staying in as a control that does nothing. The calibration screen stays.
+      Numbers in [docs/research.md](docs/research.md).
 
 ## Small jobs that keep biting
 

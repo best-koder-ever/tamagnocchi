@@ -37,17 +37,15 @@ library had an equivalent.
 equivalent would turn a 14 ms frame into a 30 ms one, and GPL-3.0 would attach
 itself to the whole firmware - a decision that cannot be undone after the fact.
 
-**What was taken:** its ST7735S Black Tab gamma tables, as sixteen-byte arrays
-with the source named in `include/hal/gamma.h`. No code, header or structure is
-copied. Adafruit's `INITR_BLACKTAB` path turns out to use the *generic* 7735R
-gamma pair, so the tuned pair is a real difference - and it is now a run-time
-switch (`V` over serial, persisted in `/tama/display.txt`) rather than a blind
-change, because this wiring has no read path from the panel and only a person's
-eyes can say which looks better.
+**What was taken:** its ST7735S Black Tab gamma tables, to test against
+Adafruit's - which turn out to use the *generic* 7735R pair, so the two really
+are different tables. That test was run and **the setting has since been
+removed**: on this panel neither table changes anything, and neither does a
+deliberately extreme control table. See [the gamma section](#the-gamma-registers-tested-and-dropped)
+for the measurement. No displaylib code, header or structure was ever copied.
 
 Power-control registers were deliberately **not** taken: displaylib also differs
-there, and changing GVDD/VGH blind could dim or destabilise the panel, whereas
-gamma only remaps colours.
+there, and changing GVDD/VGH blind could dim or destabilise the panel.
 
 ## Flash: measured, not assumed
 
@@ -93,45 +91,45 @@ frame. With the 6.5 KB file read at the measured ~1 MB/s, a page turn is about
 8.5 ms of work before the panel refresh - and the refresh is spread over frames
 by the row budget.
 
-## Why the gamma switch looked like it did nothing
+## The gamma registers: tested, and dropped
 
-It was tested against the app's own UI, which is flat, saturated colour. A gamma
-curve changes *mid-tones*; on a solid `0xFFFF` or a solid brand colour there is
-almost nothing to see. The fix is a calibration screen (hold the action button at
-power-on): sixteen grey steps, three colour ramps, four flat reference patches and
-four corner markers, which is where a curve - and a bad viewing angle - actually
-show. `V` or the button swaps the table while you look at it.
+The plan was to offer the ST7735S "Black Tab" gamma pair from
+displaylib_16bit_PICO as a run-time switch, because the two libraries disagree
+and only a person looking at the panel can settle it.
 
-**And it still may do nothing, for a reason that has nothing to do with the UI.**
-On 12 Dec the answer from the bench was that `generic` and `blacktab` look the
-same on the calibration screen too. That is two different failures wearing one
-symptom:
+**It was tested and it is not worth having. Removed on 12 Dec.**
 
-1. the clone ignores `0xE0`/`0xE1` entirely, in which case the setting is a lie
-   and should be deleted; or
-2. the two tuned tables are simply too close to see. They are a few counts apart
-   on a 0-63 scale, in the mid-tones, on a panel that has already shown it keeps
-   almost no mid-tones at all.
+The first attempt was inconclusive for a reason worth recording: it was judged
+against the app's own UI, which is flat, saturated colour. A gamma curve changes
+*mid-tones*, and on a solid `0xFFFF` there is nothing to see. So a calibration
+screen was built - sixteen grey steps, three colour ramps, five flat patches -
+and the switch was retried there.
 
-Guessing between them is what created the problem, so the firmware now carries
-two **control** profiles that are not candidates but instruments:
+Still nothing. Two causes were possible and they want opposite responses: the
+clone ignores `0xE0`/`0xE1`, or the tuned tables are simply too close to see.
+They are close: the two tuned pairs differ by **six counts at most on a 0-63
+scale, about 10 %**, in the mid-tones, on a panel that keeps almost no
+mid-tones.
 
-| Profile | Table | What it is for |
-| --- | --- | --- |
-| `generic` | Adafruit 7735R pair | the baseline everything has run on |
-| `blacktab` | displaylib ST7735S pair | the thing being judged |
-| `linear` | a straight 0..63 ramp | deliberately far from both tuned curves at mid-grey (55 vs 17 at index 4) |
-| `dark` | the same ramp at 60% | the same test from below |
+So the question was turned into a measurement instead of an opinion. Two
+control profiles were added - a straight 0..63 ramp, and the same ramp at 60 % -
+whose tables sit **38 counts** from the tuned curve at quarter-grey (17 against
+55), which no eye could miss. Flipping to those changed nothing either.
 
-If `linear` changes nothing on the grey strip, answer (1) holds and the whole
-gamma switch comes out of the firmware. If `linear` is obvious and `blacktab` is
-not, answer (2) holds and the switch stays with a note that the difference is
-small. Either way the question closes instead of being re-argued.
+Conclusion: this clone does not honour the gamma registers, or the write never
+lands. There is no read path from the ST7735, so those two cannot be told apart,
+and it does not matter: the visible result is the same. The switch, the tables
+and the `V` key are gone rather than left in the UI pretending.
 
-The write path also changed: gamma is now followed by `NORON` **and** `DISPON`,
-because several ST7735S clones only latch a new curve on a display-on. That is
-harmless on parts that do not need it and it removes one unknown from the test.
+**What was kept, and why.** The calibration screen stays. It is the only way to
+judge the viewing angle, the backlight uniformity and how badly mid-tones die -
+which is exactly what the "bright colours only" palette change was about. It is
+reachable by holding the action button at power-on.
 
+**What was learned about the panel.** It is not just a narrow cone: the mid-grey
+range is compressed hard enough that a deliberate 38-count gamma shift is
+invisible. That is the physical reason the UI now uses white and saturated
+accents only, and it is worth remembering before adding any subtle shading.
 
 ## Not adopted, and why
 

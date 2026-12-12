@@ -30,7 +30,6 @@
 #include "core/comic.h"
 #include "hal/flashid.h"
 #include "hal/backlight.h"
-#include "hal/gamma.h"
 #include "core/minigame.h"
 #include "core/shop.h"
 
@@ -2024,104 +2023,26 @@ void testBacklightMapping() {
   check(backlightStep(95, 1) == 100, "and neither does one near the top");
 }
 
-void testGammaProfiles() {
-  section("display: four gamma profiles, and the test one is not subtle");
+void testDisplayConfigKeepsItsFields() {
+  section("display: the card file still parses after the gamma field was dropped");
 
-  using namespace tama::hal;
-  check(kGammaEntries == 16, "an ST7735 gamma table has sixteen entries");
-  check(kGammaProfileCount == 4, "four profiles: two candidates and two controls");
-  check(std::strcmp(gammaProfileName(GammaProfile::Generic), "generic") == 0,
-        "the profile in use is named");
-  check(std::strcmp(gammaProfileName(GammaProfile::BlackTabTuned), "blacktab") == 0,
-        "and so is the other candidate");
-  check(std::strcmp(gammaProfileName(GammaProfile::Linear), "linear") == 0,
-        "and the control that proves the registers do something");
-  check(std::strcmp(gammaProfileName(GammaProfile::Dark), "dark") == 0, "and the second control");
+  // The seventh number in /tama/display.txt used to be a gamma profile. It is
+  // written as 0 and ignored now, but the position is kept: if the field were
+  // removed, an older file would shift its brightness into the wrong slot and
+  // the toy would come back at 0 % or 100 % after a flash.
+  int rotA = 0, rotB = 0, dxA = 0, dyA = 0, dxB = 0, dyB = 0, legacyGamma = -1, bright = -1;
+  const char* old = "0 0 0 0 0 0 1 45\n";
+  const int fields = std::sscanf(old, "%d %d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB,
+                                 &dyB, &legacyGamma, &bright);
+  check(fields == 8, "an eight-field file still yields eight fields");
+  check(bright == 45, "brightness lands in the eighth slot, not the seventh");
+  check(legacyGamma == 1, "and the dead gamma field is read without disturbing it");
 
-  bool posDiffers = false;
-  bool negDiffers = false;
-  for (uint8_t i = 0; i < kGammaEntries; ++i) {
-    if (kGammaGenericPos[i] != kGammaBlackTabPos[i]) posDiffers = true;
-    if (kGammaGenericNeg[i] != kGammaBlackTabNeg[i]) negDiffers = true;
-  }
-  check(posDiffers, "the positive tables differ, so the switch changes something");
-  check(negDiffers, "and so do the negative ones");
-
-  // Spot values, so a truncated or reordered table fails here instead of on the
-  // panel. The first is the smallest step of the curve and the last is its end.
-  check(gammaPositive(GammaProfile::Generic)[0] == 0x02, "generic positive starts at 0x02");
-  check(gammaPositive(GammaProfile::BlackTabTuned)[0] == 0x05, "blacktab positive starts at 0x05");
-  check(gammaNegative(GammaProfile::BlackTabTuned)[15] == 0x10, "blacktab negative ends at 0x10");
-  check(gammaPositive(GammaProfile::Generic)[15] == 0x10, "generic positive ends at 0x10");
-
-  // Neither table may be all zeroes: that is what an uninitialised array looks
-  // like, and writing it would black the panel out.
-  uint16_t sum = 0;
-  for (uint8_t i = 0; i < kGammaEntries; ++i) sum = static_cast<uint16_t>(sum + kGammaGenericPos[i]);
-  check(sum > 0, "the generic table is populated");
-
-  // The whole point of the control profiles: an eye that cannot see the
-  // difference between `generic` and `blacktab` is only informative if a much
-  // bigger change *is* visible. A ramp has to actually be a ramp.
-  bool rampRises = true;
-  for (uint8_t i = 1; i < kGammaEntries; ++i) {
-    if (gammaPositive(GammaProfile::Linear)[i] <= gammaPositive(GammaProfile::Linear)[i - 1]) {
-      rampRises = false;
-    }
-  }
-  check(rampRises, "the linear control really does climb at every step");
-  check(gammaPositive(GammaProfile::Linear)[15] == kGammaMax,
-        "and reaches the top of the six-bit range");
-  check(gammaPositive(GammaProfile::Dark)[15] < gammaPositive(GammaProfile::Linear)[15],
-        "the dark control ends lower than the linear one");
-
-  // The control has to be far from the tuned curve in the mid-tones, because a
-  // difference of one or two counts is exactly the invisible case this exists to
-  // rule out. Index 4 is a quarter of the way up; that is where a mid-grey sits.
-  const int tuned = gammaPositive(GammaProfile::Generic)[4];
-  const int linear = gammaPositive(GammaProfile::Linear)[4];
-  const int apart = tuned > linear ? tuned - linear : linear - tuned;
-  check(apart >= 8, "the linear control sits well away from the tuned curve at mid-grey");
-
-  // Above 0x3F is a reserved field on the ST7735S: writing it is undefined, and
-  // the scaled ramps are the only thing here that could ever reach it.
-  bool inRange = true;
-  for (uint8_t i = 0; i < kGammaEntries; ++i) {
-    if (gammaPositive(GammaProfile::Dark)[i] > kGammaMax) inRange = false;
-    if (gammaPositive(GammaProfile::Linear)[i] > kGammaMax) inRange = false;
-  }
-  check(inRange, "no scaled entry ever exceeds the six-bit field");
-
-  // The persisted value is the enum itself, so a round trip has to survive a
-  // reboot or the panel comes back on a different curve than the one chosen.
-  bool roundTrip = true;
-  for (int i = 0; i < static_cast<int>(kGammaProfileCount); ++i) {
-    if (gammaIndex(gammaFromIndex(i)) != i) roundTrip = false;
-  }
-  check(roundTrip, "every profile survives being written to the config and read back");
-  check(gammaFromIndex(99) == GammaProfile::Generic, "a corrupt index falls back to the default");
-  check(gammaFromIndex(-1) == GammaProfile::Generic, "including a negative one");
-
-  // Cycling must reach every profile and come back: a switch that skips one is
-  // how a setting ends up unreachable from the device.
-  GammaProfile walk = GammaProfile::Generic;
-  bool sawAll = true;
-  for (uint8_t i = 0; i < kGammaProfileCount; ++i) {
-    walk = nextGammaProfile(walk);
-    if (i + 1 == kGammaProfileCount && walk != GammaProfile::Generic) sawAll = false;
-  }
-  check(walk == GammaProfile::Generic, "the cycle returns to where it started");
-  (void)sawAll;
-
-  // The calibration screen draws each note on one line, eighteen characters at
-  // most, because anything longer runs into the corner markers.
-  const GammaProfile all[] = {GammaProfile::Generic, GammaProfile::BlackTabTuned,
-                              GammaProfile::Linear, GammaProfile::Dark};
-  bool notesFit = true;
-  for (GammaProfile profile : all) {
-    if (std::strlen(gammaProfileNote(profile)) > 18) notesFit = false;
-  }
-  check(notesFit, "every calibration note fits its line");
+  // Six fields - a file written before the backlight existed - must not be
+  // mistaken for one with brightness.
+  int six = std::sscanf("0 2 0 0 0 0", "%d %d %d %d %d %d %d %d", &rotA, &rotB, &dxA, &dyA, &dxB,
+                        &dyB, &legacyGamma, &bright);
+  check(six == 6, "a six-field file reads as six, so the caller keeps its default");
 }
 
 void testFlashIdentity() {
@@ -3211,7 +3132,7 @@ int main() {
   testMinigames();
   testTextIsBrightEnoughToRead();
   testBacklightMapping();
-  testGammaProfiles();
+  testDisplayConfigKeepsItsFields();
   testFlashIdentity();
   testRatFitsPanel();
   testRatLeansWithTheStick();

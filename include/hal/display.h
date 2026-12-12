@@ -6,7 +6,6 @@
 #pragma once
 
 #include <Adafruit_ST7735.h>
-#include "hal/gamma.h"
 #include <Arduino.h>
 
 #include "gfx/canvas.h"
@@ -35,25 +34,6 @@ class TunedST7735 : public Adafruit_ST7735 {
     _ystart = static_cast<int16_t>(_ystart + dy);
   }
 
-  // Gamma, because the two libraries disagree and only a pair of eyes can settle
-  // it. Adafruit's INITR_BLACKTAB path uses the generic 7735R gamma table;
-  // displaylib_16bit_PICO ships a differently tuned pair specifically for the
-  // ST7735S Black Tab. Both are written here so the panel can be switched between
-  // them at run time (`V` over serial) instead of being reflashed to compare.
-  //
-  // Only the gamma registers are touched. displaylib also differs in the power
-  // control registers, and changing those blind could dim or destabilise the
-  // panel - gamma only changes how the same colours are mapped.
-  void writeGamma(const GammaTable& positive, const GammaTable& negative) {
-    sendCommand(ST7735_GMCTRP1, positive.data(), kGammaEntries);
-    sendCommand(ST7735_GMCTRN1, negative.data(), kGammaEntries);
-    // The new curve takes effect from the next scanline, but several ST7735S
-    // clones only latch it on a display-on. Re-asserting normal-on and
-    // display-on is harmless on the ones that do not need it, and it is the
-    // difference between "the setting works" and "nothing happens".
-    sendCommand(ST77XX_NORON);
-    sendCommand(ST77XX_DISPON);
-  }
 };
 
 // The canvas is 128 wide by 160 tall, so the panel MUST be in a portrait
@@ -81,10 +61,6 @@ class Panel {
   int16_t height() const { return tft_.height(); }
   int16_t offsetX() const { return dx_; }
   int16_t offsetY() const { return dy_; }
-
-  void writeGamma(const GammaTable& positive, const GammaTable& negative) {
-    tft_.writeGamma(positive, negative);
-  }
 
   // Full-frame push, ignoring the change tracking.
   void present(const gfx::Canvas& canvas);
@@ -138,9 +114,6 @@ class DualPanel {
 
   // Present both canvases, pushing only what changed on each.
   void presentBoth(const gfx::Canvas& a, const gfx::Canvas& b);
-
-  // Applies a gamma profile to both panels. Safe to call at any time.
-  void setGamma(GammaProfile profile);
 
   // Present both canvases in full, ignoring change tracking.
   void presentBothFull(const gfx::Canvas& a, const gfx::Canvas& b);
