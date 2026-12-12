@@ -44,11 +44,15 @@ class TunedST7735 : public Adafruit_ST7735 {
   // Only the gamma registers are touched. displaylib also differs in the power
   // control registers, and changing those blind could dim or destabilise the
   // panel - gamma only changes how the same colours are mapped.
-  void writeGamma(const uint8_t positive[16], const uint8_t negative[16]) {
-    sendCommand(ST7735_GMCTRP1, positive, 16);
-    sendCommand(ST7735_GMCTRN1, negative, 16);
-    // Gamma only latches on the next frame; nothing else needs re-sending.
+  void writeGamma(const GammaTable& positive, const GammaTable& negative) {
+    sendCommand(ST7735_GMCTRP1, positive.data(), kGammaEntries);
+    sendCommand(ST7735_GMCTRN1, negative.data(), kGammaEntries);
+    // The new curve takes effect from the next scanline, but several ST7735S
+    // clones only latch it on a display-on. Re-asserting normal-on and
+    // display-on is harmless on the ones that do not need it, and it is the
+    // difference between "the setting works" and "nothing happens".
     sendCommand(ST77XX_NORON);
+    sendCommand(ST77XX_DISPON);
   }
 };
 
@@ -78,7 +82,7 @@ class Panel {
   int16_t offsetX() const { return dx_; }
   int16_t offsetY() const { return dy_; }
 
-  void writeGamma(const uint8_t positive[16], const uint8_t negative[16]) {
+  void writeGamma(const GammaTable& positive, const GammaTable& negative) {
     tft_.writeGamma(positive, negative);
   }
 

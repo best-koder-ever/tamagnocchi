@@ -102,6 +102,37 @@ power-on): sixteen grey steps, three colour ramps, four flat reference patches a
 four corner markers, which is where a curve - and a bad viewing angle - actually
 show. `V` or the button swaps the table while you look at it.
 
+**And it still may do nothing, for a reason that has nothing to do with the UI.**
+On 12 Dec the answer from the bench was that `generic` and `blacktab` look the
+same on the calibration screen too. That is two different failures wearing one
+symptom:
+
+1. the clone ignores `0xE0`/`0xE1` entirely, in which case the setting is a lie
+   and should be deleted; or
+2. the two tuned tables are simply too close to see. They are a few counts apart
+   on a 0-63 scale, in the mid-tones, on a panel that has already shown it keeps
+   almost no mid-tones at all.
+
+Guessing between them is what created the problem, so the firmware now carries
+two **control** profiles that are not candidates but instruments:
+
+| Profile | Table | What it is for |
+| --- | --- | --- |
+| `generic` | Adafruit 7735R pair | the baseline everything has run on |
+| `blacktab` | displaylib ST7735S pair | the thing being judged |
+| `linear` | a straight 0..63 ramp | deliberately far from both tuned curves at mid-grey (55 vs 17 at index 4) |
+| `dark` | the same ramp at 60% | the same test from below |
+
+If `linear` changes nothing on the grey strip, answer (1) holds and the whole
+gamma switch comes out of the firmware. If `linear` is obvious and `blacktab` is
+not, answer (2) holds and the switch stays with a note that the difference is
+small. Either way the question closes instead of being re-argued.
+
+The write path also changed: gamma is now followed by `NORON` **and** `DISPON`,
+because several ST7735S clones only latch a new curve on a display-on. That is
+harmless on parts that do not need it and it removes one unknown from the test.
+
+
 ## Not adopted, and why
 
 - **A full-screen framebuffer** (the "advanced buffer mode" idea): two 128x160

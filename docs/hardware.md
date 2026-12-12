@@ -1250,8 +1250,13 @@ rather than "bright, bright, bright, dim", and persists the level in
 
 - **hold the action button while plugging in** -> the calibration screen
 - stick up / down -> brightness (in 5 % steps)
-- the button -> swap gamma tables
+- the button -> next gamma profile (`generic`, `blacktab`, `linear`, `dark`)
 - or from serial: `P` calibration, `<` / `>` brightness, `V` gamma
+
+The last two profiles are instruments, not candidates: `linear` is a straight
+0..63 ramp and `dark` is the same at 60 %. If `linear` does not visibly change
+the grey strip, this panel ignores the gamma registers and the setting should be
+deleted rather than left in the UI. Reasoning in [research.md](research.md).
 
 Until a wire moves, brightness does nothing: the LED is still on 3V3, and the
 firmware is writing to a pin nobody is listening to. The calibration screen

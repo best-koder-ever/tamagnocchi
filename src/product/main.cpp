@@ -420,7 +420,7 @@ void loadDisplayConfig() {
     Serial.println("display: config unreadable, using defaults");
     return;
   }
-  g_gamma = gamma == 1 ? tama::hal::GammaProfile::BlackTabTuned : tama::hal::GammaProfile::Generic;
+  g_gamma = tama::hal::gammaFromIndex(gamma);
   panels.setGamma(g_gamma);
   if (fields >= 8 && bright >= 0 && bright <= 100) {
     g_backlight.setLevel(static_cast<uint8_t>(bright));
@@ -453,7 +453,7 @@ void saveDisplayConfig() {
                          static_cast<unsigned>(panels.b().rotation()),
                          panels.a().offsetX(), panels.a().offsetY(), panels.b().offsetX(),
                          panels.b().offsetY(),
-                         g_gamma == tama::hal::GammaProfile::BlackTabTuned ? 1u : 0u,
+                         static_cast<unsigned>(tama::hal::gammaIndex(g_gamma)),
                          static_cast<unsigned>(g_backlight.level()));
   f.write(buf, n);
   f.close();
@@ -593,14 +593,15 @@ void drawCalibration(tama::gfx::Canvas& c) {
   c.rect(tama::gfx::kPanelWidth - 6, tama::gfx::kPanelHeight - 6, 6, 6, tama::gfx::kWhite);
 
   char buf[24];
-  snprintf(buf, sizeof buf, "%s %u%%", g_gamma == tama::hal::GammaProfile::BlackTabTuned
-                                          ? "blacktab"
-                                          : "generic",
+  snprintf(buf, sizeof buf, "%s %u%%", tama::hal::gammaProfileName(g_gamma),
            static_cast<unsigned>(g_backlight.level()));
   // White, not grey: this screen exists to be judged at an angle, and grey text
-  // is the first thing a TN panel loses.
-  tama::gfx::drawTextCentred(c, buf, 64, 126, tama::gfx::kWhite, 1);
-  tama::gfx::drawTextCentred(c, "V gamma  < > bright", 64, 138, tama::gfx::kWhite, 1);
+  // is the first thing a TN panel loses. Line length is capped at 18 characters
+  // so the centred text clears the corner markers at y=118 and y=154.
+  tama::gfx::drawTextCentred(c, buf, 64, 118, tama::gfx::kWhite, 1);
+  tama::gfx::drawTextCentred(c, tama::hal::gammaProfileNote(g_gamma), 64, 128,
+                             tama::gfx::kWhite, 1);
+  tama::gfx::drawTextCentred(c, "button: next curve", 64, 140, tama::gfx::kWhite, 1);
   // Until the module LED wire moves off 3V3 the stick changes the number and
   // nothing else, which reads as a dead control. Point at the destination
   // rather than at the fault: where the wire goes is the thing you need to know
@@ -826,9 +827,7 @@ bool handleSerial(tama::Input& in) {
     // displaylib_16bit_PICO worth having, and only a person looking at the panel
     // can say which is better - so it is a switch, not a decision.
     case 'V': {
-      g_gamma = g_gamma == tama::hal::GammaProfile::Generic
-                    ? tama::hal::GammaProfile::BlackTabTuned
-                    : tama::hal::GammaProfile::Generic;
+      g_gamma = tama::hal::nextGammaProfile(g_gamma);
       panels.setGamma(g_gamma);
       saveDisplayConfig();
       Serial.printf("display: gamma=%s (persisted)\n", tama::hal::gammaProfileName(g_gamma));
@@ -1040,9 +1039,7 @@ void loop() {
     static uint8_t lastLevel = g_backlight.level();
     static bool held = false;
     if (in.pressed) {
-      g_gamma = g_gamma == tama::hal::GammaProfile::Generic
-                    ? tama::hal::GammaProfile::BlackTabTuned
-                    : tama::hal::GammaProfile::Generic;
+      g_gamma = tama::hal::nextGammaProfile(g_gamma);
       panels.setGamma(g_gamma);
       saveDisplayConfig();
     }
