@@ -4,11 +4,26 @@ Working list. Pins for every planned item are reserved in
 [pins.md](docs/pins.md#planned-not-wired-yet), and the architecture behind the
 ordering is in [architecture.md](docs/architecture.md) section 14.
 
+## Upgrades done (12 Dec, second session)
+
+- **Flash size measured, not assumed.** `Boya 0x68`, capacity `0x15` =
+  2 097 152 bytes, matching what the build budgets. `f` over serial re-reads it.
+- **Comic pages halved.** `.tbc` v2 (shared 64-colour palette) takes the sample
+  from 12 888 to 6 564 bytes and the decode from 2 063 us to 1 569 us on the
+  board. v1 files still load. Details in [research.md](docs/research.md).
+- **Gamma is a switch.** `V` toggles between Adafruit's generic table and the
+  ST7735S Black Tab table taken from displaylib_16bit_PICO (GPL-3.0, so only the
+  sixteen data bytes, source named). Left at `generic` - the known-good one -
+  because only eyes can judge the other.
+- **Research written up**: [research.md](docs/research.md) has the licence table,
+  the verdicts and the baseline. displaylib is not the driver: direct-write with
+  no dirty-row equivalent would halve the frame rate.
+
 ## Paused here (12 Dec)
 
 Where things stand, so tomorrow does not start by guessing.
 
-- **Everything is committed.** `tools/check.sh` is green: 705 host checks, eleven
+- **Everything is committed.** `tools/check.sh` is green: 743 host checks, eleven
   golden images (including the comic reader and its chooser), the playable
   simulator, its probe and its feel review, and the pico build.
 - **The board is on the product firmware**, on the home screen, at 30 fps:
