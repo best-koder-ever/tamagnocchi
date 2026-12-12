@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "core/comic.h"
+#include "core/graveyard.h"
 #include "core/minigame.h"
 #include "core/pet.h"
 #include "core/save.h"
@@ -28,12 +29,25 @@ namespace app {
 
 // `Comics` is the chooser and `Comic` is the reader. Two screens rather than a
 // mode flag, so "back" from a page lands on the list the player picked from.
-enum class Screen : uint8_t { Home, Menu, Games, Shop, Game, Result, Stats, Music, Comics, Comic };
+enum class Screen : uint8_t {
+  Home,
+  Menu,
+  Games,
+  Shop,
+  Game,
+  Result,
+  Stats,
+  Music,
+  Comics,
+  Comic,
+  Funeral,
+  Graveyard,
+};
 
-// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music. New items go on the end so
-// that adding one never moves the entries the tests and the simulator navigate
-// to - which it did the first time.
-constexpr uint8_t kMenuItems = 9;
+// Feed, Play, Clean, Nuzzle, Shop, Stats, Heal, Music, Comics, Graves. New items
+// go on the end so that adding one never moves the entries the tests and the
+// simulator navigate to - which it did the first time.
+constexpr uint8_t kMenuItems = 10;
 
 // How long a game shows its instruction before the clock starts. The panel is
 // small: an instruction drawn over a field that is already moving hides the
@@ -143,6 +157,22 @@ class App {
   void openComic(uint16_t page);
   bool songPlaying() const { return player_.playing() && !player_.paused(); }
 
+  // --- the graveyard ---
+  // Every rat that has died, newest first. Kept because the alternative - being
+  // silently replaced by the next one - is the thing that makes a virtual pet
+  // feel like a spreadsheet. The file on the card belongs to the product layer,
+  // like the music and the comics; the app owns the list.
+  const Graveyard& graveyard() const { return graves_; }
+  // The current rat's name, which is only ever used at the funeral: a name that
+  // is on screen all the time would be one more thing to read on a 128 px panel.
+  const char* ratName() const { return ratName_; }
+  // True once after a grave is added, so the shell knows to rewrite the file.
+  bool takeGraveyardDirty();
+  // For the shell to hand back what it read at boot. Never called by the app.
+  void setGraveyard(const Graveyard& graves) { graves_ = graves; }
+  // Test hook: put the pet on its death bed without waiting 24 real hours.
+  void forceGoneForTest();
+
   // --- saving ---
   void toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const;
   void fromRecord(const save::Record& rec);
@@ -165,6 +195,8 @@ class App {
   uint8_t listLength() const;
   void step(int8_t delta);
   bool useBestItem(ItemKind kind);
+  void bury();
+  void nameNewRat();
 
   Pet pet_;
   Wallet wallet_;
@@ -196,6 +228,10 @@ class App {
   uint8_t songIndex_ = 0;
   uint8_t songRequest_ = 0xFF;
   float gameClock_ = 0.0f;   // seconds into the current run
+  Graveyard graves_;
+  char ratName_[kGraveNameLength] = {0};
+  bool gravesDirty_ = false;
+  uint16_t ratsBorn_ = 1;
   // The stick, smoothed into something a drawing can use: the rat leans the way
   // the player steers, so panel A is playing too.
   int8_t leanX_ = 0;

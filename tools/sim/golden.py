@@ -33,6 +33,8 @@ SCENES = {
     "comic": "comic",
     "comics": "comics",
     "result": "result",
+    "funeral": "funeral",
+    "graveyard": "graveyard",
 }
 
 

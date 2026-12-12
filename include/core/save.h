@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "core/graveyard.h"
 #include "core/pet.h"
 #include "core/shop.h"
 
@@ -35,6 +36,13 @@ struct Record {
   // A score is 16 bits: the best measured run of any game is under 2000, and a
   // run long enough to overflow it would be a bug worth seeing.
   uint16_t bestScore[kMaxGames] = {};
+  // The living rat's name, so it does not change every time the toy is switched
+  // off. Empty in a record written before names existed, which reads as "this rat
+  // has not been named yet" rather than as a rat called nothing.
+  char ratName[kGraveNameLength] = {};
+  // How many rats this save has had, which is what makes the next name different
+  // from the last one without needing a clock.
+  uint16_t ratsBorn = 1;
   uint8_t slot = 0;
   uint16_t sequence = 0;
 };

@@ -15,6 +15,7 @@
 #include "app/app.h"
 #include "app/builtin_comic.h"
 #include "core/minigame.h"
+#include "core/graveyard.h"
 #include "core/song.h"
 #include "gfx/canvas.h"
 #include "gfx/sprite.h"
@@ -97,6 +98,34 @@ bool driveTo(App& app, const char* screen) {
     in.x = 100;
     in.y = 40;
     for (int i = 0; i < 240; ++i) app.tick(kDt, in);
+    return true;
+  }
+  if (std::strcmp(screen, "funeral") == 0) {
+    // Die on the real clock path, then let a frame run so the app notices.
+    app.forceGoneForTest();
+    app.tick(kDt, tama::Input{});
+    return true;
+  }
+  if (std::strcmp(screen, "graveyard") == 0) {
+    // Three graves, so the list has something in it to line up and scroll.
+    tama::Graveyard yard;
+    // Oldest first, because the yard inserts at the front: adding them in this
+    // order leaves Nutmeg, the newest and youngest, on the top row.
+    const char* names[3] = {"Socks", "Pebble", "Nutmeg"};
+    const uint16_t ages[3] = {2880, 185, 42};
+    for (uint8_t i = 0; i < 3; ++i) {
+      tama::Grave g;
+      std::snprintf(g.name, sizeof g.name, "%s", names[i]);
+      g.minutes = ages[i];
+      g.stage = 3;
+      g.day = 2;
+      g.care = 80;
+      yard.add(g);
+    }
+    app.setGraveyard(yard);
+    press(app);          // home -> menu
+    move(app, 9);        // -> Graves
+    press(app);
     return true;
   }
   if (std::strcmp(screen, "music") == 0) {
@@ -207,6 +236,10 @@ const char* screenName(Screen s) {
     case Screen::Result: return "result";
     case Screen::Stats: return "stats";
     case Screen::Music: return "music";
+    case Screen::Comics: return "comics";
+    case Screen::Comic: return "comic";
+    case Screen::Funeral: return "funeral";
+    case Screen::Graveyard: return "graveyard";
   }
   return "?";
 }
@@ -224,7 +257,7 @@ int main(int argc, char** argv) {
 
   App app;
   if (!driveTo(app, wanted)) {
-    std::printf("unknown screen '%s' (home menu shop stats game result)\n", wanted);
+    std::printf("unknown screen '%s' (home menu shop stats game result music funeral graveyard)\n", wanted);
     return 2;
   }
 

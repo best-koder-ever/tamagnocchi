@@ -338,6 +338,45 @@ void testSaveRoundtrip() {
   check(near(got.pet.ageSeconds, pet.ageSeconds(), 2.0f), "age survives");
 }
 
+// A pet whose name changes every time the toy is switched off does not have a
+// name. This was found on the board, not here: the name lived only in RAM, so
+// the rat was Maple before a reboot and Pip after it.
+void testTheRatNameSurvivesAReboot() {
+  section("save: the rat keeps its name across a power cycle");
+
+  tama::app::App app;
+  app.begin(4242);
+  const char* before = app.ratName();
+  char nameBefore[16] = {0};
+  std::snprintf(nameBefore, sizeof nameBefore, "%s", before);
+  check(nameBefore[0] != '\0', "a new rat is named");
+
+  tama::save::Record rec;
+  app.toRecord(rec, 0, 1);
+  uint8_t buf[tama::save::kRecordSize];
+  tama::save::encode(rec, buf);
+
+  tama::save::Record got;
+  check(tama::save::decode(buf, got), "the record decodes");
+  check(std::strcmp(got.ratName, nameBefore) == 0, "the name is in the record");
+
+  // A different seed, standing in for a different boot of the same save: the
+  // name must come back from the record, not be regenerated.
+  tama::app::App reborn;
+  reborn.begin(987654);
+  reborn.fromRecord(got);
+  check(std::strcmp(reborn.ratName(), nameBefore) == 0, "and a reboot restores it");
+
+  // A record written before names existed has an empty field. That must read as
+  // "not named yet" and produce a name, not an empty string on the funeral panel.
+  got.ratName[0] = '\0';
+  got.ratsBorn = 0;
+  tama::app::App legacy;
+  legacy.begin(11);
+  legacy.fromRecord(got);
+  check(legacy.ratName()[0] != '\0', "an old record without a name gets one");
+}
+
 void testSaveRejectsCorruption() {
   section("save rejects corruption (plan 8.4)");
   Pet pet;
@@ -2045,6 +2084,309 @@ void testDisplayConfigKeepsItsFields() {
   check(six == 6, "a six-field file reads as six, so the caller keeps its default");
 }
 
+void testGraveyard() {
+  section("graveyard: the rats that died are kept, and the file survives a reboot");
+
+  using tama::Grave;
+  using tama::Graveyard;
+  using tama::kMaxGraves;
+  using tama::kGraveNameLength;
+
+  Graveyard yard;
+  check(yard.count() == 0, "a new yard is empty");
+  check(yard.at(0).name[0] == '\0', "and out-of-range access gives an empty grave, not garbage");
+
+  Grave a;
+  std::snprintf(a.name, sizeof a.name, "Nutmeg");
+  a.minutes = 42;
+  a.stage = 2;
+  a.day = 3;
+  a.care = 74;
+  yard.add(a);
+  check(yard.count() == 1, "one rat in the ground");
+  check(std::strcmp(yard.at(0).name, "Nutmeg") == 0, "with its name");
+
+  // Round trip: this is the whole reason the format is text. If it does not
+  // survive toText/fromText, the graveyard only exists until the toy is unplugged.
+  char text[tama::kGraveTextSize];
+  const uint16_t written = yard.toText(text, sizeof text);
+  check(written > 0, "the yard serialises");
+  Graveyard read;
+  check(read.fromText(text) == 1, "and reads back");
+  check(std::strcmp(read.at(0).name, "Nutmeg") == 0, "name survives");
+  check(read.at(0).minutes == 42, "age survives");
+  check(read.at(0).stage == 2, "stage survives");
+  check(read.at(0).day == 3, "day survives");
+  check(read.at(0).care == 74, "care survives");
+
+  // A damaged line must cost one grave, not the file. A power cut mid-write is
+  // exactly this, and it is the common case, not the exotic one.
+  const char* damaged = "Nutmeg|42|2|3|74\nrubbish\nPebble|7|1|1|20\n";
+  Graveyard partial;
+  check(partial.fromText(damaged) == 2, "a rubbish line is skipped, the good ones load");
+  check(std::strcmp(partial.at(1).name, "Pebble") == 0, "and the survivor is the right one");
+
+  // Truncated field: no separator at all.
+  Graveyard broken;
+  check(broken.fromText("Nutmeg\n") == 0, "a line with no fields loads as nothing");
+  check(broken.fromText("") == 0, "an empty file is an empty yard");
+  check(broken.fromText(nullptr) == 0, "and so is a missing one");
+
+  // A name longer than the field must be cut, not overflowed.
+  // A file written by a future version, or by hand, could have a name longer
+  // than the field. Reading it must cut it rather than run off the end.
+  Graveyard cut;
+  check(cut.fromText("Bartholomew|5|1|1|10\n") == 1, "a long name still loads");
+  char nameBuf[64];
+  std::snprintf(nameBuf, sizeof nameBuf, "%s", cut.at(0).name);
+  check(std::strlen(nameBuf) == kGraveNameLength - 1, "and is cut to the field width");
+
+  // Capacity: the newest twelve are kept and the newest is first.
+  Graveyard full;
+  for (int i = 0; i < 20; ++i) {
+    Grave g;
+    std::snprintf(g.name, sizeof g.name, "Rat%02d", i);
+    g.minutes = static_cast<uint16_t>(i);
+    full.add(g);
+  }
+  check(full.count() == kMaxGraves, "the yard holds twelve and no more");
+  char newest[16];
+  std::snprintf(newest, sizeof newest, "%s", full.at(0).name);
+  check(std::strcmp(newest, "Rat19") == 0, "the rat that just died is at the front");
+  char oldest[16];
+  std::snprintf(oldest, sizeof oldest, "%s", full.at(kMaxGraves - 1).name);
+  check(std::strcmp(oldest, "Rat08") == 0, "and the yard forgets from the far end");
+
+  // A full yard has to round-trip too, or the twelfth grave is lost on reboot.
+  char big[tama::kGraveTextSize];
+  check(full.toText(big, sizeof big) > 0, "a full yard serialises");
+  Graveyard reload;
+  check(reload.fromText(big) == kMaxGraves, "and reloads all twelve");
+
+  // A buffer too small must refuse rather than write a truncated file, because a
+  // truncated file silently loses the graves at the end.
+  char tiny[16];
+  check(full.toText(tiny, sizeof tiny) == 0, "a buffer that cannot hold it all is refused");
+
+  // Names: deterministic, from a fixed list, never empty, always terminated.
+  char n1[kGraveNameLength];
+  char n2[kGraveNameLength];
+  tama::ratName(7, n1, sizeof n1);
+  tama::ratName(7, n2, sizeof n2);
+  check(std::strcmp(n1, n2) == 0, "the same seed gives the same name");
+  check(std::strlen(n1) > 0, "and it is not empty");
+  bool namesVary = false;
+  for (uint32_t seed = 0; seed < 40; ++seed) {
+    char other[kGraveNameLength];
+    tama::ratName(seed, other, sizeof other);
+    if (std::strcmp(other, n1) != 0) namesVary = true;
+  }
+  check(namesVary, "and different seeds are not all the same rat");
+
+  // Epitaphs: three bands, and a neglected rat must not be told it had a lovely
+  // time. This is the one line of the whole feature that carries the tone.
+  check(std::strcmp(tama::graveEpitaph(90), tama::graveEpitaph(70)) == 0,
+        "a well-cared rat gets the top band");
+  check(std::strcmp(tama::graveEpitaph(70), tama::graveEpitaph(69)) != 0,
+        "the band changes at 70");
+  check(std::strcmp(tama::graveEpitaph(20), "gone too soon") == 0,
+        "a neglected rat is told the truth");
+
+  char age[16];
+  tama::formatAge(42, age, sizeof age);
+  check(std::strcmp(age, "42 min") == 0, "42 minutes reads as minutes");
+  tama::formatAge(185, age, sizeof age);
+  check(std::strcmp(age, "3 h 05") == 0, "185 minutes reads as hours and minutes");
+  tama::formatAge(2880, age, sizeof age);
+  check(std::strcmp(age, "2 days") == 0, "two days reads as days");
+}
+
+void testTheFuneralHappensOnce() {
+  section("funeral: a dead rat is buried, remembered, and replaced");
+
+  using tama::app::App;
+  using tama::app::Screen;
+
+  App app;
+  app.begin(999);
+  char nameBefore[16] = {0};
+  std::snprintf(nameBefore, sizeof nameBefore, "%s", app.ratName());
+  check(std::strlen(nameBefore) > 0, "the rat has a name from the start");
+  check(app.graveyard().count() == 0, "and nothing is buried yet");
+
+  app.forceGoneForTest();
+  check(app.pet().isGone(), "the test can put the rat on its death bed");
+
+  // One frame is enough for the app to notice, and it must take the screen - the
+  // one thing in the toy that cannot be walked past.
+  app.tick(1.0f / 30.0f, tama::Input{});
+  check(app.screen() == Screen::Funeral, "a dead rat gets a funeral, unprompted");
+
+  // The stick must not move anything, and back must not leave.
+  tama::Input stickUp;
+  stickUp.y = 100;
+  app.tick(1.0f / 30.0f, stickUp);
+  check(app.screen() == Screen::Funeral, "the stick cannot navigate away from it");
+
+  tama::Input back;
+  back.button = true;   // held down, but no press edge: back must not fire
+  for (int i = 0; i < 200; ++i) app.tick(1.0f / 30.0f, back);
+  check(app.screen() == Screen::Funeral, "holding back does not skip the funeral either");
+
+  tama::Input press;
+  press.pressed = true;
+  app.tick(1.0f / 30.0f, press);
+
+  check(app.screen() == Screen::Home, "one press buries the rat and returns home");
+  check(app.pet().isAlive(), "and a new rat is alive");
+  check(app.pet().hearts() == app.pet().config().maxHearts, "at full health");
+  check(app.graveyard().count() == 1, "the old one is in the yard");
+  check(std::strcmp(app.graveyard().at(0).name, nameBefore) == 0,
+        "under the name it had while it was alive");
+  check(app.takeGraveyardDirty(), "and the shell is told to write the file");
+  check(!app.takeGraveyardDirty(), "exactly once");
+
+  char nameAfter[16] = {0};
+  std::snprintf(nameAfter, sizeof nameAfter, "%s", app.ratName());
+  check(std::strcmp(nameAfter, nameBefore) != 0, "the new rat is not called the same thing");
+
+  // The funeral must not re-fire: a buried rat is gone from the pet, so nothing
+  // should keep dragging the player back to the grave.
+  for (int i = 0; i < 10; ++i) app.tick(1.0f / 30.0f, tama::Input{});
+  check(app.screen() == Screen::Home, "the funeral does not repeat");
+  check(app.graveyard().count() == 1, "and no second grave appears");
+
+  // A second death adds a second grave, newest first.
+  app.forceGoneForTest();
+  app.tick(1.0f / 30.0f, tama::Input{});
+  app.tick(1.0f / 30.0f, press);
+  check(app.graveyard().count() == 2, "a second rat gets its own grave");
+  check(std::strcmp(app.graveyard().at(0).name, nameAfter) == 0, "newest first");
+}
+
+// A funeral is only fair if death is avoidable. It was not: a fainted rat could
+// only be revived with a medicine item, so a player without one had no move left
+// and the toy killed the rat on a timer. Found while building the funeral.
+void testAFaintedRatCanBeBroughtBack() {
+  section("heal: fainting is recoverable without a shop item");
+
+  using tama::app::App;
+  using tama::app::Screen;
+
+  App app;
+  app.begin(2024);
+  app.setDay(5);
+
+  // Faint it through the real path: starve it and let the clock run. The default
+  // config loses 0.4 health a minute and only starts once hunger is above 90,
+  // which is about 350 minutes of doing nothing.
+  tama::Input idle;
+  for (int i = 0; i < 500 && !app.pet().isFainted(); ++i) app.tick(60.0f, idle);
+  check(app.pet().isFainted(), "a neglected rat faints");
+
+  // Walk to Heal (menu index 6) and press.
+  tama::Input press;
+  press.pressed = true;
+  app.tick(1.0f / 30.0f, press);            // home -> menu
+  for (int i = 0; i < 6; ++i) {
+    tama::Input down;
+    down.y = -100;
+    app.tick(1.0f / 30.0f, down);
+    app.tick(1.0f / 30.0f, idle);
+  }
+  check(app.selection() == 6, "the cursor is on Heal");
+  app.tick(1.0f / 30.0f, press);
+
+  check(app.pet().isAlive(), "one press of Heal brings a fainted rat back");
+  check(app.pet().hearts() > 0, "with at least a heart");
+  check(app.screen() == Screen::Menu, "without leaving the menu");
+
+  // The free revive is once a day. Faint it again the same day.
+  for (int i = 0; i < 500 && !app.pet().isFainted(); ++i) app.tick(60.0f, idle);
+  check(app.pet().isFainted(), "and it can faint again");
+  app.tick(1.0f / 30.0f, press);
+  check(app.pet().isFainted(), "but the free revive is spent for the day");
+  check(std::strcmp(app.toast(), "come back tomorrow") == 0,
+        "and the toy says so rather than doing nothing");
+
+  // Tomorrow it works again.
+  app.setDay(6);
+  app.tick(1.0f / 30.0f, press);
+  check(app.pet().isAlive(), "the next day the free revive is back");
+}
+
+void testGraveyardAndFuneralDraw() {
+  section("funeral: both new screens fit the panel and stay readable");
+
+  using tama::app::App;
+  using tama::app::Screen;
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  // Funeral.
+  {
+    App app;
+    app.begin(4321);
+    app.forceGoneForTest();
+    app.tick(1.0f / 30.0f, tama::Input{});
+    tama::gfx::resetTextGuard();
+    app.drawTop(c);
+    app.drawMain(c);
+    const tama::gfx::TextGuard& guard = tama::gfx::textGuard();
+    check(guard.clipped == 0, "the funeral draws every string it asks for");
+    check(guard.drawn >= 5, "and there is something to read on it");
+    char msg[110];
+    std::snprintf(msg, sizeof msg, "funeral worst contrast %u '%s', want >= %u",
+                  static_cast<unsigned>(guard.worstContrast), guard.worstText,
+                  static_cast<unsigned>(kMinTextContrast));
+    check(guard.worstContrast >= kMinTextContrast, msg);
+  }
+
+  // Graveyard, empty and full, because "no rats yet" is the first thing the
+  // player sees and the twelve-row case is the one that can overflow.
+  for (int count = 0; count <= tama::kMaxGraves; count += tama::kMaxGraves) {
+    App app;
+    app.begin(77);
+    tama::Graveyard yard;
+    for (int i = 0; i < count; ++i) {
+      tama::Grave g;
+      std::snprintf(g.name, sizeof g.name, "Rat%02d", i);
+      g.minutes = static_cast<uint16_t>(i * 137);
+      g.stage = 4;
+      g.care = 90;
+      yard.add(g);
+    }
+    app.setGraveyard(yard);
+    tama::Input open;
+    open.pressed = true;
+    app.tick(1.0f / 30.0f, open);            // home -> menu
+    check(app.screen() == Screen::Menu, "the menu opens");
+    // Walk to the last menu entry, which is the graveyard.
+    for (int i = 0; i < tama::app::kMenuItems - 1; ++i) {
+      tama::Input in;
+      in.y = -100;   // y is up-positive, so down the list is negative
+      app.tick(1.0f / 30.0f, in);
+      app.tick(1.0f / 30.0f, tama::Input{});
+    }
+    tama::Input press;
+    press.pressed = true;
+    app.tick(1.0f / 30.0f, press);
+    check(app.screen() == Screen::Graveyard, "the menu reaches the graveyard");
+
+    tama::gfx::resetTextGuard();
+    app.drawTop(c);
+    app.drawMain(c);
+    const tama::gfx::TextGuard& guard = tama::gfx::textGuard();
+    char msg[110];
+    std::snprintf(msg, sizeof msg, "graveyard (%d graves) draws every string", count);
+    check(guard.clipped == 0, msg);
+    std::snprintf(msg, sizeof msg, "graveyard (%d graves) worst contrast %u '%s'", count,
+                  static_cast<unsigned>(guard.worstContrast), guard.worstText);
+    check(guard.worstContrast >= kMinTextContrast, msg);
+  }
+}
+
 void testFlashIdentity() {
   section("flash: the chip says how big it is");
 
@@ -3123,6 +3465,7 @@ int main() {
   testShop();
   testShopFloorItem();
   testSaveRoundtrip();
+  testTheRatNameSurvivesAReboot();
   testSaveRejectsCorruption();
   testSaveFuzzEveryOffset();
   testSaveChooseNewest();
@@ -3133,6 +3476,10 @@ int main() {
   testTextIsBrightEnoughToRead();
   testBacklightMapping();
   testDisplayConfigKeepsItsFields();
+  testGraveyard();
+  testTheFuneralHappensOnce();
+  testAFaintedRatCanBeBroughtBack();
+  testGraveyardAndFuneralDraw();
   testFlashIdentity();
   testRatFitsPanel();
   testRatLeansWithTheStick();

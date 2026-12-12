@@ -48,6 +48,11 @@ constexpr const char* kSlot1 = "/tama/slot1";
 // Per-unit display calibration: the two panels are not guaranteed identical, and
 // one may be mounted the other way up. Saved on the card so it survives a flash.
 constexpr const char* kDisplayCfg = "/tama/display.txt";
+// The graveyard. Its own file, not a field in the save slot: it only ever grows
+// at one end, it is written once per death rather than once per five seconds,
+// and keeping it out of the save record means a corrupt yard cannot cost the
+// player their pet.
+constexpr const char* kGraveFile = "/tama/graves.txt";
 // The config file keeps a seventh field where the gamma profile used to live.
 // It is written as 0 and ignored on read, so an older `display.txt` still loads
 // into the right fields instead of shifting brightness into the gamma slot.
@@ -396,8 +401,36 @@ const char* screenName(tama::app::Screen s) {
     case tama::app::Screen::Music: return "music";
     case tama::app::Screen::Comics: return "comics";
     case tama::app::Screen::Comic: return "comic";
+    case tama::app::Screen::Funeral: return "funeral";
+    case tama::app::Screen::Graveyard: return "graveyard";
   }
   return "?";
+}
+
+void loadGraveyard() {
+  if (!g_mounted) return;
+  FsFile f;
+  if (!f.open(kGraveFile, O_RDONLY)) return;
+  char buf[tama::kGraveTextSize] = {0};
+  const int n = f.read(buf, sizeof buf - 1);
+  f.close();
+  if (n <= 0) return;
+  buf[n] = '\0';
+  tama::Graveyard yard;
+  const uint8_t loaded = yard.fromText(buf);
+  app.setGraveyard(yard);
+  Serial.printf("graveyard: %u rat(s) remembered\n", static_cast<unsigned>(loaded));
+}
+
+void saveGraveyard() {
+  if (!g_mounted) return;
+  char buf[tama::kGraveTextSize];
+  const uint16_t n = app.graveyard().toText(buf, sizeof buf);
+  if (n == 0) return;   // would not fit: refuse rather than write a short file
+  FsFile f;
+  if (!f.open(kGraveFile, O_WRONLY | O_CREAT | O_TRUNC)) return;
+  f.write(buf, n);
+  f.close();
 }
 
 void loadDisplayConfig() {
@@ -818,6 +851,33 @@ bool handleSerial(tama::Input& in) {
     // A / B choose the panel, t flips it 180, [ ] move it up/down, { } left/right.
     case 'A': g_tuningB = false; printDisplayConfig(); return false;
     case 'B': g_tuningB = true; printDisplayConfig(); return false;
+    // Development only: age the rat to death now, instead of waiting the real
+    // 24 hours it takes a fainted rat to become gone. Goes through the real
+    // update path, so what dies here dies the way it would on its own.
+    case 'D': {
+      app.forceGoneForTest();
+      Serial.printf("state: %s - the funeral should be on screen\n", tama::stateName(app.pet().state()));
+      return false;
+    }
+
+    // The graveyard, as text: the same records the panel shows, so a bug in the
+    // drawing cannot hide a bug in the data.
+    case 'G': {
+      const tama::Graveyard& yard = app.graveyard();
+      Serial.printf("graves: %u of %u\n", static_cast<unsigned>(yard.count()),
+                    static_cast<unsigned>(tama::kMaxGraves));
+      for (uint8_t i = 0; i < yard.count(); ++i) {
+        const tama::Grave& g = yard.at(i);
+        char age[16];
+        tama::formatAge(g.minutes, age, sizeof age);
+        Serial.printf("  %-9s %-8s stage=%u day=%u care=%u\n", g.name, age,
+                      static_cast<unsigned>(g.stage), static_cast<unsigned>(g.day),
+                      static_cast<unsigned>(g.care));
+      }
+      Serial.printf("  current rat: %s\n", app.ratName());
+      return false;
+    }
+
     // The calibration pattern: the screen to judge the panels by eye.
     case 'P':
       g_calibrate = !g_calibrate;
@@ -898,6 +958,7 @@ void setup() {
   loadDisplayConfig();
   app.begin(micros());
   if (g_mounted && g_comicCount > 0) loadComic(0);
+  loadGraveyard();
   loadSave();
 
   // Hold the action button while powering on for the calibration pattern. It is
@@ -1099,6 +1160,14 @@ void loop() {
   // the measured frame on purpose: a card write that stalls the loop is exactly
   // the kind of hitch the governor exists to catch, and timing it outside the
   // frame would make it invisible and leave culprit=none.
+  // A grave is written as soon as it is dug, not on the save throttle: this is
+  // the one write where losing the last few seconds means losing a rat.
+  if (app.takeGraveyardDirty()) {
+    g_gov.markSection(tama::Section::Sd);
+    saveGraveyard();
+    g_gov.markSection(tama::Section::SpiB);
+  }
+
   if (app.consumeDirty() && nowMs - g_lastSaveMs >= kSaveIntervalMs) {
     g_gov.markSection(tama::Section::Sd);
     writeSave();

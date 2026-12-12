@@ -106,9 +106,8 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 // ---------------------------------------------------------------------------
 
 const char* App::menuLabel(uint8_t i) const {
-  static const char* const kLabels[kMenuItems] = {"Feed", "Play",  "Clean", "Nuzzle",
-                                                  "Shop", "Stats", "Heal", "Music",
-                                                  "Comics"};
+  static const char* const kLabels[kMenuItems] = {"Feed",  "Play",   "Clean", "Nuzzle", "Shop",
+                                                  "Stats", "Heal",   "Music", "Comics", "Graves"};
   return i < kMenuItems ? kLabels[i] : "";
 }
 
@@ -118,6 +117,7 @@ uint8_t App::listLength() const {
     case Screen::Games: return minigameCount();
     case Screen::Comics: return comicCount_;
     case Screen::Shop: return catalogueSize();
+    case Screen::Graveyard: return graves_.count();
     default: return 0;
   }
 }
@@ -150,6 +150,62 @@ void App::begin(uint32_t seed) {
   backHold_ = 0.0f;
   toast_[0] = '\0';
   toastTime_ = 0.0f;
+  dirty_ = true;
+  graves_ = Graveyard();
+  gravesDirty_ = false;
+  ratsBorn_ = 1;
+  nameNewRat();
+}
+
+// A name for the rat that just started. Derived from the seed and how many rats
+// this save has had, so the same save always produces the same names and a test
+// can pin them - but two rats in a row are not called Nutmeg twice.
+void App::nameNewRat() {
+  tama::ratName(ratsBorn_ * 7919u + seed_, ratName_, kGraveNameLength);
+}
+
+bool App::takeGraveyardDirty() {
+  const bool was = gravesDirty_;
+  gravesDirty_ = false;
+  return was;
+}
+
+void App::forceGoneForTest() {
+  Pet dead = pet_;
+  // Age it until it faints, then hold it fainted long enough to be gone. Done
+  // through the real update path rather than a setter, so the test exercises the
+  // same transitions the toy does.
+  for (int i = 0; i < 200000 && !dead.isFainted() && !dead.isGone(); ++i) dead.update(30.0f);
+  for (int i = 0; i < 200 && !dead.isGone(); ++i) dead.update(600.0f);
+  pet_ = dead;
+}
+
+// Bury the rat and start the next one. The whole point of the graveyard: the toy
+// remembers, so the player has something to lose.
+void App::bury() {
+  Grave g;
+  uint16_t i = 0;
+  for (; ratName_[i] != '\0' && i + 1 < kGraveNameLength; ++i) g.name[i] = ratName_[i];
+  g.name[i] = '\0';
+  const float minutes = pet_.ageMinutes();
+  g.minutes = static_cast<uint16_t>(minutes > 65535.0f ? 65535 : (minutes < 0.0f ? 0 : minutes));
+  g.stage = static_cast<uint8_t>(pet_.stage());
+  const uint32_t day = session_.day();
+  g.day = static_cast<uint16_t>(day > 65535u ? 65535u : day);
+  const float care = pet_.careQuality();
+  g.care = static_cast<uint8_t>(care < 0.0f ? 0 : (care > 100.0f ? 100 : care));
+
+  graves_.add(g);
+  gravesDirty_ = true;
+
+  ++ratsBorn_;
+  pet_.reset();
+  nameNewRat();
+  screen_ = Screen::Home;
+  sel_ = 0;
+  game_ = nullptr;
+  note("rest well");
+  sfx_ = Sfx::Lose;
   dirty_ = true;
 }
 
@@ -258,6 +314,8 @@ void App::toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const {
   rec.earnedToday = session_.earnedToday();
   rec.playedMask = session_.playedMask();
   for (uint8_t i = 0; i < save::kMaxGames; ++i) rec.bestScore[i] = best_[i];
+  for (uint8_t i = 0; i < kGraveNameLength; ++i) rec.ratName[i] = ratName_[i];
+  rec.ratsBorn = ratsBorn_;
   rec.slot = slot;
   rec.sequence = sequence;
 }
@@ -267,6 +325,15 @@ void App::fromRecord(const save::Record& rec) {
   wallet_ = rec.wallet;
   session_.restoreDay(rec.day, rec.earnedToday, rec.playedMask);
   for (uint8_t i = 0; i < save::kMaxGames; ++i) best_[i] = rec.bestScore[i];
+  // A record from before names existed has an empty one: name this rat rather
+  // than showing a blank at its funeral.
+  ratsBorn_ = rec.ratsBorn == 0 ? 1 : rec.ratsBorn;
+  if (rec.ratName[0] == '\0') {
+    nameNewRat();
+  } else {
+    for (uint8_t i = 0; i < kGraveNameLength; ++i) ratName_[i] = rec.ratName[i];
+    ratName_[kGraveNameLength - 1] = '\0';
+  }
   screen_ = Screen::Home;
   sel_ = 0;
   game_ = nullptr;
@@ -290,7 +357,12 @@ Screen App::parentOf(Screen screen) const {
     case Screen::Stats:
     case Screen::Music:
     case Screen::Comics:
+    case Screen::Graveyard:
       return screen == Screen::Menu ? Screen::Home : Screen::Menu;
+    case Screen::Funeral:
+      // Deliberately unreachable: goBack() is never called from the funeral,
+      // because walking away from a dead rat is not an option the toy offers.
+      return Screen::Home;
     case Screen::Comic:
       // With one comic the reader was opened straight from the menu, so back
       // goes there; with several the player came through the chooser, so back
@@ -379,6 +451,18 @@ bool App::useBestItem(ItemKind kind) {
 
 void App::activate() {
   switch (screen_) {
+    case Screen::Funeral:
+      // Reached only from tick when the pet is gone; the press that gets here is
+      // the one that buries it.
+      bury();
+      break;
+
+    case Screen::Graveyard:
+      // Nothing to open: a grave is a record, not a door. Kept as a case so the
+      // switch stays exhaustive and a future addition has to think about it.
+      sfx_ = Sfx::Blip;
+      break;
+
     case Screen::Home:
       screen_ = Screen::Menu;
       sel_ = 0;
@@ -429,8 +513,32 @@ void App::activate() {
           }
           sfx_ = Sfx::Blip;
           break;
+        case 9: screen_ = Screen::Graveyard; sel_ = 0; break;
         case 6:
-          if (useBestItem(ItemKind::Health)) {
+          // Heal. A fainted rat used to be revivable only with a medicine item,
+          // and a player who had none had no move left except to watch the
+          // 24-hour clock run: the funeral existed before any way to avoid it.
+          // The plan always had three routes back, so this is the missing one.
+          if (pet_.isFainted()) {
+            if (pet_.reviveFree(session_.day())) {
+              note("back with us");
+              sfx_ = Sfx::Win;
+              dirty_ = true;
+            } else if (useBestItem(ItemKind::Health)) {
+              note("medicine!");
+              sfx_ = Sfx::Win;
+              dirty_ = true;
+            } else if (pet_.reviveByCare()) {
+              note("nuzzled back");
+              sfx_ = Sfx::Yes;
+              dirty_ = true;
+            } else {
+              // Out of free revives for today and out of medicine. Say what to
+              // do instead of refusing silently.
+              note("come back tomorrow");
+              sfx_ = Sfx::No;
+            }
+          } else if (useBestItem(ItemKind::Health)) {
             note("better!");
             sfx_ = Sfx::Yes;
             dirty_ = true;
@@ -642,6 +750,18 @@ void App::tick(float dt, const Input& in) {
 
   pet_.update(dt);
 
+  // Death is the one thing the toy does not let the player walk past. It takes
+  // over any screen except a run in progress and the result of that run, which
+  // are allowed to finish so a score already earned is still seen.
+  if (pet_.isGone() && screen_ != Screen::Funeral && screen_ != Screen::Game &&
+      screen_ != Screen::Result) {
+    screen_ = Screen::Funeral;
+    sel_ = 0;
+    game_ = nullptr;
+    sfx_ = Sfx::Lose;
+    dirty_ = true;
+  }
+
   // Voices 1 and 2 belong to the app: a game's squeak, or the music player.
   wish_.hz[1] = 0;
   wish_.hz[2] = 0;
@@ -663,6 +783,13 @@ void App::tick(float dt, const Input& in) {
   if (screen_ == Screen::Comic) {
     handleBack(dt, in);
     if (screen_ == Screen::Comic) tickComic(dt, in);
+    return;
+  }
+
+  if (screen_ == Screen::Funeral) {
+    // One press to bury. No back, no stick: this is the one screen in the toy
+    // that insists on being acknowledged.
+    if (in.pressed) bury();
     return;
   }
 
@@ -791,6 +918,59 @@ void App::drawMain(gfx::Canvas& c) const {
         if (on) arrow(c, 8, static_cast<int16_t>(y + 1), kAccent);
         gfx::drawText(c, menuLabel(i), 22, y, on ? kInk : kDim, kNoteScale);
         if (i == 1) gfx::drawText(c, "games", 88, y, kDim, kNoteScale);
+      }
+      gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
+      break;
+    }
+
+    case Screen::Funeral: {
+      gfx::drawTextCentred(c, "goodbye", 64, 4, kBad, kNoteScale);
+      // The name is the one thing here at the biggest size: at this point it is
+      // the only word on the panel that means anything.
+      gfx::drawTextCentred(c, ratName_, 64, 28, kAccent, kReadScale);
+
+      char buf[24];
+      formatAge(pet_.ageMinutes() > 65535.0f ? 65535 : static_cast<uint16_t>(pet_.ageMinutes()), buf,
+                sizeof buf);
+      gfx::drawTextCentred(c, buf, 64, 56, kInk, kNoteScale);
+      gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 74, kDim, kNoteScale);
+      const float care = pet_.careQuality();
+      gfx::drawTextCentred(c, graveEpitaph(static_cast<uint8_t>(care < 0.0f ? 0
+                                                                   : (care > 100.0f ? 100 : care))),
+                           64, 96, kAccent, kNoteScale);
+      gfx::drawTextCentred(c, "press to bury", 64, 140, kInk, kNoteScale);
+      break;
+    }
+
+    case Screen::Graveyard: {
+      gfx::drawTextCentred(c, "graveyard", 64, 4, kAccent, kNoteScale);
+      if (graves_.count() == 0) {
+        gfx::drawTextCentred(c, "no rats yet", 64, 62, kInk, kNoteScale);
+        gfx::drawTextCentred(c, "keep this one", 64, 80, kDim, kNoteScale);
+      } else {
+        // Six rows of name and age, scrolling a window around the cursor: the
+        // yard holds twelve, and a list that runs off the panel is a list the
+        // player cannot read.
+        constexpr uint8_t kGraveRows = 6;
+        int16_t first = static_cast<int16_t>(sel_) - kGraveRows + 1;
+        if (first < 0) first = 0;
+        if (first > static_cast<int16_t>(graves_.count()) - kGraveRows) {
+          first = static_cast<int16_t>(graves_.count()) - kGraveRows;
+        }
+        if (first < 0) first = 0;
+        for (uint8_t row = 0; row < kGraveRows && first + row < graves_.count(); ++row) {
+          const Grave& g = graves_.at(static_cast<uint8_t>(first + row));
+          const int16_t y = static_cast<int16_t>(24 + row * 18);
+          const bool on = (first + row) == sel_;
+          if (on) c.frameRect(2, static_cast<int16_t>(y - 3), 124, 16, kAccent);
+          gfx::drawText(c, g.name, 6, y, on ? kInk : kDim, kNoteScale);
+          char age[16];
+          formatAge(g.minutes, age, sizeof age);
+          // Right-aligned, so the ages line up into a column and can be compared
+          // at a glance. That is the whole reason to show them.
+          gfx::drawText(c, age, static_cast<int16_t>(122 - gfx::textWidth(age, kNoteScale)), y,
+                        on ? kInk : kDim, kNoteScale);
+        }
       }
       gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;

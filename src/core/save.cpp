@@ -92,6 +92,12 @@ void encode(const Record& rec, uint8_t out[kRecordSize]) {
   putU32(p + 68, rec.playedMask);
   for (uint8_t i = 0; i < kMaxGames; ++i) putU16(p + 72 + 2 * i, rec.bestScore[i]);
 
+  // The last 28 bytes of the payload, unused since v1. A name is at most nine
+  // characters and a counter is two bytes, so this needs no version bump: an old
+  // record reads back as zeroes, which is exactly "no name saved".
+  for (uint8_t i = 0; i < kGraveNameLength; ++i) p[88 + i] = static_cast<uint8_t>(rec.ratName[i]);
+  putU16(p + 98, rec.ratsBorn);
+
   putU32(out + 8, crc32(out + kPayloadOffset, kRecordSize - kPayloadOffset));
 }
 
@@ -133,6 +139,10 @@ bool decode(const uint8_t in[kRecordSize], Record& out) {
   out.earnedToday = getU32(p + 64);
   out.playedMask = getU32(p + 68);
   for (uint8_t i = 0; i < kMaxGames; ++i) out.bestScore[i] = getU16(p + 72 + 2 * i);
+
+  for (uint8_t i = 0; i < kGraveNameLength; ++i) out.ratName[i] = static_cast<char>(p[88 + i]);
+  out.ratName[kGraveNameLength - 1] = '\0';   // a corrupt name must still terminate
+  out.ratsBorn = getU16(p + 98);
   return true;
 }
 

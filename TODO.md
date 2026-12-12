@@ -258,6 +258,28 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 
+## The graveyard: done
+
+Design notes, format and tests: [docs/graveyard.md](docs/graveyard.md).
+
+The one feature taken straight from player comments - "when it dies have a little
+funeral service... a graveyard". Every rat that dies leaves a record: name, how
+long it lived, the stage it reached, the day, and how well it was cared for.
+
+- The funeral takes the screen when the rat is gone, and cannot be walked past:
+  no back, no stick, one press to bury.
+- A fresh rat starts immediately, with a new name from a fixed list, chosen from
+  the save counter so a power cycle cannot rename it.
+- The yard lives in `/tama/graves.txt`, written the moment a grave is dug rather
+  than on the save throttle. It holds the newest twelve.
+- `Menu -> Graves` lists them, newest first, ages right-aligned.
+- `G` over serial prints the same records as text, so a drawing bug cannot hide a
+  data bug.
+- **Heal now actually revives.** A fainted rat could previously only be brought
+  back with a shop item; the plan always had three routes, and the missing two
+  are now wired: one free revive per day, then medicine. Without this the funeral
+  was a trap rather than a loss.
+
 ## Bright colours only
 
 Both panels are cheap TN. Off-axis the mid-tones wash out long before white
