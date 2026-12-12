@@ -602,8 +602,10 @@ void drawCalibration(tama::gfx::Canvas& c) {
   tama::gfx::drawTextCentred(c, buf, 64, 126, tama::gfx::kWhite, 1);
   tama::gfx::drawTextCentred(c, "V gamma  < > bright", 64, 138, tama::gfx::kWhite, 1);
   // Until the module LED wire moves off 3V3 the stick changes the number and
-  // nothing else, which reads as a dead control. Say it on the screen.
-  tama::gfx::drawTextCentred(c, "led on 3v3", 64, 150,
+  // nothing else, which reads as a dead control. Point at the destination
+  // rather than at the fault: where the wire goes is the thing you need to know
+  // while holding a soldering iron.
+  tama::gfx::drawTextCentred(c, "led -> gp8 gp9", 64, 150,
                              tama::gfx::rgb565(255, 216, 120), 1);
 }
 

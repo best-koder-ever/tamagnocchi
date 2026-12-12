@@ -10,6 +10,8 @@ is free.
 | --- | --- | --- | --- |
 | GP6 | 9 | speaker + / PAM `LIN` | PWM slice 3 channel A. Bare speaker: pair with GP7. Through the PAM: this pin only, GP7 free |
 | GP7 | 10 | speaker - | PWM slice 3 channel B, inverted: no DC across the coil. Unused once an amplifier is in place |
+| GP8 | 11 | TFT A backlight PWM | **only live after the module's `LED` pad moves off 3V3** - see hardware.md. 20 kHz, so a dimmed LED does not buzz |
+| GP9 | 12 | TFT B backlight PWM | same; the two are always set together |
 | GP12 | 16 | SD `MISO` | **SPI1** RX - the card's own bus, never shared with the TFTs |
 | GP13 | 17 | SD `CS` | any GPIO; chip select |
 | GP14 | 19 | SD `SCK` | SPI1 clock |
@@ -21,14 +23,14 @@ is free.
 | GP20 | 26 | TFT A `RESET` | |
 | GP21 | 27 | TFT B `CS` | |
 | GP22 | 29 | joystick `SW` | `INPUT_PULLUP`, LOW when pressed |
-| GP25 | 37 | onboard LED | heartbeat |
+| GP25 | — | onboard LED | heartbeat; on the module, not on the header |
 | GP26 | 31 | joystick `VRx` | ADC0 |
 | GP27 | 32 | joystick `VRy` | ADC1 |
 | GP28 | 34 | TFT B `RESET` | |
-| 3V3 | 36 | both TFTs `VCC`/`LED+`, stick `+5V`, SD `VCC` | never 5 V |
+| 3V3 | 36 | both TFTs `VCC`, both TFT `LED`/`BLK` pads, stick `+5V`, SD `VCC` | never 5 V. The `LED` wire is the one that may move to GP8/GP9 |
 | GND | 38 | all grounds | |
 
-Free on the Pico: GP0–GP5, GP8–GP11, GP23, GP24.
+Free on the Pico: GP0–GP5, GP10, GP11, GP23, GP24.
 
 The card lives on **SPI1** (GP12-GP15) so a card read can never stall a
 pixel. If a module ever turns out to wire its socket to the display
@@ -59,9 +61,9 @@ part, move it into the table above when it is soldered.
 | GP2 | vibration motor | PWM for intensity, through one transistor |
 | GP3 | shake / tilt switch | `INPUT_PULLUP`, wired to GND |
 | GP4 / GP5 | sensor I2C | IMU, light sensor, barometer share it |
-| GP8 | NeoPixel data | PIO driven |
-| GP9 / GP10 | IR LED / IR receiver | later, two pets meeting |
-| GP11, GP14, GP23, GP24 | spare | buttons, buzzer, whatever comes next |
+| GP10 | NeoPixel data | PIO driven - was GP8 before the backlight claimed it |
+| GP11 / GP23 | IR LED / IR receiver | later, two pets meeting |
+| GP14, GP24 | spare | buttons, buzzer, whatever comes next |
 
 | S3 | Used by | Note |
 | --- | --- | --- |

@@ -1,18 +1,23 @@
 // The panel backlights.
 //
-// The modules come with the backlight LED tied to 3V3, which is why it is too
-// bright: there is nothing to turn down. Move that one wire - each module's
-// `LED` pin from 3V3 to a free GPIO - and the firmware can dim it, which fixes
-// the glare *and* most of the light bleeding out of the sides, because bleed is
-// proportional to how hard the LED is driven.
+// The modules ship with the backlight LED strapped to 3V3, which is why it is
+// too bright: there is nothing to turn down. Two panels, two pins, GP8 and GP9.
 //
-// Two pins rather than one because a module's backlight draws about 20 mA, and
-// two of them on one pin is at the edge of what the RP2040 will source. Each
-// panel gets its own; they are always set together.
+// What has to be between the pin and the LED is not decided here, because it is
+// an electrical question: measure the LED current first. An RP2040 pad sources
+// 12 mA, and a 1.8" white backlight is usually over that, so most boards want a
+// transistor - in which case this pin drives the base and carries no LED current
+// at all. Under 12 mA and the pin can feed the LED directly. Routes, parts and
+// the measurement are in docs/hardware.md; driving it either way is the same
+// code, which is the point of keeping the decision out of the firmware.
 //
 // The mapping is perceptual, not linear: the eye responds roughly to the square
 // root of luminance, so a linear PWM duty reads as "bright, bright, bright,
 // slightly less bright" and the bottom half of the range is wasted.
+//
+// Inverting variants: a high-side P-channel switch (needed when the module has
+// only one `LED` pad) needs an NPN in front of it, so a HIGH pin turns the light
+// OFF. As written this driver is non-inverting; flip it if you build that one.
 #pragma once
 
 #include <cstdint>

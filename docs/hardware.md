@@ -164,7 +164,7 @@ sheets, so it reads the same whichever way your board is silkscreened.
 | KY-023 | GND +5V VRx VRy SW — or GND VCC X Y SEL |
 
 If your TFT has **no** `BLK`/`LED` pin, the backlight is hard-wired on: fit
-seven wires and leave `GP21` free. `SCK` and `A0` are the two you must not
+seven wires and leave `GP8`/`GP9` free. `SCK` and `A0` are the two you must not
 skip — `SCK` is the clock, `A0` is `DC`.
 
 ### The panel in use: KMR-1.8
@@ -179,51 +179,121 @@ them, so either silkscreen matches:
 | --- | --- | --- | --- |
 | `GND` | | `GND` | 38 |
 | `VCC` | `3V3` | `3V3` | 36 |
-| `LED+` | `BLK`, `BLED` | `3V3` | 36 |
-| `LED-` | | `GND` | 38 |
+| `LED` | `LED+`, `BLK`, `BLED` | `3V3` | 36 |
+| `LED-` | only on some boards | `GND` | 38 |
 | `RESET` | `RES`, `RST` | `GP20` | 26 |
 | `SDA` | `MOSI`, `DIN` | `GP19` | 25 |
 | `SCK` | `SCL`, `CLK` | `GP18` | 24 |
 | `CS` | `SS` | `GP17` | 22 |
 | `A0` | `DC`, `RS` | `GP16` | 21 |
 
-The backlight is a **pair**: `LED+` is the anode and `LED-` the cathode, so
-they go to `3V3` and `GND` and the backlight is simply always on. Do not drive
-`LED+` from a GPIO — a 1.8" backlight pulls more than the ~12 mA an RP2040 pin
-can source. Wire it to `3V3/36` and `LED-` to `GND/38`, and `GP21` stays free;
-the firmware still toggles `GP21` as a backlight pin, which then simply does
-nothing. There is also no MISO, because a display only receives.
+The backlight is the `LED` wire and nothing else on most of these boards: the
+LED anode comes out on the pin, the cathode is already tied to the module's own
+`GND` through a resistor on the PCB. Some boards do break the cathode out as a
+second pin, `LED-`; count the pads on your own module before wiring anything
+below. Either way the backlight is **always on** as it ships, because `LED` goes
+to `3V3/36`. There is no MISO, because a display only receives.
+
+**Do not move that wire straight to a GPIO without measuring first.** An RP2040
+pad tops out at 12 mA of drive, and a 1.8" white backlight normally wants more.
+The exact figure is on the board, not in this file: see
+[the backlight section](#the-backlight-is-on-3v3-which-is-why-it-is-too-bright).
 
 `SCK` and `A0` are the two that must never be left floating: `SCK` is the
 clock, and `A0` tells the panel whether the next byte is a command or pixel
 data. The board has **no regulator and no level shifter**, so 5 V on `VCC` or
 on any signal pin damages it — everything runs at 3.3 V.
 
-#### If you want the backlight on GP21
+#### If you want to dim the backlight
 
-`LED-` is always `GND`. `LED+` is the one that decides whether the backlight is
-software-controlled, and it must **not** go straight to a GPIO: an RP2040 pad
-sources ~12 mA, and a 1.8" backlight wants more than that.
+Three routes. Pick by how much soldering you want, and measure before the
+second one - the number is what decides it.
 
-| You want | `LED+` goes to | `LED-` goes to |
+| Route | Needs, per panel | Gets you |
 | --- | --- | --- |
-| Always on (simplest, recommended) | `3V3` (pin 36) | `GND` (pin 38) |
-| On/off from `GP21` | through a small transistor (below) | transistor collector |
-| No backlight control | `3V3` | `GND` — `GP21` sits unused |
+| Leave it on `3V3` | nothing | full glare, always |
+| Series resistor | one resistor | a fixed, dimmer setting - no firmware involved |
+| Transistor switch | one transistor, two resistors | the software brightness slider |
 
-Low-side switch, any small NPN (2N3904, BC337) or N-MOSFET (2N7000, AO3400):
+**Measure first.** This is the only number that decides anything:
 
 ```
-        GP21 ----[ 1k ]---- base
-                              |
-   LED+ --- 3V3               NPN  collector ---- LED-
-                              |
-                             GND
+   3V3/36 ---o  (unplug this end)
+                \
+                 \  multimeter, DC mA range, in series
+                  \
+   3V3/36 ---o----+---- module `LED`
 ```
 
-With this in place the firmware's existing backlight pin works as-is: `GP21`
-HIGH turns the panel on. Without it, the firmware still toggles `GP21` every
-boot and that simply does nothing.
+Plug in, let the panel strike, read mA. Both panels lit. Nothing else needs to
+be running. The figure is the whole backlight current for one panel.
+
+- **Under 12 mA** - a pad can source it. Move `LED` from `3V3` to `GP8` (panel
+  A) and `GP9` (panel B). The firmware already PWMs both at 20 kHz. No other
+  part, no other change.
+- **Over 12 mA** - a pad cannot. Use a resistor or a transistor. Driving the
+  pin anyway does not just dim the LED, it drags the pad voltage down and puts
+  an out-of-spec current through `IOVDD`; two panels make it twice as bad.
+
+##### Route 2 - one resistor, fixed dimming
+
+Cheapest fix, and it needs nothing from the firmware. In series with the `LED`
+wire, between `3V3` and the module pin:
+
+```
+   3V3/36 ---[ R ]---- module `LED`
+```
+
+The module's own resistor is sized for 3.3 V, so the headroom is small - a
+white LED drops about 3.0 V of it - and that makes the external value sensitive:
+`22` to `47` ohms is the whole useful range, and even `10` ohms is visible.
+Anything in 1/4 W is fine (it dissipates tens of milliwatts).
+
+To land on the right value without arithmetic: fit a **100 ohm trimmer** in
+series, turn it until the panel looks right in a dim room, then measure the
+trimmer and replace it with the nearest fixed resistor. Expect somewhere around
+`15`-`33` ohms. Below roughly 2 mA a backlight gets uneven - you will see the
+LEDs, not a flat sheet - so stop well before "off".
+
+This route leaves the brightness slider dead, and the calibration screen says so.
+
+##### Route 3 - a transistor, software dimming
+
+The GPIO then drives the base or gate and carries no LED current. Which switch
+depends on how many backlight pads the module has.
+
+**If the module has a separate `LED-`** (count the pads): low-side NPN, the
+usual arrangement, and the firmware's existing PWM works unchanged - HIGH is on.
+
+```
+   LED- ---- NPN collector
+              NPN emitter ---- GND
+              NPN base ----[ 1k ]---- GP8 (panel A) / GP9 (panel B)
+   LED+ ---- 3V3
+```
+
+Any small NPN: 2N3904, BC337, or an N-MOSFET like 2N7000, which then wants a
+100k from gate to GND so it cannot float on at power-up.
+
+**If `LED` is the only pad** (the common KMR-1.8, cathode already grounded
+inside): the switch has to sit in the high side, and a P-channel part needs an
+inverter in front of it, because a PNP with its emitter on `3V3` can never be
+turned on by a 3.3 V base.
+
+```
+                 3V3 --- PMOS source
+                          PMOS drain ---- module `LED`
+                          PMOS gate ----+----[ 10k ]---- 3V3   (off by default)
+                                        |
+                                   NPN collector
+                                   NPN emitter ---- GND
+                                   NPN base ----[ 1k ]---- GP8
+```
+
+`AO3401` (PMOS) and any small NPN. Two inversions is still one inversion: GPIO
+**LOW** turns the backlight **on**, so the PWM duty has to be inverted in
+firmware. That is a two-line change in `hal::backlight` - say so if you build
+this variant, because as committed it drives the pin non-inverting.
 
 ### Complete pin table
 
@@ -236,8 +306,8 @@ boot and that simply does nothing.
 | TFT `CS` | `SS`, `CSX` | `GP17` | 22 | chip select |
 | TFT `DC` | **`A0`**, `RS` | `GP16` | 21 | command / data — required |
 | TFT `RES` | **`RST`**, `RESET` | `GP20` | 26 | may be tied to 3V3 |
-| TFT `LED+` | **`BLK`**, `BLED` | `3V3` | 36 | backlight anode — always on |
-| TFT `LED-` | | `GND` | 38 | backlight cathode |
+| TFT `LED` | **`LED+`**, **`BLK`**, `BLED` | `3V3` | 36 | backlight anode — always on as shipped |
+| TFT `LED-` | | `GND` | 38 | backlight cathode; already grounded inside on boards with one `LED` pad |
 | Stick `GND` | | `GND` | 38 | third wire on this pad |
 | Stick `+5V` | `VCC` | `3V3` | 36 | label says 5 V, wire it to 3V3 |
 | Stick `VRx` | `X` | `GP26` | 31 | ADC0 |
@@ -1159,30 +1229,33 @@ Both modules come with their `LED` pin tied to 3V3. Nothing can turn it down, so
 the panel runs at full glare, the light bleeds out of the sides of the light
 guide, and there is no "off" - which a pet toy wants at night.
 
-**The one-wire fix.** Each module's `LED` pin moves from 3V3 to its own free GPIO:
+The fix is in the pin table above: [measure the LED current](#if-you-want-to-dim-the-backlight),
+then pick a series resistor for a fixed dim or a transistor for the software
+slider. Two panels, so two of whatever you pick.
 
-| Module | From | To |
-| --- | --- | --- |
-| TFT A | 3V3 | **GP8** |
-| TFT B | 3V3 | **GP9** |
+**What it buys, and what it does not.** The bleed and the glare scale with LED
+current, so halving the current halves both - that part is straightforward. The
+viewing angle is a property of the liquid crystal, so it does not change at all.
+What changes is how bad a bad angle looks: a TN panel leaks its backlight through
+the crystal off-axis, and the less light there is to leak, the darker "black"
+stays when you tilt it. The measured contrast ratio is identical; what improves
+is the absolute amount of stray light, which is what your eye adapts to in a dim
+room. So dim it for the glare, and expect the angle to stay annoying.
 
-Two pins rather than one shared: a module backlight draws about 20 mA, and two
-of them off one pin is at the edge of what the RP2040 will source. `VCC` stays on
-3V3 - only the LED moves.
+Firmware side, already done: `hal::backlight` drives **GP8 (panel A)** and
+**GP9 (panel B)** with PWM at 20 kHz (above hearing, because a dimmed LED can
+buzz), maps level 0-100 to duty with a square curve so the slider feels even
+rather than "bright, bright, bright, dim", and persists the level in
+`/tama/display.txt`. Controls:
 
-Firmware side, already done: `hal::backlight` drives both pins with PWM at
-20 kHz (above hearing, because a dimmed LED can buzz), maps level 0-100 to duty
-with a square curve so the slider feels even rather than "bright, bright,
-bright, dim", and persists the level in `/tama/display.txt`. Controls:
-
-- **hold the action button while plugging in** → the calibration screen
-- stick up / down → brightness (in 5 % steps)
-- the button → swap gamma tables
+- **hold the action button while plugging in** -> the calibration screen
+- stick up / down -> brightness (in 5 % steps)
+- the button -> swap gamma tables
 - or from serial: `P` calibration, `<` / `>` brightness, `V` gamma
 
-Until the wires are moved, brightness does nothing - the LED is still on 3V3 -
-and that is harmless rather than broken: the firmware is writing to a pin that
-nothing is listening to.
+Until a wire moves, brightness does nothing: the LED is still on 3V3, and the
+firmware is writing to a pin nobody is listening to. The calibration screen
+prints `pwm gp8 gp9` so you know which pad the wire is meant to land on.
 
 ## The viewing angle is what a TN panel is
 
