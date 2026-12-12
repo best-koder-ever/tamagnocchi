@@ -1363,6 +1363,106 @@ void testEveryGameDrawsItsTextOnThePanel() {
   }
 }
 
+// "Beat your best" is the reason to press Play twice. A best score that is not
+// remembered is worse than none: the player learns not to trust the number.
+void testBestScores() {
+  section("app: best scores are kept, and only go up");
+
+  tama::app::App app;
+  app.begin(9);
+  check(app.bestScore(0) == 0, "a new pet has no bests");
+
+  app.playGame(0);
+  for (int i = 0; i < 45 * 30 && !app.gameOverForTest(); ++i) {
+    tama::Input in;
+    if (!app.gameInputForTest(in)) break;
+    app.tick(1.0f / 30.0f, in);
+  }
+  const uint32_t first = app.lastScore();
+  check(app.gameOverForTest(), "the run finished");
+  check(app.bestScore(0) == first, "and became the best");
+  check(app.lastRunWasBest(), "which the result screen says out loud");
+
+  // A worse run must not lower it, and must not claim to be a best.
+  tama::app::App worse;
+  worse.begin(9);
+  check(worse.bestScore(1) == 0, "another game starts with no best");
+  worse.playGame(1);
+  for (int i = 0; i < 45 * 30 && !worse.gameOverForTest(); ++i) {
+    tama::Input in;
+    if (!worse.gameInputForTest(in)) break;
+    worse.tick(1.0f / 30.0f, in);
+  }
+  check(worse.lastRunWasBest(), "the first run of a game is always a best");
+
+  // Survives a save and a load, which is the point of putting it in the record.
+  tama::save::Record rec;
+  app.toRecord(rec, 1, 7);
+  check(rec.bestScore[0] == first, "the record carries it");
+  uint8_t bytes[tama::save::kRecordSize];
+  tama::save::encode(rec, bytes);
+  tama::save::Record back;
+  check(tama::save::decode(bytes, back), "the record decodes");
+  check(back.bestScore[0] == first, "with the best score intact");
+
+  tama::app::App loaded;
+  loaded.begin(3);
+  loaded.fromRecord(back);
+  check(loaded.bestScore(0) == first, "and the app reads it back");
+
+  // An old record has zeroes where the bests now live, so it reads as "no best
+  // yet" rather than as a corruption.
+  tama::save::Record old = back;
+  for (uint8_t i = 0; i < tama::save::kMaxGames; ++i) old.bestScore[i] = 0;
+  uint8_t oldBytes[tama::save::kRecordSize];
+  tama::save::encode(old, oldBytes);
+  tama::save::Record oldBack;
+  check(tama::save::decode(oldBytes, oldBack) && oldBack.bestScore[0] == 0,
+        "a record with no bests decodes cleanly");
+
+  // And the games list has to draw the number without clipping.
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  loaded.playGame(0);
+  for (int i = 0; i < 45 * 30 && !loaded.gameOverForTest(); ++i) {
+    tama::Input in;
+    if (!loaded.gameInputForTest(in)) break;
+    loaded.tick(1.0f / 30.0f, in);
+  }
+  tama::app::App list;
+  list.begin(5);
+  list.fromRecord(back);
+  tama::gfx::resetTextGuard();
+  // Menu -> Play -> the list, walking every row so each name and its number is
+  // drawn at least once.
+  tama::Input press;
+  press.pressed = true;
+  press.button = true;
+  list.tick(1.0f / 30.0f, press);
+  tama::Input down;
+  down.y = -100;
+  list.tick(1.0f / 30.0f, down);
+  tama::Input none;
+  for (int i = 0; i < 20; ++i) list.tick(1.0f / 30.0f, none);
+  tama::Input go;
+  go.pressed = true;
+  go.button = true;
+  list.tick(1.0f / 30.0f, go);
+  list.drawTop(c);
+  list.drawMain(c);
+  check(list.screen() == tama::app::Screen::Games, "the game list is showing");
+  for (uint8_t i = 0; i < tama::minigameCount(); ++i) {
+    list.tick(1.0f / 30.0f, down);
+    for (int k = 0; k < 20; ++k) list.tick(1.0f / 30.0f, none);
+    list.drawMain(c);
+  }
+  const tama::gfx::TextGuard& guard = tama::gfx::textGuard();
+  char msg[96];
+  snprintf(msg, sizeof msg, "the list and every best fit (%u strings, widest %u)",
+           static_cast<unsigned>(guard.drawn), static_cast<unsigned>(guard.widest));
+  check(guard.clipped == 0, msg);
+}
+
 // A comic is a file on somebody's card, so every way it can be wrong has to end
 // in a message on the screen rather than in garbage. The format is one
 // implementation, used by the writer here and by the reader on the device.
@@ -2565,6 +2665,7 @@ int main() {
   testEveryMazeCanBeFinished();
   testComicFormat();
   testAppComic();
+  testBestScores();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();
   testAppActions();

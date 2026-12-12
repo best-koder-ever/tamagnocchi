@@ -232,6 +232,7 @@ void App::toRecord(save::Record& rec, uint8_t slot, uint16_t sequence) const {
   rec.day = session_.day();
   rec.earnedToday = session_.earnedToday();
   rec.playedMask = session_.playedMask();
+  for (uint8_t i = 0; i < save::kMaxGames; ++i) rec.bestScore[i] = best_[i];
   rec.slot = slot;
   rec.sequence = sequence;
 }
@@ -240,6 +241,7 @@ void App::fromRecord(const save::Record& rec) {
   pet_.restore(rec.pet);
   wallet_ = rec.wallet;
   session_.restoreDay(rec.day, rec.earnedToday, rec.playedMask);
+  for (uint8_t i = 0; i < save::kMaxGames; ++i) best_[i] = rec.bestScore[i];
   screen_ = Screen::Home;
   sel_ = 0;
   game_ = nullptr;
@@ -515,6 +517,14 @@ void App::tickGame(float dt, const Input& in) {
   if (!game_->finished()) return;
 
   lastScore_ = game_->score();
+  newBest_ = false;
+  if (gameSlot_ < save::kMaxGames) {
+    const uint32_t capped = lastScore_ > 0xFFFFu ? 0xFFFFu : lastScore_;
+    if (capped > best_[gameSlot_]) {
+      best_[gameSlot_] = static_cast<uint16_t>(capped);
+      newBest_ = true;
+    }
+  }
   award_ = session_.award(gameSlot_, game_->score(), pet_, wallet_);
   // A run that paid nothing gets the sad noise; anything else is a win.
   sfx_ = award_.coins > 0 ? Sfx::Win : Sfx::Lose;
@@ -681,7 +691,17 @@ void App::drawMain(gfx::Canvas& c) const {
     }
 
     case Screen::Games: {
-      gfx::drawTextCentred(c, "pick a game", 64, 4, kAccent, kNoteScale);
+      // The title line carries the highlighted game's best score. Putting it on
+      // the row itself collided with the longer names - "Cheese Snake" at scale
+      // 2 already reaches x=116 - and shortening the names would be worse than
+      // moving the number.
+      if (bestScore(sel_) > 0) {
+        char head[20];
+        snprintf(head, sizeof head, "best %u", static_cast<unsigned>(bestScore(sel_)));
+        gfx::drawTextCentred(c, head, 64, 4, kAccent, kNoteScale);
+      } else {
+        gfx::drawTextCentred(c, "pick a game", 64, 4, kAccent, kNoteScale);
+      }
       const uint8_t n = minigameCount();
       // Five rows fit between the title and the footer. The sixth game used to
       // be drawn on top of "left = back", so the list scrolls a window around
@@ -696,7 +716,9 @@ void App::drawMain(gfx::Canvas& c) const {
         const bool on = i == sel_;
         if (on) c.rect(4, static_cast<int16_t>(y - 4), 120, 18, kCard);
         if (on) arrow(c, 8, static_cast<int16_t>(y + 2), kAccent);
-        gfx::drawText(c, minigameName(i), 22, y, on ? kInk : kDim, kNoteScale);
+        // x=16, not 22: "Whisker Reflex" is 110 px at scale 2 and ran 4 px off
+        // the panel from 22. The arrow ends at 14.
+        gfx::drawText(c, minigameName(i), 16, y, on ? kInk : kDim, kNoteScale);
       }
       gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
       break;
@@ -760,7 +782,8 @@ void App::drawMain(gfx::Canvas& c) const {
       gfx::drawTextCentred(c, buf, 64, 30, kInk, kNoteScale);
       snprintf(buf, sizeof buf, "+%u coins", static_cast<unsigned>(award_.coins));
       gfx::drawTextCentred(c, buf, 64, 44, kAccent, kNoteScale);
-      if (award_.firstToday) gfx::drawTextCentred(c, "new today!", 64, 58, kGood, kNoteScale);
+      if (newBest_) gfx::drawTextCentred(c, "new best!", 64, 58, kGood, kNoteScale);
+      if (award_.firstToday) gfx::drawTextCentred(c, "new today!", 64, 72, kGood, kNoteScale);
       if (award_.cappedByDaily) gfx::drawTextCentred(c, "daily limit", 64, 72, kBad, kNoteScale);
       // 'happy' rather than 'joy': the pet's own word for it is happiness.
       snprintf(buf, sizeof buf, "happy +%d", static_cast<int>(award_.happiness));

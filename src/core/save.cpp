@@ -90,6 +90,7 @@ void encode(const Record& rec, uint8_t out[kRecordSize]) {
   putU32(p + 60, rec.day);
   putU32(p + 64, rec.earnedToday);
   putU32(p + 68, rec.playedMask);
+  for (uint8_t i = 0; i < kMaxGames; ++i) putU16(p + 72 + 2 * i, rec.bestScore[i]);
 
   putU32(out + 8, crc32(out + kPayloadOffset, kRecordSize - kPayloadOffset));
 }
@@ -131,6 +132,7 @@ bool decode(const uint8_t in[kRecordSize], Record& out) {
   out.day = getU32(p + 60);
   out.earnedToday = getU32(p + 64);
   out.playedMask = getU32(p + 68);
+  for (uint8_t i = 0; i < kMaxGames; ++i) out.bestScore[i] = getU16(p + 72 + 2 * i);
   return true;
 }
 

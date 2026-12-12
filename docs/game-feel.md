@@ -54,6 +54,27 @@ is not actionable and "17% of frames changed" is.
     game object and their frames were identical by construction. Runs are now
     captured one after the other and compared by a per-frame hash of the field.
 
+## What owners of real pet toys say
+
+I did not have a survey, so I read what people actually write. Reddit's API is
+blocked here, so the quotes below come from the PullPush archive of r/tamagotchi,
+r/Games, r/digimon and r/gigapets; scores are archive snapshots and drift.
+
+| What they say | What it means here |
+| --- | --- |
+| "My favorite feature is being able to play some minigames whenever I want" (37) | Games are on the menu, always available. Done. |
+| "I feel much more like an observer than an active player" (45); "more like I'm a zoo visitor" (60) | The worst criticism of a modern pet toy: pet and games that do not touch each other. The rat reacts on panel A and earns what you win, but this is still the weakest link. |
+| "The minigames were stupid ... it got so boring spamming it over and over to get money" (14) | Coin grinding is what kills these toys. The daily cap, the first-play bonus and a free plain feed all exist to make grinding unnecessary. |
+| "not sure when I have to press the button" (9) | The one-button failure mode. Beat Drop's bands are now drawn where they score, and Whisker Reflex shows its deadline. |
+| "the beeping is annoying ... I didn't want to turn off the sound as that makes it easier to keep a tally" (16) | Sound carries information, so it cannot just be muted. Volume is a separate control, and every game sounds its own event. |
+| "when it dies have a little funeral service ... a graveyard where you can scroll through" (54) | Worth doing later: cheap on the SD card, and the strongest emotional payoff of anything on this page. |
+| "It's almost frustrating how little care they need" (15) | A pet that asks for nothing stops being a pet. The hunger/energy timers are the answer; do not make them softer. |
+| "Mixing microgames with direct character control ... adds so much more depth" (97) | Every one of the eight games is steered, not just tapped. |
+
+The one that stings: **observer, not participant**. Eight games is a good
+arcade; the toy is a pet with an arcade next to it. The next design work is not
+more games - it is making the games *about* the rat.
+
 ## The rules this comes from
 
 Not from a survey - from the same handful of heuristics every arcade game is
@@ -65,11 +86,14 @@ judged by, written down so they can be argued with:
    indistinguishable from a hung device on a toy with no other feedback.
 3. **Show the deadline.** If a decision has a time limit, the player must be able
    to see it. Whisker Reflex failed this and now passes.
-4. **Tell the player they did something.** Every game moves a number in the HUD;
+4. **Remember the number.** A best score per game is saved, shown on the list
+   and called out as "new best!" on the result screen - the reason to press Play
+   again, and the one thing players of these toys never forgive losing.
+5. **Tell the player they did something.** Every game moves a number in the HUD;
    the worst case is Beat Drop's 1% of frames, because a hit is a rare event
    there by design.
-5. **One idea per game, and a different verb.** Collect, stroke, chase, time,
+6. **One idea per game, and a different verb.** Collect, stroke, chase, time,
    remember, react, navigate, grow. None of the eight is a reskin of another.
-6. **No punishment for being small.** Cheese Snake wraps instead of dying, Maze
+7. **No punishment for being small.** Cheese Snake wraps instead of dying, Maze
    Runner pays for ground covered, and a wrong note in Simon ends the run only
    because memory is the whole game.

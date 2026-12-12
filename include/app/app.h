@@ -100,6 +100,15 @@ class App {
   // The running game's one-line instruction, while it is still worth showing.
   const char* gameHint() const;
 
+  // --- best scores ---
+  // Kept per game and saved, because "beat your best" is the whole reason to
+  // press Play a second time - and the player reviews of pet toys are blunt
+  // about devices where the numbers never remember anything.
+  uint16_t bestScore(uint8_t gameIndex) const {
+    return gameIndex < save::kMaxGames ? best_[gameIndex] : 0;
+  }
+  bool lastRunWasBest() const { return newBest_; }
+
   // --- comics ---
   // A comic is a file on the card (or the built-in sample in flash). The app
   // holds a borrowed pointer and decodes a page straight into the panel canvas,
@@ -164,6 +173,8 @@ class App {
   uint8_t songIndex_ = 0;
   uint8_t songRequest_ = 0xFF;
   float gameClock_ = 0.0f;   // seconds into the current run
+  uint16_t best_[save::kMaxGames] = {};
+  bool newBest_ = false;
 
   // comics
   void tickComic(float dt, const Input& in);

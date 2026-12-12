@@ -16,6 +16,12 @@ namespace save {
 
 constexpr size_t kRecordSize = 128;
 constexpr uint8_t kVersion = 2;   // v2 added the session (day cap) fields
+
+// Best score per minigame. These went into the payload that v2 left as zeroes,
+// so an old record reads back as "no best yet" and nothing needs migrating.
+constexpr uint8_t kMaxGames = 8;
+
+static_assert(kRecordSize == 128, "the slot size is part of the format");
 constexpr uint32_t kMagic = 0x414D4154;  // "TAMA" little-endian
 
 struct Record {
@@ -26,6 +32,9 @@ struct Record {
   uint32_t day = 0;
   uint32_t earnedToday = 0;
   uint32_t playedMask = 0;
+  // A score is 16 bits: the best measured run of any game is under 2000, and a
+  // run long enough to overflow it would be a bug worth seeing.
+  uint16_t bestScore[kMaxGames] = {};
   uint8_t slot = 0;
   uint16_t sequence = 0;
 };
