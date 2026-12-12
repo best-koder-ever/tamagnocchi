@@ -535,6 +535,21 @@ void App::tickGame(float dt, const Input& in) {
 
 void App::tick(float dt, const Input& in) {
   if (dt <= 0.0f) dt = 0.001f;
+
+  // A little smoothing, so the rat leans into a turn instead of snapping: the
+  // target is the stick divided by 40, clamped, which is about 2 px at half
+  // deflection and 3 px at full.
+  {
+    const int8_t wantX = static_cast<int8_t>(in.x / 40);
+    const int8_t wantY = static_cast<int8_t>(in.y / 40);
+    const auto approach = [dt](int8_t now, int8_t want) {
+      const float next = now + (want - now) * (dt * 12.0f > 1.0f ? 1.0f : dt * 12.0f);
+      return static_cast<int8_t>(next < 0 ? (next > -3 ? next - 0.5f : -3)
+                                          : (next < 3 ? next + 0.5f : 3));
+    };
+    leanX_ = approach(leanX_, wantX);
+    leanY_ = approach(leanY_, wantY);
+  }
   if (animating_) anim_ += dt;
   if (toastTime_ > 0.0f) toastTime_ -= dt;
 
@@ -603,7 +618,8 @@ void App::drawTop(gfx::Canvas& c) const {
     const Mood mood = r == Minigame::Reaction::Cheering ? Mood::Happy
                       : r == Minigame::Reaction::Worried ? Mood::Neutral
                                                          : Mood::Neutral;
-    drawRat(c, mood, anim_, gfx::rgb565(170, 160, 152), gfx::rgb565(226, 218, 210));
+    drawRat(c, mood, anim_, gfx::rgb565(170, 160, 152), gfx::rgb565(226, 218, 210), leanX_,
+            leanY_);
     if (r == Minigame::Reaction::Cheering) {
       gfx::drawTextCentred(c, "yes!", 64, 12, kGood, 2);
     } else if (r == Minigame::Reaction::Worried) {

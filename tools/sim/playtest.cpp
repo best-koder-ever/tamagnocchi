@@ -248,6 +248,15 @@ int hudDiff(const std::vector<uint16_t>& x, const std::vector<uint16_t>& y) {
   return n;
 }
 
+// Any difference across a whole panel, for the pet's screen.
+int panelDiff(const std::vector<uint16_t>& x, const std::vector<uint16_t>& y) {
+  int n = 0;
+  for (size_t i = 0; i < x.size() && i < y.size(); ++i) {
+    if (x[i] != y[i]) ++n;
+  }
+  return n;
+}
+
 // A hash of the play field, for comparing two runs frame by frame without
 // holding 6 MB of pixels. A difference means the frames differ; a collision is
 // a 1-in-4-billion reason to look again by hand.
@@ -345,6 +354,7 @@ struct Feel {
   int longestStill = 0;       // frames of nothing changing, back to back
   int firstScoreFrames = -1;  // until the number on screen moves
   int feedbackPercent = 0;    // frames where the HUD changed
+  int petPercent = 0;         // frames where panel A, the rat, changed
   int seconds = 0;            // how long the run took
 };
 
@@ -411,6 +421,8 @@ Feel measureFeel(uint8_t g) {
   int frames = 0;
   const int intro = static_cast<int>(tama::app::kGameIntro * 30.0f);
   std::vector<uint16_t> previousHud = h.bufB;
+  std::vector<uint16_t> previousPet = h.bufA;
+  int petFrames = 0;
   while (frames < 60 * 30) {
     tama::Input want;
     if (!h.app.gameInputForTest(want)) break;
@@ -428,14 +440,17 @@ Feel measureFeel(uint8_t g) {
         ++feedback;
         if (feel.firstScoreFrames < 0) feel.firstScoreFrames = frames - intro;
       }
+      if (panelDiff(previousPet, h.bufA) > 0) ++petFrames;
     }
     previous = h.bufB;
     previousHud = h.bufB;
+    previousPet = h.bufA;
     if (h.app.gameOverForTest()) break;
   }
   const int played = frames > intro ? frames - intro : 1;
   feel.alivePercent = alive * 100 / played;
   feel.feedbackPercent = feedback * 100 / played;
+  feel.petPercent = petFrames * 100 / played;
   feel.seconds = played / 30;
   return feel;
 }
@@ -491,9 +506,9 @@ int main(int argc, char** argv) {
   if (review) {
     // Thresholds are what "feels alive" means numerically, and they are stated
     // so a failure says which one broke rather than "it looks bad".
-    std::printf("%-14s %5s %6s %6s %6s %6s  %s\n", "game", "in", "alive", "still",
-                "first", "hud", "verdict");
-    std::printf("%-14s %5s %6s %6s %6s %6s\n", "", "frm", "%", "frm", "frm", "%");
+    std::printf("%-14s %5s %6s %6s %6s %6s %5s  %s\n", "game", "in", "alive", "still",
+                "first", "hud", "pet", "verdict");
+    std::printf("%-14s %5s %6s %6s %6s %6s %5s\n", "", "frm", "%", "frm", "frm", "%", "%");
     for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
       const Feel feel = measureFeel(g);
       std::string verdict;
@@ -502,14 +517,17 @@ int main(int argc, char** argv) {
       if (feel.responseFrames < 0) verdict += "ignores every input; ";
       if (feel.firstScoreFrames < 0 || feel.firstScoreFrames > 4 * 30) verdict += "no feedback early; ";
       if (verdict.empty()) verdict = "fine";
-      std::printf("%-14s %5d %5d%% %6d %6d %5d%%  %s\n", tama::minigameName(g),
+      std::printf("%-14s %5d %5d%% %6d %6d %5d%% %4d%%  %s\n", tama::minigameName(g),
                   feel.responseFrames, feel.alivePercent, feel.longestStill,
-                  feel.firstScoreFrames, feel.feedbackPercent, verdict.c_str());
+                  feel.firstScoreFrames, feel.feedbackPercent, feel.petPercent,
+                  verdict.c_str());
     }
     std::printf("\nThresholds: a push shows within 6 frames (200 ms), the picture changes on at\n"
                 "least 20%% of frames, never for more than 12 frames at once (0.4 s), and the\n"
                 "score moves within 4 s. These are not fun - they are the floor below which a\n"
-                "game looks broken even when it works.\n");
+                "game looks broken even when it works. 'pet' is panel A: the rat should be\n"
+                "moving while the game runs, because a pet that sits still is a pet you are\n"
+                "not playing with.\n");
     return 0;
   }
 

@@ -85,14 +85,24 @@ void whiskers(gfx::Canvas& c, int16_t cx, int16_t cy, uint16_t ink) {
 
 }  // namespace
 
-void drawRat(gfx::Canvas& c, Mood mood, float anim, uint16_t fur, uint16_t belly) {
+void drawRat(gfx::Canvas& c, Mood mood, float anim, uint16_t fur, uint16_t belly,
+             int8_t leanX, int8_t leanY) {
   // Only the head bobs. Keeping the body, feet and tail still means a frame only
   // changes the rows around the head, so the dirty-row display driver pushes a
   // fraction of the panel instead of all of it.
   const bool asleep = mood == Mood::Sleepy || mood == Mood::Fainted || mood == Mood::Gone;
-  const int16_t bob = asleep ? 0 : static_cast<int16_t>(sinf(anim * 1.6f) * 2.0f);
+  // The lean is the stick, clamped to 3 px: the whole rat moves, because
+  // shifting only the head looks like a broken neck, and everything below is
+  // drawn relative to `cx`. 3 px is inside the 20 px of margin the box has, and
+  // the layout test draws both extremes to prove it.
+  constexpr int8_t kLeanMax = 3;
+  const int8_t lx = leanX > kLeanMax ? kLeanMax : (leanX < -kLeanMax ? -kLeanMax : leanX);
+  const int8_t ly = leanY > kLeanMax ? kLeanMax : (leanY < -kLeanMax ? -kLeanMax : leanY);
+
+  const int16_t bob =
+      static_cast<int16_t>((asleep ? 0.0f : sinf(anim * 1.6f) * 2.0f) + ly);
   const float sway = sinf(anim * 1.1f);
-  const int16_t cx = gfx::kPanelWidth / 2;
+  const int16_t cx = static_cast<int16_t>(gfx::kPanelWidth / 2 + lx);
 
   // --- everything below is drawn back to front ---
 

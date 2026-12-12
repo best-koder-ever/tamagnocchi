@@ -13,7 +13,12 @@ namespace app {
 // `anim` is a free-running seconds counter; the rat idles, blinks and sways
 // from it. `tint` recolours the fur for shop items and themes. Draws centred on
 // x=64 with its feet near y=134.
-void drawRat(gfx::Canvas& c, Mood mood, float anim, uint16_t fur, uint16_t belly);
+// `lean` is the stick, roughly -2..2 pixels: during a game the rat leans the way
+// you steer, which is the difference between a pet watching you play and a pet
+// you are playing with. It is bounded so its ink stays inside the box the layout
+// test enforces.
+void drawRat(gfx::Canvas& c, Mood mood, float anim, uint16_t fur, uint16_t belly,
+             int8_t leanX = 0, int8_t leanY = 0);
 
 // The box the rat is designed to fit inside, for the tests.
 constexpr int16_t kRatBoxLeft = 10;

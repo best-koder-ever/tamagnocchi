@@ -173,6 +173,11 @@ class App {
   uint8_t songIndex_ = 0;
   uint8_t songRequest_ = 0xFF;
   float gameClock_ = 0.0f;   // seconds into the current run
+  // The stick, smoothed into something a drawing can use: the rat leans the way
+  // the player steers, so panel A is playing too.
+  int8_t leanX_ = 0;
+  int8_t leanY_ = 0;
+
   uint16_t best_[save::kMaxGames] = {};
   bool newBest_ = false;
 

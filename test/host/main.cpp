@@ -669,6 +669,66 @@ bool ratInkBox(tama::Mood mood, int16_t& x0, int16_t& y0, int16_t& x1, int16_t& 
 }
 }  // namespace
 
+// The pet has to be in the game, not watching it. Panel A now leans with the
+// stick - the strongest complaint about real pet toys is "I feel more like an
+// observer than an active player", so this is the cheapest possible answer:
+// the rat is doing what you are doing.
+void testRatLeansWithTheStick() {
+  section("rat: it leans with the stick, inside its box");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  auto inkCentreX = [&](int8_t lean) {
+    c.fill(0);
+    tama::app::drawRat(c, tama::Mood::Neutral, 0.0f, tama::gfx::rgb565(170, 160, 152),
+                       tama::gfx::rgb565(226, 218, 210), lean, 0);
+    int32_t sum = 0;
+    int32_t count = 0;
+    for (int16_t y = 0; y < tama::gfx::kPanelHeight; ++y) {
+      for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+        if (c.data()[y * tama::gfx::kPanelWidth + x] == 0) continue;
+        sum += x;
+        ++count;
+      }
+    }
+    return count > 0 ? sum / count : 0;
+  };
+
+  const int32_t middle = inkCentreX(0);
+  const int32_t right = inkCentreX(3);
+  const int32_t left = inkCentreX(-3);
+  char msg[96];
+  snprintf(msg, sizeof msg, "pushing right moves the rat right (%ld -> %ld)",
+           static_cast<long>(middle), static_cast<long>(right));
+  check(right > middle, msg);
+  snprintf(msg, sizeof msg, "pushing left moves it left (%ld -> %ld)", static_cast<long>(middle),
+           static_cast<long>(left));
+  check(left < middle, msg);
+
+  // And the extremes still obey the box the layout is built around: a lean that
+  // clipped into the hearts would be a worse bug than no lean at all.
+  for (int8_t lean = -3; lean <= 3; ++lean) {
+    c.fill(0);
+    tama::app::drawRat(c, tama::Mood::Neutral, 1.3f, tama::gfx::rgb565(170, 160, 152),
+                       tama::gfx::rgb565(226, 218, 210), lean, lean);
+    int16_t x0 = 32767, x1 = -1, y0 = 32767, y1 = -1;
+    for (int16_t y = 0; y < tama::gfx::kPanelHeight; ++y) {
+      for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+        if (c.data()[y * tama::gfx::kPanelWidth + x] == 0) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    snprintf(msg, sizeof msg, "leaning %d stays in the box", static_cast<int>(lean));
+    check(x1 >= 0 && x0 >= tama::app::kRatBoxLeft && x1 <= tama::app::kRatBoxRight &&
+              y0 >= tama::app::kRatBoxTop && y1 <= tama::app::kRatBoxBottom,
+          msg);
+  }
+}
+
 void testRatFitsPanel() {
   section("rat: it has to actually fit the panel");
 
@@ -2642,6 +2702,7 @@ int main() {
   testNeglectIsSurvivable();
   testMinigames();
   testRatFitsPanel();
+  testRatLeansWithTheStick();
   testMixerBasics();
   testMixerNoClick();
   testMixerMixesAndClips();

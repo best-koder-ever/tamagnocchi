@@ -54,6 +54,22 @@ is not actionable and "17% of frames changed" is.
     game object and their frames were identical by construction. Runs are now
     captured one after the other and compared by a per-frame hash of the field.
 
+## The pet plays too, at least on panel A
+
+The complaint that stung was "I feel much more like an observer than an active
+player". The cheapest honest answer is that the rat is *in* the game: while a
+minigame runs, panel A's rat leans the way you steer (up to 3 px, smoothed over
+about 80 ms) and bobs, and `--review` now reports how much of that panel moves
+(`pet` column, 24-37% of frames). `testRatLeansWithTheStick` proves the ink
+actually moves right and left with the stick, and that the extremes stay inside
+the box the layout enforces - a lean that clipped into the hearts would be worse
+than no lean.
+
+That is a gesture, not a design. The pet is still watching an arcade it does not
+take part in; making a *game* be about the rat - where its hunger, mood or age
+changes how it plays - is the next real piece of work, and it needs to be done
+without hidden penalties, because players do not forgive those.
+
 ## What owners of real pet toys say
 
 I did not have a survey, so I read what people actually write. Reddit's API is
