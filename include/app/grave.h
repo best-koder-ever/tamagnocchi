@@ -24,6 +24,11 @@ void drawFuneralScene(gfx::Canvas& c, float anim, char initial);
 // Panel A in the graveyard: one small stone for each grave, oldest at the back.
 void drawYardScene(gfx::Canvas& c, float anim, uint8_t stones);
 
+// One flower, for panel B: the funeral's text panel gets a pair beside the
+// epitaph so the two screens read as the same moment rather than as a picture and
+// a form.
+void drawFlower(gfx::Canvas& c, int16_t x, int16_t baseY, int16_t height);
+
 // A 10x12 headstone, for a list row on panel B.
 constexpr int16_t kStoneIconWidth = 10;
 constexpr int16_t kStoneIconHeight = 12;

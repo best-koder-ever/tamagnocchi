@@ -83,6 +83,10 @@ void ghostShape(gfx::Canvas& c, int16_t cx, int16_t cy) {
 
 }  // namespace
 
+void drawFlower(gfx::Canvas& c, int16_t x, int16_t baseY, int16_t height) {
+  flower(c, x, baseY, height, kPetal, kPollen);
+}
+
 void drawStoneIcon(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
   c.rect(x, static_cast<int16_t>(y + 4), kStoneIconWidth, static_cast<int16_t>(kStoneIconHeight - 4),
          colour);

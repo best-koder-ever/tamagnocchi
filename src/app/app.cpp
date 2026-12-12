@@ -952,6 +952,12 @@ void App::drawMain(gfx::Canvas& c) const {
                 sizeof buf);
       gfx::drawTextCentred(c, buf, 64, 56, kInk, kNoteScale);
       gfx::drawTextCentred(c, stageName(pet_.stage()), 64, 74, kDim, kNoteScale);
+      // A flower each side of the epitaph. The picture is on the other panel;
+      // this is what stops the two screens feeling like different screens.
+      // Out at the margins: the widest epitaph is 102 px, so x 13..115 belongs to
+      // the text and a flower any closer grows through a letter.
+      drawFlower(c, 8, 120, 14);
+      drawFlower(c, 120, 118, 16);
       const float care = pet_.careQuality();
       gfx::drawTextCentred(c, graveEpitaph(static_cast<uint8_t>(care < 0.0f ? 0
                                                                    : (care > 100.0f ? 100 : care))),
