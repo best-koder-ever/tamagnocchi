@@ -691,13 +691,18 @@ void tSession() {
   const float joyBefore = pet.happiness();
   const tama::RunAward a = session.award(idx, game->score(), pet, wallet);
 
-  char buf[96];
-  snprintf(buf, sizeof buf, "score=%u coins=%u joy=%d/%u",
+  char buf[112];
+  snprintf(buf, sizeof buf, "score=%u coins=%u spirit=%u+%u joy=%d/%u",
            static_cast<unsigned>(game->score()), static_cast<unsigned>(a.coins),
+           static_cast<unsigned>(a.spiritPercent), static_cast<unsigned>(a.spiritCoins),
            static_cast<int>(a.happiness), static_cast<unsigned>(wallet.coins));
   // The score is deterministic for this seed and input pattern, so requiring a
-  // nonzero one is safe and catches a game that silently scores nothing.
-  const bool paidCorrectly = a.coins == tama::payoutForScore(game->score(), true);
+  // nonzero one is safe and catches a game that silently scores nothing. The
+  // expected pay is the score's worth plus the rat's mood bonus - which is 20%
+  // for a fresh, healthy pet, so comparing against the bare score would fail.
+  const uint32_t base = tama::payoutForScore(game->score(), true);
+  const uint32_t expected = base + base * a.spiritPercent / 100;
+  const bool paidCorrectly = a.coins == expected;
   report("session_award", game->finished() && game->score() > 0 && a.coins >= 1 &&
                               paidCorrectly && wallet.coins == a.coins &&
                               pet.happiness() >= joyBefore && a.happiness >= 0,

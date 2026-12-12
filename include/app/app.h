@@ -88,6 +88,7 @@ class App {
   // walking the menu, and read back what the last run scored.
   void playGame(uint8_t index);
   uint32_t lastScore() const { return lastScore_; }
+  const RunAward& award() const { return award_; }
   // What a competent player would do this frame, and whether the run is over.
   // Both exist so the playtester can model a *slow* player: the same knowledge,
   // arriving a few frames late, which is the difference between "winnable" and

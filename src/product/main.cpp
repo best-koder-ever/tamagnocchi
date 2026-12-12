@@ -575,12 +575,15 @@ void printState() {
                 static_cast<unsigned>(g_gov.level()),
                 kSectionName[static_cast<uint8_t>(g_gov.culprit())]);
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
-                "earned=%u frame=%luus\n",
+                "earned=%u spirit=%u spiritcoins=%u score=%u frame=%luus\n",
                 screenName(app.screen()), tama::stageName(app.pet().stage()),
                 tama::stateName(app.pet().state()), tama::moodName(app.pet().mood()),
                 static_cast<unsigned>(app.pet().hearts()),
                 static_cast<unsigned>(app.wallet().coins), static_cast<unsigned>(g_day),
                 static_cast<unsigned>(app.session().earnedToday()),
+                static_cast<unsigned>(app.pet().spiritPercent()),
+                static_cast<unsigned>(app.award().spiritCoins),
+                static_cast<unsigned>(app.lastScore()),
                 static_cast<unsigned long>(g_lastFrameUs));
 }
 
