@@ -18,6 +18,9 @@ Where things stand, so tomorrow does not start by guessing.
   [minigames.md](docs/minigames.md).
 - **The S3 is gone.** Single Pico: two TFTs, stick, button, PAM8403, SD card.
   Everything in this list assumes that.
+- **Feel review:** `tools/play.sh --review` prints input latency, how much of the
+  screen moves, the longest still stretch and how soon the score moves. Two games
+  were fixed from it (docs/game-feel.md) and it now runs inside `check.sh`.
 - **Serial quick reference:** `s` state (+`GOV`), `c` comic, `m` music, `j` stick
   watch, `b` button, `u d l r` stick, `0`-`5` effects, `+`/`-` volume, `R` reset.
   Holding left needs a burst: `s.write(b'l'*45)`.
@@ -28,7 +31,8 @@ Where things stand, so tomorrow does not start by guessing.
 ### Tomorrow, in order
 
 1. **A chooser for comics.** The reader opens the first `.tbc` it finds; the card
-   can hold several and the format already has room for them.
+   can hold several and the format already has room for them. This is the one
+   item from the last list that did not get done - the feel review took the slot.
 2. **Panel-by-panel timing** for comics, so the toy can play a story itself.
 3. **High scores per game** in the save record, shown on the game list - the
    record has spare room and the session code already knows the score.
