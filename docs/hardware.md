@@ -1153,15 +1153,21 @@ Two follow-ups were found and the first is done:
    blitted when the mood has not changed. Measured: thirty seconds of mashing
    now takes the governor to level 1 instead of level 3, and it is back to
    level 0 within twenty seconds.
-2. **`limb()` is still 28% of the fight's drawing.** It stamps an outlined disc
-   every pixel along the limb - 42 rasterised ellipses for a 20 px arm. A capsule
-   drawn as one scan of its bounding box would do the same job in a fraction of
-   the calls. Not done: the art is drawn blind, so a rasteriser rewrite is a
-   change worth making with eyes on the panel.
+2. **`limb()` was 28% of the fight's drawing, and is now most of the way
+   fixed.** It stamped an outlined disc every pixel along the limb - 42
+   rasterised ellipses for a 20 px arm - when a capsule only needs discs spaced
+   by their radius. Done that way: host timings 20.7 -> 15.8 us for a portrait
+   and 10.3 -> 9.2 us for her arena sprite, and `draw` on the board during play
+   13 -> 10.8 ms. A capsule drawn as one scan of its bounding box would go
+   further, but that is a rasteriser rewrite, which is worth doing with eyes on
+   the panel rather than blind.
 
 What is left after that is the fixed cost of an address window: panel A sends
-about two runs a frame and pays ~2.2 ms for the privilege. Merging runs separated
-by a few unchanged rows would trade 0.2 ms a row for 1.1 ms a window.
+about two runs a frame and pays ~2.2 ms for the privilege. Contiguous changed
+rows are already merged into one run; merging runs separated by a *few* unchanged
+rows would trade 0.2 ms a row for 1.1 ms a window, so it only pays for gaps of
+five rows or fewer. Not done - it is about 1 ms of a 33 ms budget, and it makes
+`presentChanged` harder to reason about than that is worth.
 
 After formatting from the board (`pio run -e sdprep`) the volume reports
 **FAT32, 32 KiB clusters, 7497 MiB total, 7488 MiB free**. SdFat chose 32 KiB
