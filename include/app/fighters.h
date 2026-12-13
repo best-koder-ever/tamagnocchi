@@ -19,8 +19,14 @@ namespace app {
 
 // How tall each of them stands, feet to hair, so the layout and the hit test
 // agree on one number.
-constexpr int16_t kAuroraHeight = 44;
-constexpr int16_t kCalvinHeight = 34;
+constexpr int16_t kAuroraHeight = 48;
+constexpr int16_t kCalvinHeight = 39;
+
+// Where the middle of each head sits above their feet. The portrait function
+// needs it to put the face in the middle of its box whatever the scale, and the
+// test that keeps a portrait inside its box needs the same number.
+constexpr float kAuroraHead = 40.0f;
+constexpr float kCalvinHead = 27.0f;
 constexpr int16_t kFighterWidth = 26;
 
 struct AuroraPose {
@@ -34,6 +40,7 @@ struct AuroraPose {
   bool victory = false;
   int8_t lean = 0;          // -2..2, leaning into a punch
   float scale = 1.0f;       // 1 = 44 px tall; the arena uses 1.3, a portrait 1.7
+  int8_t facing = 1;        // +1 looks right, -1 looks left: she turns to face him
 };
 
 struct CalvinPose {
@@ -47,6 +54,7 @@ struct CalvinPose {
   bool midAir = false;
   bool lyingDown = false;   // flat on his back, for the fly-back
   float scale = 1.0f;       // 1 = 34 px tall; the arena uses 1.3, a portrait 1.9
+  int8_t facing = -1;       // he starts looking left, at his sister
 };
 
 void drawAurora(gfx::Canvas& c, const AuroraPose& pose);
@@ -70,6 +78,7 @@ constexpr uint16_t kDressTrim = gfx::rgb565(255, 236, 244);
 constexpr uint16_t kShirt = gfx::rgb565(116, 226, 236);
 constexpr uint16_t kShorts = gfx::rgb565(126, 158, 255);
 constexpr uint16_t kShoe = gfx::rgb565(230, 232, 245);
+constexpr uint16_t kJacket = gfx::rgb565(120, 214, 255);   // her cropped jacket: the "cool"
 constexpr uint16_t kOutline = gfx::rgb565(38, 30, 46);   // the ink every body part is drawn with
 constexpr uint16_t kBlush = gfx::rgb565(255, 150, 170);
 

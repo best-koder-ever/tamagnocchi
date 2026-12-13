@@ -10,8 +10,7 @@ namespace {
 int16_t r16(float v) { return static_cast<int16_t>(v < 0.0f ? v - 0.5f : v + 0.5f); }
 
 // An outlined filled ellipse: the outline is what makes one body part read
-// against another of the same colour, and it is what gives the whole thing a
-// drawn look instead of a blob look.
+// against another of the same colour.
 void part(gfx::Canvas& c, float cx, float cy, float rx, float ry, uint16_t fill) {
   if (rx < 0.5f) rx = 0.5f;
   if (ry < 0.5f) ry = 0.5f;
@@ -19,22 +18,19 @@ void part(gfx::Canvas& c, float cx, float cy, float rx, float ry, uint16_t fill)
   c.ellipse(r16(cx), r16(cy), r16(rx), r16(ry), fill);
 }
 
-// A filled ellipse with no outline: a pupil, a highlight, the inside of an eye.
 void dot(gfx::Canvas& c, float cx, float cy, float r, uint16_t colour) {
   if (r < 0.4f) r = 0.4f;
   c.ellipse(r16(cx), r16(cy), r16(r), r16(r), colour);
 }
 
 // A thick line with one outline around the whole limb. Drawing outlined discs
-// along the path instead - which is what the first version did - leaves a dashed
-// ink pattern, because at radius 2 the outline is nearly the entire disc.
+// along the path instead leaves a dashed ink pattern.
 void limb(gfx::Canvas& c, float x0, float y0, float x1, float y1, float thickness,
           uint16_t colour) {
   const float dx = x1 - x0;
   const float dy = y1 - y0;
-  const float dist = sqrtf(dx * dx + dy * dy);
-  const int steps = static_cast<int>(dist) + 1;
-  if (steps > 96) return;   // a runaway limb is a bug, not art
+  const int steps = static_cast<int>(sqrtf(dx * dx + dy * dy)) + 1;
+  if (steps > 120) return;
   for (int pass = 0; pass < 2; ++pass) {
     const float r = pass == 0 ? thickness + 1.0f : thickness;
     const uint16_t ink = pass == 0 ? kOutline : colour;
@@ -46,68 +42,13 @@ void limb(gfx::Canvas& c, float x0, float y0, float x1, float y1, float thicknes
 }
 
 // A dome: rows of the upper part of an ellipse, from its top down to `height`.
-// Used for hair, which has to sit exactly on the skull and stop at a hairline -
-// a whole ellipse of hair swallows the face.
+// Hair has to sit on the skull and stop at a hairline.
 void dome(gfx::Canvas& c, float cx, float topY, float r, float height, uint16_t colour) {
   for (float dy = 0.0f; dy <= height; dy += 1.0f) {
     const float k = 1.0f - (dy / r) * (dy / r);
     if (k <= 0.0f) break;
     const float half = r * sqrtf(k);
     c.hLine(r16(cx - half), r16(topY + dy), r16(half * 2.0f) + 1, colour);
-  }
-}
-
-enum class EyeKind {
-  Open,
-  Wide,
-  Happy,
-  Angry,
-  Spiral,
-  Sad,
-  Squint,
-};
-
-void eye(gfx::Canvas& c, float cx, float cy, float r, EyeKind kind, float look, bool left) {
-  switch (kind) {
-    case EyeKind::Happy:
-      c.line(r16(cx - r), r16(cy + r * 0.5f), r16(cx), r16(cy - r * 0.6f), kOutline);
-      c.line(r16(cx), r16(cy - r * 0.6f), r16(cx + r), r16(cy + r * 0.5f), kOutline);
-      return;
-    case EyeKind::Squint:
-      part(c, cx, cy, r, r * 0.5f, gfx::kWhite);
-      dot(c, cx + look, cy, r * 0.45f, kOutline);
-      return;
-    case EyeKind::Angry: {
-      part(c, cx, cy, r * 1.05f, r * 0.9f, gfx::kWhite);
-      dot(c, cx + look, cy + r * 0.15f, r * 0.42f, kOutline);
-      const float tilt = left ? r * 0.55f : -r * 0.55f;
-      c.line(r16(cx - r), r16(cy - r * 0.85f + tilt), r16(cx + r), r16(cy - r * 0.85f - tilt),
-             kOutline);
-      return;
-    }
-    case EyeKind::Spiral:
-      part(c, cx, cy, r * 1.05f, r, gfx::kWhite);
-      c.ellipse(r16(cx), r16(cy), r16(r * 0.9f), r16(r * 0.9f), kOutline);
-      c.ellipse(r16(cx), r16(cy), r16(r * 0.45f), r16(r * 0.45f), kOutline);
-      return;
-    case EyeKind::Sad: {
-      part(c, cx, cy, r * 1.05f, r, gfx::kWhite);
-      dot(c, cx + look * 0.4f, cy + r * 0.4f, r * 0.45f, kOutline);
-      const float tilt = left ? -r * 0.5f : r * 0.5f;
-      c.line(r16(cx - r), r16(cy - r * 1.1f + tilt), r16(cx + r), r16(cy - r * 1.1f - tilt), kOutline);
-      return;
-    }
-    case EyeKind::Open:
-    case EyeKind::Wide:
-    default: {
-      const float rr = kind == EyeKind::Wide ? r * 1.25f : r;
-      part(c, cx, cy, rr, rr * 1.15f, gfx::kWhite);
-      // A plain pupil, not an outlined one: at this size the outline is wider
-      // than the pupil and the eye reads as a black dot.
-      dot(c, cx + look, cy, rr * 0.52f, kOutline);
-      c.pixel(r16(cx + look - rr * 0.3f), r16(cy - rr * 0.45f), gfx::kWhite);
-      return;
-    }
   }
 }
 
@@ -121,6 +62,15 @@ void smile(gfx::Canvas& c, float cx, float cy, float w, bool open) {
   c.line(r16(cx), r16(cy + w * 0.4f), r16(cx + w * 0.5f), r16(cy), kOutline);
 }
 
+// A smirk: level on one side, curving up on the other. The whole of Aurora's
+// attitude is in this shape.
+void smirk(gfx::Canvas& c, float cx, float cy, float w, int8_t upRight) {
+  const float lift = upRight >= 0 ? -w * 0.45f : 0.0f;
+  c.line(r16(cx - w * 0.5f), r16(cy + (upRight >= 0 ? 0.0f : -w * 0.45f)), r16(cx),
+         r16(cy + w * 0.2f), kOutline);
+  c.line(r16(cx), r16(cy + w * 0.2f), r16(cx + w * 0.5f), r16(cy + lift), kOutline);
+}
+
 void frown(gfx::Canvas& c, float cx, float cy, float w) {
   c.line(r16(cx - w * 0.5f), r16(cy + w * 0.35f), r16(cx), r16(cy), kOutline);
   c.line(r16(cx), r16(cy), r16(cx + w * 0.5f), r16(cy + w * 0.35f), kOutline);
@@ -130,18 +80,38 @@ void mouthO(gfx::Canvas& c, float cx, float cy, float rx, float ry) {
   part(c, cx, cy, rx, ry, gfx::rgb565(146, 46, 62));
 }
 
-// Five spikes standing on the hairline, alternating height, with a cowlick. This
-// is what turns "a boy" into "a boy who has been running around".
-void spikes(gfx::Canvas& c, float cx, float baseY, float halfWidth, uint16_t colour) {
-  // Four narrow spikes, not five wide ones: at this size five triangles merge into
-  // a rectangular slab of hair, which is exactly what "messy" must not look like.
+// --- Aurora's eye: a manga eye, which is a shape before it is an eyeball. -----
+// Slanted upper lid, lashes at the outer corner, a big pupil and one highlight.
+// `outward` is the direction of the outer corner: +1 or -1.
+void mangaEye(gfx::Canvas& c, float cx, float cy, float r, float look, float outward,
+              bool narrow) {
+  const float ry = narrow ? r * 0.72f : r * 0.95f;
+  part(c, cx, cy, r, ry, gfx::kWhite);
+  dot(c, cx + look, cy + ry * 0.1f, r * 0.46f, kOutline);
+  c.pixel(r16(cx + look - r * 0.2f), r16(cy - ry * 0.35f), gfx::kWhite);
+  // upper lid, thicker at the outer corner, and a lash that flicks up and out
+  c.line(r16(cx - r * outward), r16(cy - ry * 0.75f), r16(cx + r * outward),
+         r16(cy - ry * 1.05f), kOutline);
+  c.line(r16(cx + r * outward), r16(cy - ry * 1.05f),
+         r16(cx + r * 1.45f * outward), r16(cy - ry * 1.7f), kOutline);
+  c.line(r16(cx - r * outward), r16(cy - ry * 0.8f), r16(cx - r * 0.5f * outward),
+         r16(cy - ry * 0.55f), kOutline);
+}
+
+void spikyPonytail(gfx::Canvas& c, float cx, float headY, float hr, float anim, float f) {
+  // Four sweeps of hair thrown up and back, getting thinner. Sharp tips at the end
+  // are what read as "cool" rather than "soft".
+  const float swish = sinf(anim * 3.0f) * 2.0f;
   for (int i = 0; i < 4; ++i) {
-    const float t = static_cast<float>(i) / 3.0f - 0.5f;
-    const float x = cx + t * halfWidth * 1.5f;
-    const float h = (i % 2 == 0 ? 4.5f : 3.0f) + (1.0f - fabsf(t)) * 1.5f;
-    c.triangle(r16(x - 1.6f), r16(baseY), r16(x + 1.6f), r16(baseY), r16(x + t * 3.5f),
-               r16(baseY - h), colour);
+    const float t = static_cast<float>(i) / 3.0f;
+    const float len = 13.0f - t * 4.0f;
+    const float bx = cx - f * (hr * 0.55f + t * 2.0f) + f * swish * t;
+    const float by = headY - hr * 0.55f - t * 3.0f;
+    c.triangle(r16(bx - 2.6f), r16(by + 2.0f), r16(bx + 2.6f), r16(by + 2.0f),
+               r16(bx - f * len), r16(by - len * 0.45f), kHairGold);
   }
+  // the tie
+  part(c, cx - f * hr * 0.75f, headY - hr * 0.5f, 2.0f, 1.6f, kDress);
 }
 
 }  // namespace
@@ -152,120 +122,152 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
   const float vs = 1.0f / pose.squash;
   const float feet = static_cast<float>(pose.feetY);
   const float cx = static_cast<float>(pose.cx) + pose.lean * S;
-  // Every length below is multiplied by S, so one number resizes the whole boy
-  // without touching his proportions.
+  const float f = pose.facing >= 0 ? 1.0f : -1.0f;
+  const auto X = [&](float off) { return cx + f * off; };
   const auto up = [&](float h) { return feet - h * S * vs; };
 
   if (pose.lyingDown) {
-    // Flat on his back. Legs in the air, eyes shut, one arm out: the pose says
-    // "he lost" without a word.
+    // Flat on his back: legs in the air, eyes shut, an arm flung out.
     part(c, cx, up(4.0f), 10.0f * S, 4.5f * S, kShirt);
-    part(c, cx - 12.0f * S, up(5.0f), 7.5f * S, 6.5f * S, kSkin);
-    dome(c, cx - 12.0f * S, up(12.0f), 7.5f * S, 4.0f * S, kHairBrown);
-    limb(c, cx + 4.0f * S, up(9.0f), cx + 9.0f * S, up(15.0f), 1.5f * S, kSkin);
-    c.line(r16(cx - 15.0f * S), r16(up(6.0f)), r16(cx - 13.0f * S), r16(up(6.0f)), kOutline);
-    c.line(r16(cx - 10.0f * S), r16(up(6.0f)), r16(cx - 8.0f * S), r16(up(6.0f)), kOutline);
+    part(c, X(-f * 12.0f), up(5.0f), 8.0f * S, 7.0f * S, kSkin);
+    dome(c, X(-f * 12.0f), up(12.0f), 8.0f * S, 4.5f * S, kHairBrown);
+    limb(c, X(f * 4.0f), up(9.0f), X(f * 9.0f), up(15.0f), 1.5f * S, kSkin);
+    c.line(r16(X(-f * 14.0f)), r16(up(6.0f)), r16(X(-f * 11.0f)), r16(up(6.0f)), kOutline);
+    c.line(r16(X(-f * 8.0f)), r16(up(6.0f)), r16(X(-f * 5.0f)), r16(up(6.0f)), kOutline);
     return;
   }
 
-  const float stride = (pose.midAir ? 3.5f : sinf(pose.anim * 6.0f) * 2.0f) * S;
+  const float stride = pose.midAir ? 3.5f : sinf(pose.anim * 6.0f) * 2.0f;
 
-  // legs and shoes
-  limb(c, cx - 2.5f * S, up(9.0f), cx - 2.5f * S - stride, up(2.5f), 1.4f * S, kSkin);
-  limb(c, cx + 2.5f * S, up(9.0f), cx + 2.5f * S + stride, up(2.5f), 1.4f * S, kSkin);
-  part(c, cx - 2.5f * S - stride, up(1.5f), 3.2f * hs * S, 1.6f * S, kShoe);
-  part(c, cx + 2.5f * S + stride, up(1.5f), 3.2f * hs * S, 1.6f * S, kShoe);
+  // Legs and shoes. Short and stubby: a six-year-old is mostly head.
+  limb(c, X(-2.6f * S), up(8.0f), X((-2.6f - stride) * S), up(2.5f), 1.5f * S, kSkin);
+  limb(c, X(2.6f * S), up(8.0f), X((2.6f + stride) * S), up(2.5f), 1.5f * S, kSkin);
+  part(c, X((-2.6f - stride) * S), up(1.5f), 3.3f * hs * S, 1.7f * S, kShoe);
+  part(c, X((2.6f + stride) * S), up(1.5f), 3.3f * hs * S, 1.7f * S, kShoe);
 
-  // shorts and tee
-  part(c, cx, up(10.0f), 6.0f * hs * S, 3.2f * vs * S, kShorts);
-  part(c, cx, up(17.0f), 6.6f * hs * S, 5.6f * vs * S, kShirt);
-  c.hLine(r16(cx - 4.5f * hs * S), r16(up(15.0f)), r16(9.0f * hs * S), gfx::kWhite);   // the stripe
+  // Shorts and tee, both short: the head takes the top third of him.
+  part(c, cx, up(9.5f), 6.0f * hs * S, 3.0f * vs * S, kShorts);
+  part(c, cx, up(15.5f), 6.4f * hs * S, 5.0f * vs * S, kShirt);
+  c.hLine(r16(cx - 4.4f * hs * S), r16(up(14.0f)), r16(8.8f * hs * S), gfx::kWhite);
 
-  // arms; up in the air when he is laughing at her or terrified
-  const float armUp = ((pose.mood == Foe::Shocked || pose.mood == Foe::Laugh) ? 6.0f : 0.0f);
-  limb(c, cx - 6.2f * S, up(19.5f), cx - 9.2f * S, up(13.0f - armUp), 1.0f * S, kSkin);
-  limb(c, cx + 6.2f * S, up(19.5f), cx + 9.2f * S, up(13.0f - armUp), 1.0f * S, kSkin);
+  // Arms out when he is laughing at her or terrified.
+  const float armUp = (pose.mood == Foe::Shocked || pose.mood == Foe::Laugh) ? 6.0f : 0.0f;
+  limb(c, X(-4.8f * S), up(18.0f), X(-6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
+  limb(c, X(4.8f * S), up(18.0f), X(6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
 
-  // The head inflates on impact, and that is the whole joke: every number below
-  // is multiplied by headScale, and the head is lifted a little so a big head
-  // grows upward instead of into his chest.
-  const float hr = 7.2f * pose.headScale * S;
-  const float headY = up(25.0f) - (pose.headScale - 1.0f) * 7.0f * S;
-  part(c, cx, headY, hr * hs, hr * vs, kSkin);
-  // hair: a dome on the skull, then spikes on the hairline
-  dome(c, cx, headY - hr * vs, hr * hs, hr * vs * 0.62f, kHairBrown);
-  spikes(c, cx, headY - hr * vs * 0.32f, hr * hs, kHairBrown);
+  // Head. Bigger than a grown-up's, which is the single thing that makes a figure
+  // read as a child rather than as a small adult.
+  // Head 14 px across on a 39 px figure: about 2.8 heads, which is where a
+  // six-year-old sits. The first version had a 17 px head on a 34 px figure -
+  // 1.1 heads, a baby - and no amount of face work fixes that.
+  const float hr = 7.0f * pose.headScale * S;
+  const float headY = up(27.0f) - (pose.headScale - 1.0f) * 6.5f * S;
+  part(c, cx, headY, hr * hs * 0.94f, hr * vs, kSkin);
 
-  const float ex = hr * 0.46f * hs;
-  const float ey = headY + hr * 0.02f * vs;
-  const float er = hr * 0.27f;
-  const float my = headY + hr * 0.52f * vs;
+  // Hair: a soft cap and three tufts, one of them a cowlick. Not spikes - spikes
+  // plus a square jaw was exactly what made him look like a grumpy old man.
+  dome(c, cx, headY - hr * vs, hr * hs, hr * vs * 0.58f, kHairBrown);
+  for (int i = 0; i < 3; ++i) {
+    const float t = static_cast<float>(i) - 1.0f;
+    const float bx = X(t * hr * 0.55f);
+    c.triangle(r16(bx - 2.2f * S), r16(headY - hr * vs * 0.5f), r16(bx + 2.2f * S),
+               r16(headY - hr * vs * 0.5f), r16(bx + t * 4.0f * S),
+               r16(headY - hr * vs - (5.0f - fabsf(t) * 2.0f) * S), kHairBrown);
+  }
+  // the cowlick
+  c.line(r16(X(-hr * 0.2f)), r16(headY - hr * vs - 1.0f), r16(X(-hr * 0.9f)),
+         r16(headY - hr * vs - 5.0f * S), kHairBrown);
+
+  // Face. Big round eyes, high and wide apart, a tiny mouth and round cheeks:
+  // that is the whole recipe for "six years old".
+  const float ex = hr * 0.52f * hs;
+  const float ey = headY + hr * 0.06f * vs;
+  const float er = hr * 0.36f;
+  const float my = headY + hr * 0.70f * vs;
   switch (pose.mood) {
     case Foe::Smirk:
-      eye(c, cx - ex, ey, er, EyeKind::Open, 0.8f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Squint, 0.0f, false);
-      c.line(r16(cx - hr * 0.35f), r16(my), r16(cx + hr * 0.42f), r16(my - 1.0f), kOutline);
+      // one eyebrow up, one eye squinted: pleased with himself
+      part(c, X(-ex), ey, er, er * 1.05f, gfx::kWhite);
+      dot(c, X(-ex + f * 0.7f), ey, er * 0.5f, kOutline);
+      part(c, X(ex), ey, er, er * 0.55f, gfx::kWhite);
+      dot(c, X(ex + f * 0.7f), ey, er * 0.45f, kOutline);
+      smirk(c, cx + f * hr * 0.1f, my, hr * 0.62f, pose.facing);
       break;
     case Foe::Laugh:
-      eye(c, cx - ex, ey, er, EyeKind::Happy, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Happy, 0.0f, false);
-      smile(c, cx, my, hr * 0.85f, true);
+      c.line(r16(X(-ex - er)), r16(ey + er * 0.4f), r16(X(-ex)), r16(ey - er * 0.6f), kOutline);
+      c.line(r16(X(-ex)), r16(ey - er * 0.6f), r16(X(-ex + er)), r16(ey + er * 0.4f), kOutline);
+      c.line(r16(X(ex - er)), r16(ey + er * 0.4f), r16(X(ex)), r16(ey - er * 0.6f), kOutline);
+      c.line(r16(X(ex)), r16(ey - er * 0.6f), r16(X(ex + er)), r16(ey + er * 0.4f), kOutline);
+      smile(c, cx, my, hr * 0.8f, true);
       break;
     case Foe::Surprised:
-      eye(c, cx - ex, ey, er, EyeKind::Wide, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Wide, 0.0f, false);
-      mouthO(c, cx, my + 1.0f, hr * 0.26f, hr * 0.3f);
+      part(c, X(-ex), ey, er, er * 1.1f, gfx::kWhite);
+      part(c, X(ex), ey, er, er * 1.1f, gfx::kWhite);
+      dot(c, X(-ex), ey, er * 0.42f, kOutline);
+      dot(c, X(ex), ey, er * 0.42f, kOutline);
+      mouthO(c, cx, my + 1.0f, hr * 0.22f, hr * 0.26f);
       break;
     case Foe::Shocked:
-      eye(c, cx - ex, ey, er, EyeKind::Wide, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Wide, 0.0f, false);
-      mouthO(c, cx, my + 1.0f, hr * 0.34f, hr * 0.42f);
-      part(c, cx + hr * 0.85f, headY - hr * 0.5f, 1.4f * S, 2.0f * S, gfx::rgb565(150, 222, 255));
+      part(c, X(-ex), ey, er * 1.15f, er * 1.2f, gfx::kWhite);
+      part(c, X(ex), ey, er * 1.15f, er * 1.2f, gfx::kWhite);
+      dot(c, X(-ex), ey, er * 0.36f, kOutline);
+      dot(c, X(ex), ey, er * 0.36f, kOutline);
+      mouthO(c, cx, my + 1.0f, hr * 0.3f, hr * 0.38f);
+      part(c, X(f * hr * 0.85f), headY - hr * 0.5f, 1.4f * S, 2.0f * S,
+           gfx::rgb565(150, 222, 255));
       break;
     case Foe::Dizzy:
-      eye(c, cx - ex, ey, er, EyeKind::Spiral, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Spiral, 0.0f, false);
-      c.rect(r16(cx - 3.0f), r16(my), 2, 1, kOutline);
-      c.rect(r16(cx - 1.0f), r16(my - 1.0f), 2, 1, kOutline);
-      c.rect(r16(cx + 1.0f), r16(my), 2, 1, kOutline);
+      part(c, X(-ex), ey, er, er, gfx::kWhite);
+      c.ellipse(r16(X(-ex)), r16(ey), r16(er * 0.8f), r16(er * 0.8f), kOutline);
+      c.ellipse(r16(X(-ex)), r16(ey), r16(er * 0.35f), r16(er * 0.35f), kOutline);
+      part(c, X(ex), ey, er, er, gfx::kWhite);
+      c.ellipse(r16(X(ex)), r16(ey), r16(er * 0.8f), r16(er * 0.8f), kOutline);
+      c.ellipse(r16(X(ex)), r16(ey), r16(er * 0.35f), r16(er * 0.35f), kOutline);
+      c.rect(r16(X(-2.0f)), r16(my), 2, 1, kOutline);
+      c.rect(r16(X(1.0f)), r16(my - 1.0f), 2, 1, kOutline);
       break;
     case Foe::Upset:
     default:
-      eye(c, cx - ex, ey, er, EyeKind::Sad, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Sad, 0.0f, false);
-      frown(c, cx, my, hr * 0.7f);
+      part(c, X(-ex), ey, er, er * 1.05f, gfx::kWhite);
+      part(c, X(ex), ey, er, er * 1.05f, gfx::kWhite);
+      dot(c, X(-ex), ey + er * 0.3f, er * 0.42f, kOutline);
+      dot(c, X(ex), ey + er * 0.3f, er * 0.42f, kOutline);
+      frown(c, cx, my, hr * 0.55f);
       break;
   }
+  // cheeks: two blush dots, low and wide. Children have them; adults do not.
+  c.rect(r16(X(-hr * 0.78f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
+  c.rect(r16(X(hr * 0.55f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
 }
 
 void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
   const float S = pose.scale;
   const float feet = static_cast<float>(pose.feetY);
   const float cx = static_cast<float>(pose.cx) + pose.lean * S;
+  const float f = pose.facing >= 0 ? 1.0f : -1.0f;
+  const auto X = [&](float off) { return cx + f * off; };
   const float duck = pose.ducking ? 8.0f * S : 0.0f;
-  // Every length below is multiplied by S, so the arena and a portrait use the
-  // same drawing code at two sizes.
   const auto up = [&](float h) { return feet - (h * S - duck); };
 
-  // The ponytail, behind everything, swinging with the animation.
-  const float swish = sinf(pose.anim * 3.0f) * 2.2f * S;
-  for (int i = 4; i >= 0; --i) {
-    const float t = static_cast<float>(i) / 4.0f;
-    part(c, cx - (10.5f + t * 5.5f) * S + swish * t, up(37.0f - t * 11.0f), (3.4f - t * 1.6f) * S,
-         (3.9f - t * 1.8f) * S, kHairGold);
-  }
-
-  // legs and shoes
   const float stride = (pose.midAir ? 3.5f : sinf(pose.anim * 7.0f) * 2.2f) * S;
-  limb(c, cx - 2.5f * S, up(11.0f), cx - 2.5f * S - stride, up(3.0f), 1.5f * S, kSkin);
-  limb(c, cx + 2.5f * S, up(11.0f), cx + 2.5f * S + stride, up(3.0f), 1.5f * S, kSkin);
-  part(c, cx - 2.5f * S - stride, up(1.5f), 3.4f * S, 1.7f * S, kShoe);
-  part(c, cx + 2.5f * S + stride, up(1.5f), 3.4f * S, 1.7f * S, kShoe);
+  const float headY = up(40.0f);
+  const float hr = 7.8f * S;
 
-  // the dress: a trapezoid from the shoulders to the hem, drawn as rows so the
-  // flare is exact instead of whatever a triangle fill does
-  const float topY = up(31.0f);
-  const float hemY = up(12.0f);
+  // The ponytail goes behind everything and is thrown the other way from her
+  // face, which is what gives the silhouette some snap.
+  spikyPonytail(c, X(0.0f), headY, hr, pose.anim, -f);
+
+  // Legs and shoes
+  // Long legs. The dress used to hang to her knees, which left her with a long
+  // body and stubby legs - squat, and not a bit cool.
+  limb(c, X(-2.5f * S), up(18.0f), X(-2.5f * S) - stride, up(4.0f), 1.5f * S, kSkin);
+  limb(c, X(2.5f * S), up(18.0f), X(2.5f * S) + stride, up(4.0f), 1.5f * S, kSkin);
+  part(c, X(-2.5f * S) - stride, up(1.5f), 3.4f * S, 1.7f * S, kShoe);
+  part(c, X(2.5f * S) + stride, up(1.5f), 3.4f * S, 1.7f * S, kShoe);
+
+  // The dress: rows, so the flare is exact.
+  const float topY = up(37.0f);
+  const float hemY = up(17.0f);
   const float rows = hemY - topY;
   for (float i = 0.0f; i <= rows; i += 1.0f) {
     const float t = i / rows;
@@ -273,82 +275,97 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
     c.hLine(r16(cx - half), r16(topY + i), r16(half * 2.0f) + 1, kDress);
   }
   c.hLine(r16(cx - 9.6f * S), r16(hemY - 1.0f), r16(19.2f * S), kDressTrim);
-  part(c, cx, up(30.0f), 2.2f * S, 1.6f * S, kDressTrim);   // the bow
 
-  // arms: the right one punches
+  // A cropped jacket over the dress: two open front panels and a popped collar.
+  // It is the cheapest way to turn "a girl in a dress" into "a girl with attitude".
+  c.rect(r16(X(-6.4f * S)), r16(up(33.0f)), r16(2.6f * S), r16(9.0f * S), kJacket);
+  c.rect(r16(X(3.8f * S)), r16(up(33.0f)), r16(2.6f * S), r16(9.0f * S), kJacket);
+  c.triangle(r16(X(-6.6f * S)), r16(up(33.0f)), r16(X(-1.0f * S)), r16(up(37.0f)),
+             r16(X(-5.4f * S)), r16(up(37.0f)), kJacket);
+  c.triangle(r16(X(6.6f * S)), r16(up(33.0f)), r16(X(1.0f * S)), r16(up(37.0f)),
+             r16(X(5.4f * S)), r16(up(37.0f)), kJacket);
+
+  // Arms: the leading one punches.
   const float reach = static_cast<float>(pose.punchReach);
-  limb(c, cx - 4.6f * S, up(29.0f), cx - 8.0f * S, up(20.0f), 1.0f * S, kSkin);
+  limb(c, X(-4.6f * S), up(32.0f), X(-8.0f * S), up(20.0f), 1.0f * S, kSkin);
   if (pose.victory) {
-    limb(c, cx + 4.6f * S, up(29.0f), cx + 9.0f * S, up(41.0f), 1.0f * S, kSkin);
-    part(c, cx + 9.0f * S, up(42.0f), 2.0f * S, 2.0f * S, kSkin);
+    limb(c, X(4.6f * S), up(32.0f), X(9.0f * S), up(44.0f), 1.0f * S, kSkin);
+    part(c, X(9.0f * S), up(42.0f), 2.0f * S, 2.0f * S, kSkin);
   } else {
-    limb(c, cx + 4.6f * S, up(29.0f), cx + (7.5f + reach) * S, up(29.0f - reach * 0.2f), 1.2f * S, kSkin);
-    part(c, cx + (8.5f + reach) * S, up(29.0f - reach * 0.2f), 2.5f * S, 2.4f * S, kSkin);
+    limb(c, X(4.6f * S), up(32.0f), X((7.5f + reach) * S), up(29.0f - reach * 0.2f), 1.2f * S,
+         kSkin);
+    part(c, X((8.5f + reach) * S), up(29.0f - reach * 0.2f), 2.5f * S, 2.4f * S, kSkin);
   }
 
-  // head
-  const float headY = up(38.0f);
-  const float hr = 7.6f * S;
+  // Head
   part(c, cx, headY, hr, hr * 1.02f, kSkin);
-  // hair: a dome on the skull, long locks down the sides, a fringe over the brow
-  dome(c, cx, headY - hr, hr, hr * 0.7f, kHairGold);
-  part(c, cx - hr * 0.98f, headY + 1.5f * S, 2.2f * S, 5.2f * S, kHairGold);
-  part(c, cx + hr * 0.98f, headY + 1.5f * S, 2.2f * S, 5.2f * S, kHairGold);
-  for (int i = -1; i <= 1; ++i) {
-    const float x = cx + i * 4.6f * S;
-    c.triangle(r16(x - 2.6f * S), r16(headY - hr * 0.55f), r16(x + 2.6f * S), r16(headY - hr * 0.55f),
-               r16(x + i * 1.5f * S), r16(headY - hr * 0.05f), kHairGold);
-  }
-  c.hLine(r16(cx - 3.0f * S), r16(headY - hr * 0.72f), r16(6.0f * S), kHairGoldLit);   // a shine
+  dome(c, cx, headY - hr, hr, hr * 0.62f, kHairGold);
+  // side lock on the far side, and a swept fringe over the brow
+  part(c, X(-hr * 0.95f), headY + 1.5f * S, 2.4f * S, 5.6f * S, kHairGold);
+  c.triangle(r16(X(-hr * 0.9f)), r16(headY - hr * 0.75f), r16(X(hr * 0.2f)),
+             r16(headY - hr * 0.85f), r16(X(hr * 0.7f)), r16(headY + hr * 0.05f), kHairGold);
+  c.triangle(r16(X(hr * 0.2f)), r16(headY - hr * 0.85f), r16(X(hr * 0.95f)),
+             r16(headY - hr * 0.5f), r16(X(hr * 0.5f)), r16(headY + hr * 0.1f), kHairGold);
 
   const float ex = hr * 0.50f;
-  const float ey = headY + 1.0f;
-  const float er = hr * 0.31f;
+  const float ey = headY + 1.0f * S;
+  const float er = hr * 0.36f;
+  const float outward = f;
   switch (pose.mood) {
     case Sis::Yell:
-      eye(c, cx - ex, ey, er, EyeKind::Wide, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Wide, 0.0f, false);
-      smile(c, cx, headY + hr * 0.62f, hr * 0.62f, true);
+      mangaEye(c, X(-ex), ey, er * 1.05f, f * 0.6f, outward, false);
+      mangaEye(c, X(ex), ey, er * 1.05f, f * 0.6f, outward, false);
+      smile(c, cx + f * hr * 0.05f, headY + hr * 0.66f, hr * 0.62f, true);
       break;
     case Sis::Smug:
-      eye(c, cx - ex, ey, er, EyeKind::Happy, 0.0f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Happy, 0.0f, false);
-      smile(c, cx, headY + hr * 0.55f, hr * 0.7f, false);
+      // eyes shut, one brow up: the look she gives him after landing one
+      c.line(r16(X(-ex - er)), r16(ey + er * 0.3f), r16(X(-ex)), r16(ey - er * 0.5f), kOutline);
+      c.line(r16(X(-ex)), r16(ey - er * 0.5f), r16(X(-ex + er)), r16(ey + er * 0.3f), kOutline);
+      c.line(r16(X(ex - er)), r16(ey + er * 0.3f), r16(X(ex)), r16(ey - er * 0.5f), kOutline);
+      c.line(r16(X(ex)), r16(ey - er * 0.5f), r16(X(ex + er)), r16(ey + er * 0.3f), kOutline);
+      smirk(c, cx + f * hr * 0.08f, headY + hr * 0.6f, hr * 0.7f, pose.facing);
       break;
     case Sis::Annoyed:
-      eye(c, cx - ex, ey, er, EyeKind::Angry, 0.9f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Angry, 0.9f, false);
-      frown(c, cx, headY + hr * 0.62f, hr * 0.55f);
+      mangaEye(c, X(-ex), ey, er, f * 0.4f, outward, true);
+      mangaEye(c, X(ex), ey, er, f * 0.4f, outward, true);
+      c.line(r16(X(-ex - er)), r16(ey - er * 1.6f), r16(X(-ex + er)), r16(ey - er * 1.1f), kOutline);
+      c.line(r16(X(ex - er)), r16(ey - er * 1.1f), r16(X(ex + er)), r16(ey - er * 1.6f), kOutline);
+      frown(c, cx, headY + hr * 0.62f, hr * 0.5f);
       break;
     case Sis::Focused:
     default:
-      eye(c, cx - ex, ey, er, EyeKind::Open, 0.9f, true);
-      eye(c, cx + ex, ey, er, EyeKind::Open, 0.9f, false);
-      smile(c, cx, headY + hr * 0.58f, hr * 0.6f, false);
+      mangaEye(c, X(-ex), ey, er, f * 0.7f, outward, false);
+      mangaEye(c, X(ex), ey, er, f * 0.7f, outward, false);
+      smirk(c, cx + f * hr * 0.06f, headY + hr * 0.6f, hr * 0.62f, pose.facing);
       break;
   }
-  c.rect(r16(cx - ex - 1.0f * S), r16(ey + er + 2.0f * S), r16(2.0f * S) < 1 ? 1 : r16(2.0f * S), 1, kBlush);
-  c.rect(r16(cx + ex), r16(ey + er + 2.0f * S), r16(2.0f * S) < 1 ? 1 : r16(2.0f * S), 1, kBlush);
+  c.rect(r16(X(-ex - 2.0f)), r16(ey + er + 2.0f * S), r16(2.0f * S), 1, kBlush);
+  c.rect(r16(X(ex + 0.5f)), r16(ey + er + 2.0f * S), r16(2.0f * S), 1, kBlush);
 }
 
 void drawAuroraPortrait(gfx::Canvas& c, int16_t x, int16_t y, Sis mood, float anim) {
   AuroraPose pose;
-  pose.cx = static_cast<int16_t>(x + 20);
-  pose.feetY = static_cast<int16_t>(y + 74);
-  pose.scale = 1.55f;
+  pose.cx = static_cast<int16_t>(x + 25);
+  // Head at the middle of the portrait box and big enough to carry an expression:
+  // at this scale the head alone is 31 px in a 52 px box. The body below the
+  // shoulders falls out of the bottom of the box and is cropped by the caller.
+  pose.feetY = static_cast<int16_t>(y + 26 + kAuroraHead * 2.0f);
   pose.mood = mood;
   pose.anim = anim;
+  pose.scale = 2.0f;
+  pose.facing = 1;
   pose.victory = mood == Sis::Smug;
   drawAurora(c, pose);
 }
 
 void drawCalvinPortrait(gfx::Canvas& c, int16_t x, int16_t y, Foe mood, float anim) {
   CalvinPose pose;
-  pose.cx = static_cast<int16_t>(x + 20);
-  pose.feetY = static_cast<int16_t>(y + 72);
-  pose.scale = 1.75f;
+  pose.cx = static_cast<int16_t>(x + 25);
+  pose.feetY = static_cast<int16_t>(y + 26 + kCalvinHead * 2.0f);
   pose.mood = mood;
   pose.anim = anim;
+  pose.scale = 2.0f;
+  pose.facing = -1;
   if (mood == Foe::Shocked) pose.headScale = 1.12f;
   drawCalvin(c, pose);
 }

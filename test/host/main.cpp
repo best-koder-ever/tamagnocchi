@@ -2326,6 +2326,92 @@ void testAFaintedRatCanBeBroughtBack() {
 // The fight. The rules are deliberately thin, so what is worth pinning is that
 // a punch lands when it should, that it does not when it should not, and that a
 // round lasts long enough to be a round.
+// The vertical stick does nothing in a fight. It used to jump and duck, and the
+// player's verdict was "i dont know why we want that". This is the cheapest way
+// to keep it gone: the same seed must play out identically whether the stick is
+// pushed up, pulled down, or not touched at all.
+void testTheFightIgnoresUpAndDown() {
+  section("fight: up and down on the stick do nothing");
+
+  using tama::app::Fight;
+  auto play = [](tama::Input hold, int seed) {
+    Fight fight;
+    fight.begin(seed);
+    tama::Input press;
+    press.pressed = true;
+    fight.update(press, 1.0f / 30.0f);
+    for (int i = 0; i < 90 * 30; ++i) {
+      tama::Input in = hold;
+      in.pressed = i % 12 == 0;
+      in.x = 100;   // walk in, so the round actually finishes
+      fight.update(in, 1.0f / 30.0f);
+      if (fight.phase() != tama::app::FightPhase::Fight) break;
+    }
+    return static_cast<int>(fight.foeHealth()) * 1000 + static_cast<int>(fight.hits()) * 10 +
+           static_cast<int>(fight.meter());
+  };
+
+  for (int seed = 3; seed <= 5; ++seed) {
+    tama::Input none;
+    tama::Input up;
+    up.y = 100;
+    tama::Input down;
+    down.y = -100;
+    const int quiet = play(none, seed);
+    check(play(up, seed) == quiet, "holding up does not change the fight");
+    check(play(down, seed) == quiet, "holding down does not change the fight");
+  }
+}
+
+// A portrait is a crop of a whole figure in a 50x52 box. The box is only a
+// suggested outline - Canvas has no clipping - so the caller wipes the outside
+// back to the background. When that wipe is missing the shoulders run down over
+// the health numbers, which is how this was found: the contrast guard measured 29
+// on white text. This test is the guard for the guard.
+void testThePortraitsStayInTheirBoxes() {
+  section("fight: a portrait cannot spill out of its box");
+
+  static uint16_t bufA[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t bufB[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas a(bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas b(bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  // Open the fight the way a player opens it: menu item 10.
+  tama::app::App one;
+  one.begin(4242);
+  tama::Input press;
+  press.pressed = true;
+  tama::Input down;
+  down.y = 120;
+  one.tick(1.0f / 30.0f, press);
+  for (uint8_t k = 0; k < 10; ++k) {
+    one.tick(1.0f / 30.0f, down);
+    for (int w = 0; w < 20; ++w) one.tick(1.0f / 30.0f, tama::Input{});
+  }
+  one.tick(1.0f / 30.0f, press);
+  for (int w = 0; w < 30; ++w) one.tick(1.0f / 30.0f, tama::Input{});
+
+  one.drawTop(a);
+  one.drawMain(b);
+
+  // The two boxes, and the background they sit on.
+  constexpr int16_t kTop = 9;
+  constexpr int16_t kH = 52;
+  const uint16_t bg = bufB[0];
+  int spilled = 0;
+  for (int16_t x = 3; x < 51; ++x) {
+    for (int16_t y = kTop + kH; y < kTop + kH + 3; ++y) {   // under Aurora's box
+      if (bufB[y * tama::gfx::kPanelWidth + x] != bg) ++spilled;
+    }
+  }
+  for (int16_t x = 77; x < 125; ++x) {
+    for (int16_t y = kTop + kH; y < kTop + kH + 3; ++y) {   // under Calvin's box
+      if (bufB[y * tama::gfx::kPanelWidth + x] != bg) ++spilled;
+    }
+  }
+  check(spilled == 0, "no portrait ink below either box");
+}
+
 void testTheFight() {
   section("fight: a punch lands, a whiff does not, and the smack needs a full meter");
 
@@ -2345,15 +2431,15 @@ void testTheFight() {
   check(fight.foeHealth() == 240, "Calvin starts on full health");
   check(fight.meter() == 0, "with an empty special meter");
 
-  // Out of range: walk her away from him and punch. The whiff must cost nothing.
-  Input away;
-  away.x = -100;
-  for (int i = 0; i < 60; ++i) fight.update(away, 1.0f / 30.0f);
+  // Out of range: they start a screen apart, so the first punch of a round is a
+  // whiff and must cost nothing. (Walking her away is no longer a whiff - Calvin
+  // chases her, and she turns to face him, so the distance never opens up.)
   const uint8_t before = fight.foeHealth();
   Input whiff;
   whiff.pressed = true;
   fight.update(whiff, 1.0f / 30.0f);
   check(fight.foeHealth() == before, "punching the air does not hurt anybody");
+  check(fight.combo() == 0, "and a whiff does not start a combo");
 
   // Close the distance and punch again.
   Input toward;
@@ -2441,6 +2527,15 @@ void testARoundIsARound() {
   check(mean > 22.0f && mean < 40.0f, msg);
   std::snprintf(msg, sizeof msg, "and she actually wins (%d of 6)", wins);
   check(wins == 6, msg);
+
+  // Whatever side he ends up on, the punches land. When the reach test only
+  // looked to the right, a player who had walked past Calvin punched the air at
+  // point-blank range and the round stretched out; the giveaway was a spread of
+  // 10 s to 40 s across seeds for the same player. She turns to face him now, so
+  // the same player gets the same round.
+  std::snprintf(msg, sizeof msg, "the same player gets the same round (%.1f s spread)",
+                worst - best);
+  check(worst - best < 6.0f, msg);
 }
 
 void testTheFightRestarts() {
@@ -3729,6 +3824,8 @@ int main() {
   testTheFuneralHappensOnce();
   testAFaintedRatCanBeBroughtBack();
   testTheFight();
+  testTheFightIgnoresUpAndDown();
+  testThePortraitsStayInTheirBoxes();
   testARoundIsARound();
   testTheFightRestarts();
   testGraveArtStaysOnThePanel();

@@ -25,8 +25,7 @@ The toy has a stick and one button, so everything is on those:
 | Input | Does |
 | --- | --- |
 | stick left/right | walk (the fighters block each other; he can leap over her) |
-| stick up | jump |
-| stick down | duck |
+| stick up/down | nothing, on purpose |
 | button tap | punch |
 | button held | punch again as fast as the cooldown allows |
 | button, meter full | **BIG SISTER SMACK** – no second button needed |
@@ -38,6 +37,17 @@ meter fills, the next press is the big one, and the HUD says `ready!`.
 
 Back is only offered outside a round, because left is how you walk in a fight —
 a held-left back would quit every time you retreated.
+
+Up and down used to jump and duck, and they were removed. A fight you cannot
+leave the floor in reads as a bug rather than as a move, nothing in the game
+asks for a duck, and every press spent on a jump is a press not spent on a
+punch. `testTheFightIgnoresUpAndDown` keeps them dead: the same seed has to play
+out identically whether the stick is held up, held down, or untouched.
+
+She always turns to face whichever side he is on, and the reach test looks both
+ways (`|gap| <= 26`). It used to look only to the right, so a sister who had
+walked past her brother punched the air at point-blank range. That looked like a
+broken hit test and it was one.
 
 ## Calvin
 

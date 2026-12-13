@@ -167,8 +167,10 @@ void Fight::comicWord(float x, float y) {
 }
 
 void Fight::punch(bool special) {
-  const bool inRange = (foeX_ - sisX_) <= kPunchReach && (foeX_ - sisX_) > -8.0f &&
-                       foeY_ < 24.0f;
+  // Symmetric: she turns to face him, so a brother on her left is just as
+  // hittable as one on her right. The old test only looked right, which meant a
+  // player who had walked past him punched the air at point-blank range.
+  const bool inRange = fabsf(foeX_ - sisX_) <= kPunchReach && foeY_ < 30.0f;
   sisPunchTime_ = kPunchWindow;
   punchCooldown_ = special ? 0.5f : kPunchCooldown;
   sisMood_ = special ? Sis::Yell : (inRange ? Sis::Focused : Sis::Annoyed);
@@ -419,10 +421,12 @@ void Fight::update(const Input& in, float dt) {
     if (sisPunchTime_ <= 0.0f) sisMood_ = Sis::Focused;
   }
 
-  // walk and jump
+  // Walk. No jump and no duck: up and down on this stick did nothing the player
+  // wanted - a fight you cannot leave the floor in reads as a bug, not as a
+  // move - so the stick is left and right and nothing else.
   const float dir = in.x > 25 ? 1.0f : (in.x < -25 ? -1.0f : 0.0f);
-  sisDucking_ = in.y < -40 && sisY_ <= 0.0f;
-  if (!sisDucking_) {
+  sisDucking_ = false;
+  {
     const float before = sisX_;
     sisX_ += dir * kWalkSpeed * dt;
     if (sisX_ < kArenaLeft) sisX_ = kArenaLeft;
@@ -439,24 +443,11 @@ void Fight::update(const Input& in, float dt) {
     }
     (void)before;
   }
-  if (in.y > 40 && sisY_ <= 0.0f) {
-    sisVy_ = kJumpSpeed;
-    queued_ = Sfx::Boing;
-  }
-  if (sisY_ > 0.0f || sisVy_ > 0.0f) {
-    sisVy_ -= kGravity * dt;
-    sisY_ += sisVy_ * dt;
-    if (sisY_ <= 0.0f) {
-      sisY_ = 0.0f;
-      sisVy_ = 0.0f;
-    }
-  }
-
   // punch: a tap always throws one, a held button keeps throwing them, and a full
   // meter turns the next one into the BIG SISTER SMACK. That means the special
   // needs no second button, which the toy does not have.
   const bool wantPunch = in.pressed || in.button;
-  if (wantPunch && punchCooldown_ <= 0.0f && !sisDucking_) {
+  if (wantPunch && punchCooldown_ <= 0.0f) {
     punch(meter_ >= 100);
   }
 
@@ -567,6 +558,7 @@ void Fight::drawArena(gfx::Canvas& c) const {
     // the two of them, posing, so the title is not just words
     AuroraPose a;
     a.scale = kFighterScale;
+    a.facing = 1;
     a.cx = 34;
     a.feetY = kGroundY;
     a.mood = Sis::Smug;
@@ -575,6 +567,7 @@ void Fight::drawArena(gfx::Canvas& c) const {
     drawAurora(c, a);
     CalvinPose k;
     k.scale = kFighterScale;
+    k.facing = -1;
     k.cx = 94;
     k.feetY = kGroundY;
     k.mood = Foe::Laugh;
@@ -595,6 +588,9 @@ void Fight::drawArena(gfx::Canvas& c) const {
   foe.midAir = foeY_ > 1.0f;
   foe.lyingDown = phase_ == FightPhase::Won;
   foe.lean = static_cast<int8_t>(foeVx_ * 0.04f);
+  // He looks at her, always: a brother who faced away while being punched would
+  // read as a bug in the hit test.
+  foe.facing = foeX_ >= sisX_ ? -1 : 1;
   drawCalvin(c, foe);
 
   AuroraPose sis;
@@ -604,9 +600,12 @@ void Fight::drawArena(gfx::Canvas& c) const {
   sis.mood = sisMood_;
   sis.anim = anim_;
   sis.punchReach = sisPunchTime_ > 0.0f ? 12 : 0;
-  sis.ducking = sisDucking_;
+  sis.ducking = false;
   sis.midAir = sisY_ > 1.0f;
   sis.victory = phase_ == FightPhase::Won;
+  // She turns to face him. This is what makes a punch to the left as readable as
+  // one to the right.
+  sis.facing = foeX_ >= sisX_ ? 1 : -1;
   drawAurora(c, sis);
 
   // Stars orbiting a dizzy head. The single most important effect in the game:
@@ -648,20 +647,33 @@ void Fight::drawArena(gfx::Canvas& c) const {
 
 void Fight::drawHud(gfx::Canvas& c) const {
   c.fill(kBg);
-  centred(c, "big sis battle", 64, 2, kAccent, 1);
 
-  // Portraits. The frame is drawn last because a portrait is a crop, and the
-  // frame is what does the cropping - drawn first, the shoulders spilled over
-  // the bars below.
+  // Portraits first, then everything outside their two boxes is wiped back to the
+  // background, then the frames and the labels go on top. A portrait is a crop of
+  // a whole character - head and shoulders in a 50x52 box - and without the wipe
+  // the shoulders ran down over the health numbers, under which the contrast
+  // guard measured 29 on white text. The title is drawn after the wipe for the
+  // same reason: her hair reached up into it.
   constexpr int16_t kPortraitY = 9;
   constexpr int16_t kPortraitH = 52;
-  // Portraits are still pictures. Animating them changed rows on this panel every
-  // frame, and the frame governor then spent its whole row budget on the HUD
-  // instead of the fight: p99 went to 43 ms with the culprit on spiB.
+  constexpr int16_t kPortraitW = 50;
+  constexpr int16_t kPortraitB = 76;
   drawAuroraPortrait(c, 2, kPortraitY, sisMood_, 0.0f);
-  drawCalvinPortrait(c, 76, kPortraitY, foeMood_, 0.0f);
-  c.frameRect(2, kPortraitY, 50, kPortraitH, kDim);
-  c.frameRect(76, kPortraitY, 50, kPortraitH, kDim);
+  drawCalvinPortrait(c, kPortraitB, kPortraitY, foeMood_, 0.0f);
+  const auto wipe = [&](int16_t x, int16_t y, int16_t w, int16_t h) {
+    if (w > 0 && h > 0) c.rect(x, y, w, h, kBg);
+  };
+  for (int16_t x = 2; x < 128; x = static_cast<int16_t>(x + kPortraitB - 2)) {
+    wipe(x, 0, kPortraitW, kPortraitY);                        // above the box
+    wipe(x, static_cast<int16_t>(kPortraitY + kPortraitH), kPortraitW,
+         static_cast<int16_t>(160 - kPortraitY - kPortraitH));  // below it
+  }
+  wipe(0, kPortraitY, 2, kPortraitH);                          // outside edges
+  wipe(126, kPortraitY, 2, kPortraitH);
+  wipe(52, kPortraitY, kPortraitB - 52, kPortraitH);           // the gap between
+  c.frameRect(2, kPortraitY, kPortraitW, kPortraitH, kDim);
+  c.frameRect(kPortraitB, kPortraitY, kPortraitW, kPortraitH, kDim);
+  centred(c, "big sis battle", 64, 2, kAccent, 1);
 
   char buf[24];
   // The clock and "vs" live in the gap between the portraits, on their own dark

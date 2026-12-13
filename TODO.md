@@ -275,6 +275,24 @@ balance measurements and the performance notes are in [docs/fight.md](docs/fight
 - Tuned against a measurement: a competent player wins in 27-32 s across twelve
   seeds, so a human lands in the 30-45 s the brief asked for.
 
+### The second pass, from playing it
+
+- She turned to face him and the reach test looks both ways. It only looked right
+  at first, so a sister who had walked past her brother hit the air at
+  point-blank range while a punch from the other side counted anyway.
+- Jump and duck are gone; up and down on the stick do nothing in a fight.
+- Both of them were redrawn. Calvin was a 1.1-head figure - a baby - with
+  shoulders wider than his head; he is 2.8 heads now with the round head, huge
+  eyes, blush and soft hair that make a six-year-old, and a much smaller chin.
+  Aurora got long legs (her dress used to hang to her knees), a cropped cyan
+  jacket over the pink dress, slanted manga eyes with lash flicks, and a spiky
+  ponytail thrown the opposite way from her face.
+- The HUD portraits are head-and-shoulders crops at scale 2 now. They used to be
+  whole figures at 1.55 crammed into a 50x52 box, and since Canvas has no
+  clipping the shoulders ran down over the health numbers - the contrast guard
+  measured 29 on white text. `testThePortraitsStayInTheirBoxes` keeps the wipe in
+  place.
+
 ## The graveyard: done
 
 Design notes, format and tests: [docs/graveyard.md](docs/graveyard.md).
