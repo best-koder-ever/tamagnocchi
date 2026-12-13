@@ -371,7 +371,12 @@ void Fight::tickFoe(float dt) {
   // bolt branches, both of which return: he was stunned for a quarter of the
   // round and running for a third of it, so a five-second cooldown took twenty
   // seconds of wall clock to expire and he managed 1.7 swings a round.
-  if (foeAttackCool_ > 0.0f) foeAttackCool_ -= dt;
+  //
+  // Unconditional, including past zero: the patience rule below is `cool < -0.8`,
+  // and while this stopped at zero that rule could never be true. Measured, he
+  // then never threw a single swing at a player who did not punch - which is
+  // exactly the case the patience rule was written for.
+  foeAttackCool_ -= dt;
   if (foeStun_ > 0.0f) {
     foeVx_ *= (1.0f - dt * 6.0f);
     foeStun_ -= dt;

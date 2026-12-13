@@ -2926,6 +2926,23 @@ void testCalvinFightsBack() {
   std::snprintf(msg, sizeof msg, "and it lands: she loses %d health over %d rounds", hurtByHim,
                 rounds);
   check(hurtByHim >= 55 * rounds, msg);
+
+  // And he attacks a player who never throws a punch. The patience rule was dead
+  // for a while: the cooldown stopped counting at zero, and patience was written
+  // as "cool < -0.8", so it could never be true. An idle player was never hit.
+  {
+    Fight idle;
+    idle.begin(31);
+    Input start;
+    start.pressed = true;
+    idle.update(start, 1.0f / 30.0f);
+    for (int i = 0; i < 30 * 40; ++i) idle.update(Input{}, 1.0f / 30.0f);
+    std::snprintf(msg, sizeof msg, "a player who never punches still gets hit (%u swings, %u left)",
+                  static_cast<unsigned>(idle.foeSwings()),
+                  static_cast<unsigned>(idle.sisHealth()));
+    check(idle.foeSwings() >= 2, msg);
+    check(idle.sisHealth() < tama::app::kMaxHealth, msg);
+  }
 }
 
 void testEachHitSoundsLikeItself() {
