@@ -110,9 +110,11 @@ went (`SPLIT` on the serial console) showed that the **bus was not the problem**
 thirty times a second although it changes about once.
 
 So panel B is now drawn only when it would come out different
-(`Fight::hudSignature`), which took the frame to `p50 ≈ 21 ms` with the governor
-walking back up to level 0. See `docs/hardware.md` for the full table and the two
-remaining levers.
+(`Fight::hudSignature`), and each portrait is rasterised once per mood and
+blitted after that. The frame went to `p50 ≈ 21 ms`, mashing the button for
+thirty seconds only costs one rung of the governor's ladder, and it is back at
+level 0 - thirty frames a second - within twenty seconds. See `docs/hardware.md`
+for the measurements and what is left.
 
 Other changes made because of the cost: the sky is four flat bands instead of a
 96-row lerped gradient (about 3 ms a frame, and the panels crush subtle ramps

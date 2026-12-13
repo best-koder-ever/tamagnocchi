@@ -1144,17 +1144,24 @@ level 0 (30 fps). `testTheHudSkipIsInvisible` compares a skipped panel against a
 full redraw, frame by frame, and caught the one thing the signature missed - the
 hint line, which changes on its own schedule in the first seconds of a round.
 
-Two follow-ups, in order of value:
+Two follow-ups were found and the first is done:
 
-1. **Every hit redraws both portraits**, because the expression is the joke. That
-   redraw frame lands at about 29 ms, right on the governor's 30 ms comfort
-   threshold, so mashing the button keeps nudging the ladder down. Caching each
-   portrait box (50x52, 5.2 kB) and blitting it when the mood has not changed
-   would make a clock-tick redraw nearly free.
-2. **`limb()` is 28% of the fight's drawing.** It stamps an outlined disc every
-   pixel along the limb - 42 rasterised ellipses for a 20 px arm. A capsule drawn
-   as one scan of its bounding box would do the same job in a fraction of the
-   calls.
+1. **Every hit redrew both portraits**, because the expression is the joke. That
+   redraw frame landed at about 29 ms, right on the governor's 30 ms comfort
+   threshold, so mashing the button kept nudging the ladder down. Both portraits
+   are now cached (50x52, 5.2 kB each, 10 kB of the 106 kB of spare RAM) and
+   blitted when the mood has not changed. Measured: thirty seconds of mashing
+   now takes the governor to level 1 instead of level 3, and it is back to
+   level 0 within twenty seconds.
+2. **`limb()` is still 28% of the fight's drawing.** It stamps an outlined disc
+   every pixel along the limb - 42 rasterised ellipses for a 20 px arm. A capsule
+   drawn as one scan of its bounding box would do the same job in a fraction of
+   the calls. Not done: the art is drawn blind, so a rasteriser rewrite is a
+   change worth making with eyes on the panel.
+
+What is left after that is the fixed cost of an address window: panel A sends
+about two runs a frame and pays ~2.2 ms for the privilege. Merging runs separated
+by a few unchanged rows would trade 0.2 ms a row for 1.1 ms a window.
 
 After formatting from the board (`pio run -e sdprep`) the volume reports
 **FAT32, 32 KiB clusters, 7497 MiB total, 7488 MiB free**. SdFat chose 32 KiB

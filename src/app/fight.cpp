@@ -646,6 +646,27 @@ void Fight::drawArena(gfx::Canvas& c) const {
 // panel B: the commentary
 // ---------------------------------------------------------------------------
 
+const uint16_t* Fight::portraitPixels(bool calvin) const {
+  if (calvin) {
+    if (!portraitFoeValid_ || portraitFoe_ != foeMood_) {
+      gfx::Canvas box(portraitPix_[1], kPortraitW, kPortraitH);
+      box.fill(kBg);
+      drawCalvinPortrait(box, 0, 0, foeMood_, 0.0f);
+      portraitFoe_ = foeMood_;
+      portraitFoeValid_ = true;
+    }
+    return portraitPix_[1];
+  }
+  if (!portraitSisValid_ || portraitSis_ != sisMood_) {
+    gfx::Canvas box(portraitPix_[0], kPortraitW, kPortraitH);
+    box.fill(kBg);
+    drawAuroraPortrait(box, 0, 0, sisMood_, 0.0f);
+    portraitSis_ = sisMood_;
+    portraitSisValid_ = true;
+  }
+  return portraitPix_[0];
+}
+
 uint32_t Fight::hudSignature() const {
   uint32_t h = 2166136261u;
   const auto mix = [&h](uint32_t v) {
@@ -676,18 +697,9 @@ void Fight::drawHud(gfx::Canvas& c) const {
   c.fill(kBg);
 
   constexpr int16_t kPortraitY = 9;
-  constexpr int16_t kPortraitH = 52;
-  constexpr int16_t kPortraitW = 50;
   constexpr int16_t kPortraitB = 76;
-  // A portrait is a crop, and the clip box is what does the cropping: the whole
-  // figure is drawn and only the head and shoulders land on the panel. Before
-  // there was a clip, the shoulders were drawn and then wiped back off, which
-  // cost the difference between a calm frame and an overrun one.
-  c.setClip(2, kPortraitY, kPortraitW, kPortraitH);
-  drawAuroraPortrait(c, 2, kPortraitY, sisMood_, 0.0f);
-  c.setClip(kPortraitB, kPortraitY, kPortraitW, kPortraitH);
-  drawCalvinPortrait(c, kPortraitB, kPortraitY, foeMood_, 0.0f);
-  c.clearClip();
+  c.blit(2, kPortraitY, portraitPixels(false), kPortraitW, kPortraitH);
+  c.blit(kPortraitB, kPortraitY, portraitPixels(true), kPortraitW, kPortraitH);
   c.frameRect(2, kPortraitY, kPortraitW, kPortraitH, kDim);
   c.frameRect(kPortraitB, kPortraitY, kPortraitW, kPortraitH, kDim);
   centred(c, "big sis battle", 64, 2, kAccent, 1);

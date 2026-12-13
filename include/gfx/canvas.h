@@ -34,33 +34,8 @@ constexpr int16_t kPanelHeight = 160;
 class Canvas {
  public:
   Canvas(uint16_t* buffer, int16_t width, int16_t height)
-      : buf_(buffer), w_(width), h_(height), cx1_(width), cy1_(height) {}
+      : buf_(buffer), w_(width), h_(height) {}
 
-  // Clip every write to a box, so a drawing function can be handed a window and
-  // simply not be able to escape it. The portrait boxes in the fight HUD are the
-  // reason: Canvas had no clipping, so a head-and-shoulders portrait drew the
-  // whole figure and the caller wiped the overflow afterwards - drawing twice
-  // the pixels it kept, on the frame that has the least budget to spare.
-  //
-  // The clip is kept inside the canvas, so pixel() can test it instead of the
-  // canvas bounds: four compares either way, and every primitive goes through
-  // pixel() or rect().
-  void setClip(int16_t x, int16_t y, int16_t rw, int16_t rh) {
-    const int16_t x0 = x < 0 ? 0 : x;
-    const int16_t y0 = y < 0 ? 0 : y;
-    const int16_t x1 = static_cast<int16_t>(x + rw) > w_ ? w_ : static_cast<int16_t>(x + rw);
-    const int16_t y1 = static_cast<int16_t>(y + rh) > h_ ? h_ : static_cast<int16_t>(y + rh);
-    cx0_ = x0;
-    cy0_ = y0;
-    cx1_ = x1 < x0 ? x0 : x1;
-    cy1_ = y1 < y0 ? y0 : y1;
-  }
-  void clearClip() {
-    cx0_ = 0;
-    cy0_ = 0;
-    cx1_ = w_;
-    cy1_ = h_;
-  }
 
   int16_t width() const { return w_; }
   int16_t height() const { return h_; }
@@ -68,17 +43,12 @@ class Canvas {
   const uint16_t* data() const { return buf_; }
 
   void fill(uint16_t colour) {
-    if (cx0_ == 0 && cy0_ == 0 && cx1_ == w_ && cy1_ == h_) {
-      const int n = static_cast<int>(w_) * h_;
-      for (int i = 0; i < n; ++i) buf_[i] = colour;
-      return;
-    }
-    rect(cx0_, cy0_, static_cast<int16_t>(cx1_ - cx0_), static_cast<int16_t>(cy1_ - cy0_),
-         colour);
+    const int n = static_cast<int>(w_) * h_;
+    for (int i = 0; i < n; ++i) buf_[i] = colour;
   }
 
   void pixel(int16_t x, int16_t y, uint16_t colour) {
-    if (x < cx0_ || y < cy0_ || x >= cx1_ || y >= cy1_) return;
+    if (x < 0 || y < 0 || x >= w_ || y >= h_) return;
     buf_[static_cast<int>(y) * w_ + x] = colour;
   }
 
@@ -88,15 +58,33 @@ class Canvas {
   }
 
   void rect(int16_t x, int16_t y, int16_t rw, int16_t rh, uint16_t colour) {
-    int16_t x0 = x < cx0_ ? cx0_ : x;
-    int16_t y0 = y < cy0_ ? cy0_ : y;
+    int16_t x0 = x < 0 ? 0 : x;
+    int16_t y0 = y < 0 ? 0 : y;
     int16_t x1 = static_cast<int16_t>(x + rw);
     int16_t y1 = static_cast<int16_t>(y + rh);
-    if (x1 > cx1_) x1 = cx1_;
-    if (y1 > cy1_) y1 = cy1_;
+    if (x1 > w_) x1 = w_;
+    if (y1 > h_) y1 = h_;
     for (int16_t yy = y0; yy < y1; ++yy) {
       uint16_t* row = buf_ + static_cast<int>(yy) * w_;
       for (int16_t xx = x0; xx < x1; ++xx) row[xx] = colour;
+    }
+  }
+
+  // Copy a bitmap of w x h pixels in at x,y. Rows are copied as runs rather than
+  // pixel by pixel, because the fight HUD blits both portraits on every frame
+  // the health numbers change and 2600 calls to pixel() is most of that cost.
+  void blit(int16_t x, int16_t y, const uint16_t* src, int16_t bw, int16_t bh) {
+    if (src == nullptr || bw <= 0 || bh <= 0) return;
+    for (int16_t row = 0; row < bh; ++row) {
+      const int16_t yy = static_cast<int16_t>(y + row);
+      if (yy < 0 || yy >= h_) continue;
+      int16_t x0 = x < 0 ? 0 : x;
+      int16_t x1 = static_cast<int16_t>(x + bw);
+      if (x1 > w_) x1 = w_;
+      if (x1 <= x0) continue;
+      uint16_t* dst = buf_ + static_cast<int>(yy) * w_ + x0;
+      const uint16_t* s = src + static_cast<int>(row) * bw + (x0 - x);
+      for (int16_t i = x0; i < x1; ++i) *dst++ = *s++;
     }
   }
 
@@ -213,11 +201,6 @@ class Canvas {
 
   uint16_t* buf_;
   int16_t w_, h_;
-  // The live clip box, always a subset of the canvas.
-  int16_t cx0_ = 0;
-  int16_t cy0_ = 0;
-  int16_t cx1_ = kPanelWidth;
-  int16_t cy1_ = kPanelHeight;
 };
 
 }  // namespace gfx

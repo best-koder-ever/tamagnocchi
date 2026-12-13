@@ -61,6 +61,10 @@ struct ComicWord {
   float life = 0.7f;
 };
 
+// The HUD portrait boxes. The cache is sized from them, so they live here.
+constexpr int16_t kPortraitW = 50;
+constexpr int16_t kPortraitH = 52;
+
 constexpr uint8_t kMaxComicWords = 4;
 // Stars orbiting a dizzy head.
 constexpr uint8_t kStars = 5;
@@ -81,6 +85,22 @@ class Fight {
   // panel B was half the cost of a fight frame. Equal signatures mean the panel
   // would come out pixel for pixel the same, so it can be left alone.
   uint32_t hudSignature() const;
+
+ private:
+  // Both portraits, as they last came out. A portrait is the excuse for the
+  // whole game - the expression is the joke - so it has to be redrawn whenever
+  // the mood changes, and a mood changes on a hit. But the HUD also redraws for
+  // the clock and the health numbers, and re-rasterising 4000 pixels of face for
+  // a clock tick was the difference between a frame inside the budget and one
+  // over it. 5.2 kB each, to save a few milliseconds a few times a second.
+  const uint16_t* portraitPixels(bool calvin) const;
+  mutable uint16_t portraitPix_[2][kPortraitW * kPortraitH] = {};
+  mutable Sis portraitSis_ = Sis::Focused;
+  mutable Foe portraitFoe_ = Foe::Smirk;
+  mutable bool portraitSisValid_ = false;
+  mutable bool portraitFoeValid_ = false;
+
+ public:
 
   FightPhase phase() const { return phase_; }
   // The sound this frame produced, or Sfx::Count for silence. Drained by the
