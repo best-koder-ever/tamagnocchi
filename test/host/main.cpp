@@ -3053,6 +3053,34 @@ void testTheBonusStage() {
   }
 }
 
+// Drives an app into the bonus stage after a won fight, and leaves it there.
+static bool reachTheMachine(tama::app::App& app) {
+  using tama::Input;
+  auto press = [&]() {
+    Input in;
+    in.pressed = true;
+    app.tick(1.0f / 30.0f, in);
+  };
+  press();   // home -> menu
+  for (int i = 0; i < 10; ++i) {
+    Input in;
+    in.y = -100;
+    app.tick(1.0f / 30.0f, in);
+    app.tick(1.0f / 30.0f, Input{});
+  }
+  press();   // open the fight
+  if (app.screen() != tama::app::Screen::Fight) return false;
+  press();   // start the round
+  for (int i = 0; i < 30 * 70 && app.fight().phase() == tama::app::FightPhase::Fight; ++i) {
+    Input in;
+    if (!app.fight().demoInput(in)) break;
+    app.tick(1.0f / 30.0f, in);
+  }
+  if (app.fight().phase() != tama::app::FightPhase::Won) return false;
+  press();   // win -> the machine
+  return app.fight().phase() == tama::app::FightPhase::Bonus;
+}
+
 void testTheFightPaysCoins() {
   section("fight: a finished fight is worth coins");
 
@@ -3061,69 +3089,87 @@ void testTheFightPaysCoins() {
   using tama::app::Screen;
   using tama::Input;
 
+  // --- the good ending: hit the machine enough, then stop ---
   App app;
   app.begin(3);
-
-  auto press = [&]() {
-    Input in;
-    in.pressed = true;
-    app.tick(1.0f / 30.0f, in);
-  };
-  auto down = [&]() {
-    Input in;
-    in.y = -100;
-    app.tick(1.0f / 30.0f, in);
-    app.tick(1.0f / 30.0f, Input{});
-  };
-
-  press();                                   // home -> menu
-  for (int i = 0; i < 10; ++i) down();       // -> Fight!
-  press();                                   // open the fight, on the title card
-  check(app.screen() == Screen::Fight, "the fight opens");
-  press();                                   // start the round
-  check(app.fight().phase() == FightPhase::Fight, "and the round starts");
-
-  // Play it out with the competent-player input.
-  for (int i = 0; i < 30 * 70 && app.fight().phase() == FightPhase::Fight; ++i) {
-    Input in;
-    if (!app.fight().demoInput(in)) break;
-    app.tick(1.0f / 30.0f, in);
-  }
-  check(app.fight().phase() != FightPhase::Fight, "it ends");
-  const int coinsBefore = static_cast<int>(app.wallet().coins);
-  check(coinsBefore == 0, "and nothing has been paid while the result is on screen");
-
+  check(reachTheMachine(app), "a won fight leads to the machine");
   const uint32_t hits = app.fight().hits();
-  const bool won = app.fight().phase() == FightPhase::Won;
-  press();                                   // acknowledge the result
-  check(app.fight().phase() == FightPhase::Bonus, "the press takes the winners to the machine");
-  check(app.screen() == Screen::Fight, "which is still the fight screen");
+  check(hits > 0, "with hits to score");
 
-  // Ten seconds of hitting the machine, so the payout has something to be based
-  // on, then the hold, then the app pays out on its own.
-  for (int i = 0; i < 30 * 12 && app.fight().phase() == FightPhase::Bonus; ++i) {
+  // Nine punches, with the punch cooldown respected between them: 63 damage,
+  // which leaves it on 37 and on course for two sweets. Punching every frame
+  // instead would land two of them and leave it on 86, which is the trap this
+  // loop exists to avoid - the cooldown is 0.36 s, so eleven frames.
+  char msg[128];
+  for (int i = 0; i < 9; ++i) {
     Input in;
     in.button = true;
     app.tick(1.0f / 30.0f, in);
+    for (int k = 0; k < 12; ++k) app.tick(1.0f / 30.0f, Input{});
   }
-  check(app.screen() == Screen::Result, "and the bonus hands over to the payout");
-  const uint32_t expected = hits * 4u + (won ? 30u : 0u);
-  char msg[128];
+  const uint8_t left = app.fight().machineHealth();
+  std::snprintf(msg, sizeof msg, "her punches took it down to %u", static_cast<unsigned>(left));
+  check(left < 45 && left > 20, msg);
+
+  // Stop hitting it and let the ten seconds run out.
+  for (int i = 0; i < 30 * 13 && app.fight().phase() == FightPhase::Bonus; ++i) {
+    app.tick(1.0f / 30.0f, Input{});
+  }
+  check(app.screen() == Screen::Result, "the stage hands over to the payout");
+  const uint32_t expected = hits * 4u + 30u;
   std::snprintf(msg, sizeof msg, "the score is what she did (%u hits -> %u)", hits,
                 static_cast<unsigned>(expected));
   check(app.lastScore() == expected, msg);
-  std::snprintf(msg, sizeof msg, "and it paid (%u coins, was %d)",
-                static_cast<unsigned>(app.award().coins), coinsBefore);
+  std::snprintf(msg, sizeof msg, "and it paid (%u coins)", static_cast<unsigned>(app.award().coins));
   check(app.award().coins > 0, msg);
-  // A win first thing in the day, with a happy rat, measured 29; a repeat visit
-  // 19. The band is what stops this drifting into "one fight pays for the bow".
   std::snprintf(msg, sizeof msg, "and the pay is in the band the other games use (%u)",
                 static_cast<unsigned>(app.award().coins));
   check(app.award().coins >= 10 && app.award().coins <= 40, msg);
   check(app.wallet().coins == app.award().coins, "the wallet moved by exactly that");
+  // 37 left puts it in the middle tier: two sweets.
+  std::snprintf(msg, sizeof msg, "and the sweets went into the bag (%u)",
+                static_cast<unsigned>(app.wallet().count(tama::app::App::kCandyItem)));
+  check(app.wallet().count(tama::app::App::kCandyItem) == 2, msg);
 
-  press();                                   // leave the result
+  {
+    Input in;
+    in.pressed = true;
+    app.tick(1.0f / 30.0f, in);
+  }
   check(app.screen() == Screen::Menu, "the result goes back to the menu, not the game list");
+}
+
+void testBreakingTheMachineCostsTheLot() {
+  section("fight: taking the machine apart costs the whole payout");
+
+  using tama::app::App;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  App app;
+  app.begin(3);
+  check(reachTheMachine(app), "a won fight leads to the machine");
+
+  // Mash until it gives up. Fourteen punches at seven each.
+  for (int i = 0; i < 30 * 13 && !app.fight().machineBroke(); ++i) {
+    Input in;
+    in.button = true;
+    app.tick(1.0f / 30.0f, in);
+  }
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "it breaks if you keep going (%u health left)",
+                static_cast<unsigned>(app.fight().machineHealth()));
+  check(app.fight().machineBroke(), msg);
+
+  for (int i = 0; i < 30 * 13 && app.fight().phase() == FightPhase::Bonus; ++i) {
+    app.tick(1.0f / 30.0f, Input{});
+  }
+  std::snprintf(msg, sizeof msg, "and then it pays nothing (%u coins, %u candy)",
+                static_cast<unsigned>(app.award().coins),
+                static_cast<unsigned>(app.wallet().count(App::kCandyItem)));
+  check(app.award().coins == 0, msg);
+  check(app.wallet().count(App::kCandyItem) == 0, "no sweets either");
+  check(app.wallet().coins == 0, "and the wallet is untouched");
 }
 
 void testTheClockIsACountdown() {
@@ -4680,6 +4726,7 @@ int main() {
   testEachHitSoundsLikeItself();
   testTheBonusStage();
   testTheFightPaysCoins();
+  testBreakingTheMachineCostsTheLot();
   testTheClockIsACountdown();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();

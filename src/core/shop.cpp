@@ -23,6 +23,11 @@ const ItemDef kItems[] = {
     { 14, "Meadow",      ItemKind::Scenery,    100,    0,  0,  0,  0 },
     { 15, "Night",       ItemKind::Scenery,    100,    0,  0,  0,  0 },
     { 16, "Rain",        ItemKind::Scenery,    100,    0,  0,  0,  0 },
+    // Won rather than bought, but it has to live in the catalogue to be food:
+    // slot 7 of the inventory was the one free byte there was. The machine draws
+    // three different sweets and they all count as this, because three tracked
+    // candies would mean a new save record.
+    { 17, "Candy",       ItemKind::Food,        12,   15,  8,  0,  9 },
 };
 
 constexpr uint8_t kN = static_cast<uint8_t>(sizeof(kItems) / sizeof(kItems[0]));
@@ -92,6 +97,7 @@ int inventorySlot(uint8_t id) {
       case 2: return 1;
       case 3: return 2;
       case 4: return 3;
+      case 17: return 7;   // Candy. The only free slot in the saved inventory.
       default: return -1;
     }
   }

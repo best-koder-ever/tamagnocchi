@@ -758,14 +758,29 @@ void App::tickGame(float dt, const Input& in) {
 void App::finishFight() {
   const Fight& f = fight_;
   lastScore_ = f.score();
-  candyWon_ = f.candyWon();
   // The fight has no best-score slot: save::kMaxGames is 8 and there are exactly
   // eight minigames. Paying it through the session is fine - the session has its
   // own limit of 32 ids and a persisted mask - but there is nowhere to record a
   // best, so the result screen simply does not claim one.
   newBest_ = false;
-  award_ = session_.award(kFightGameId, lastScore_, pet_, wallet_);
-  sfx_ = award_.coins > 0 ? Sfx::Win : Sfx::Lose;
+
+  // What is at stake, and the rule the stage exists for: only a win reaches the
+  // machine, and taking the machine apart costs the whole payout - coins and
+  // sweets both. Stopping while it still has life in it keeps them.
+  const bool reachedMachine = f.phase() == FightPhase::Bonus;
+  const bool lostTheLot = reachedMachine && f.machineBroke();
+  if (reachedMachine && !lostTheLot) {
+    candyWon_ = f.candyWon();
+    award_ = session_.award(kFightGameId, lastScore_, pet_, wallet_);
+    if (candyWon_ > 0) wallet_.addCount(kCandyItem, static_cast<int8_t>(candyWon_));
+    sfx_ = award_.coins > 0 ? Sfx::Win : Sfx::Lose;
+  } else {
+    // No award call at all: asking for zero would still mark the fight as played
+    // today and deny the first-of-the-day bonus to the next one.
+    award_ = RunAward{};
+    candyWon_ = 0;
+    sfx_ = Sfx::Lose;
+  }
   dirty_ = true;
   runWasFight_ = true;
   game_ = nullptr;
@@ -1208,6 +1223,16 @@ void App::drawMain(gfx::Canvas& c) const {
 
       addNumber(kInk, "score %u", static_cast<unsigned>(lastScore_));
       addNumber(kAccent, "+%u coins", static_cast<unsigned>(award_.coins));
+      // The fight's own two lines. A loss or a wrecked machine pays nothing, and
+      // the screen has to say which, or "+0 coins" after a win looks like a bug.
+      if (runWasFight_) {
+        if (fight_.phase() == FightPhase::Bonus && fight_.machineBroke()) {
+          addText(kBad, "it blew up! nothing");
+        } else if (fight_.phase() == FightPhase::Lost) {
+          addText(kBad, "calvin won, no pay");
+        }
+        if (candyWon_ > 0) addNumber(kGood, "%u candy", static_cast<unsigned>(candyWon_));
+      }
       // Why a cared-for rat is worth playing for: said out loud, and only ever
       // as a bonus. Hidden multipliers are the thing players do not forgive.
       if (award_.spiritCoins > 0) {

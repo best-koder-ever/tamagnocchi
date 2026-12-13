@@ -210,13 +210,54 @@ Health is 170 each, a punch is 3, the smack is 26. The numbers were chosen by
 tuning against that measurement, not by feel: the first pass killed him in 8 s,
 and at 240 health every one of twelve seeds ran the full 45 s clock instead.
 
+## The candy machine
+
+Win a fight and the press takes you to ten seconds of vandalism: a vending
+machine in the middle of the alley, Aurora on its left, Calvin on its right, both
+hitting it. **Only her punches take its health down** - his are drawn, sounded and
+comic-lettered and do nothing at all, which is the joke and the rule.
+
+It has 100 health and her punch is worth 7, so fourteen punches ends it. What is
+left when the ten seconds are up decides the loot, and the loot is *everything*:
+
+| Health left | Sweets | Coins |
+| --- | --- | --- |
+| 71–100 | 0 | kept |
+| 41–70 | 1 | kept |
+| 21–40 | 2 | kept |
+| 1–20 | 3 | kept |
+| 0 | **none** | **none** |
+
+Breaking it costs the fight's whole payout. That is the decision the stage exists
+for: hit it enough to earn three sweets and stop, and a mash-happy player walks
+away with nothing. Panel B says it in words - "N sweets if you stop", "break it
+and lose it" - because a health bar on its own does not say what it is for.
+
+Three things the panels dictated:
+
+- **The glass front cannot be dark.** Drawn the obvious way, with dark glass and
+  bright sweets behind it, 37% of the machine measured below luma 60 on a panel
+  where anything under 100 is a smudge. Pale blue glass with bright sweets on it
+  is the same information the other way round, and 7% dark - the coin slot and the
+  flap mouth, which are meant to be.
+- **It has to be taller than her**, or it is a cupboard: 90 px against her 62, and
+  `testTheBonusStage` asserts it from the shared geometry constants rather than
+  from a comment.
+- **Sweets are one item.** `Wallet::inventory` is eight bytes and seven are mapped,
+  so `Candy` (catalogue id 17) took the free slot 7. The machine draws three
+  different sweets and they all count as Candy: three tracked candies would mean a
+  new save record, which is the same reason the fight has no best-score slot.
+
 ## What a fight pays
 
 `Fight::score()` is hits × 4 plus 30 for the win, and it goes through the same
 `Session::award` every minigame uses: a coin per ten points, +50% the first fight
 of the day, + the rat's spirit percentage, inside the 300-a-day cap. Measured: a
-win scores **166**, which pays **28** coins first thing and **19** after that. A
-loss still scores from her hits, because she did fight.
+win scores **166**, which pays **28** coins first thing and **19** after that.
+
+A loss pays nothing, and neither does a fight whose machine ended up in pieces:
+the win's payout is exactly what the bonus stage puts at risk. The score is still
+shown, because it is what she did.
 
 Two honest wrinkles:
 

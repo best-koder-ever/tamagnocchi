@@ -1021,6 +1021,39 @@ void Fight::drawBonus(gfx::Canvas& c) const {
   gfx::drawTextOutlined(c, clock, static_cast<int16_t>(64 - gfx::textWidth(clock, 2) / 2), 12,
                         secs <= 3u ? kWarn : kInk, kBg, 2);
 
+  // The payoff, during the hold after the tenth second: sweets on their way out,
+  // or the machine coming apart. Both are drawn from the clock the stage is
+  // counting down, so they animate without any extra state.
+  if (bonusLeft_ <= 0.0f) {
+    const float t = -bonusLeft_;
+    if (machineBroke_) {
+      // A burst: eight spikes out of the middle of the cabinet, growing and then
+      // fading by shrinking the ones that go furthest.
+      const int16_t bx = 64;
+      const int16_t by = kGroundY - kMachineH / 2;
+      for (uint8_t i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * 6.2831853f / 8.0f + t * 2.0f;
+        const float reach = 8.0f + t * 26.0f;
+        c.line(bx, by, static_cast<int16_t>(bx + cosf(a) * reach),
+               static_cast<int16_t>(by + sinf(a) * reach), i & 1 ? kWarn : kAccent);
+      }
+      c.circle(bx, by, static_cast<int16_t>(6 + t * 4.0f), kWarn);
+      c.circle(bx, by, static_cast<int16_t>(3 + t * 2.0f), kInk);
+    } else {
+      for (uint8_t i = 0; i < candy_; ++i) {
+        // Each sweet leaves the flap a moment after the one before it.
+        const float born = t - static_cast<float>(i) * 0.22f;
+        if (born < 0.0f) continue;
+        const int16_t cx2 = static_cast<int16_t>(mx + 10 + i * 6);
+        const int16_t cy2 = static_cast<int16_t>(kGroundY - 14 - sinf(born * 9.0f - 1.4f) * 10.0f -
+                                                 born * 6.0f);
+        const uint16_t col = sweetColours[i % 3];
+        c.circle(cx2, cy2, 3, col);
+        c.rect(static_cast<int16_t>(cx2 - 1), static_cast<int16_t>(cy2 - 1), 2, 1, kInk);
+      }
+    }
+  }
+
   // Comic words, outlined so they read over anything.
   for (uint8_t i = 0; i < kMaxComicWords; ++i) {
     const ComicWord& w = words_[i];
