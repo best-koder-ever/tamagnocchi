@@ -68,8 +68,27 @@ part, move it into the table above when it is soldered.
 | S3 | Used by | Note |
 | --- | --- | --- |
 | 11 / 12 | link TX / RX | to Pico GP1 and GP0 |
-| 8 / 9 / 10 | I2S microphone | INMP441: SCK, WS, SD |
+| 8 / 9 / 10 | I2S microphone | **shared**: INMP441 `SCK`/`WS` ride the MAX98357A's `BCLK`/`LRC` above, which is what an I2S bus is for. Its `SD` is a second data wire and has **no pin** - see below |
 | 13 | spare | status LED, or a wake button - **not** audio: it is next to the link on 12 |
+
+### The microphone has nowhere to put its data line
+
+An I2S bus shares the clock and the word select and gives each device its own
+data wire, so the INMP441 above needs exactly one GPIO the speaker amp does not
+have. There is none in that table: everything is claimed.
+
+Two things are in the way of finding one, and neither is this file's to decide:
+
+- GPIO7 is still listed as "S3 audio out to the amp" with PDM on it, while
+  GPIO 8-10 are also listed as the amp's I2S feed. The same amplifier cannot be
+  fed both ways, so one of those two rows is history. Whichever it is, it frees
+  a pin.
+- GPIO13 is the only spare, and it is next to the link on 12, which the note
+  says is why it is not audio.
+
+Until that is settled, adding the microphone means displacing something. This is
+the kind of row that used to read "8 / 9 / 10 - I2S microphone" as though those
+pins were free.
 
 ## Conventions
 

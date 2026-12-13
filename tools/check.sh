@@ -36,6 +36,11 @@ echo "== palette lint =="
 # src/product/main.cpp is device-only, so its screens never meet TextGuard.
 tools/lint_palette.py
 
+echo "== pin lint =="
+# docs/pins.md is the only record of what is wired; a pin claimed twice there is
+# a pin somebody will double-book on the bench.
+python3 tools/lint_pins.py
+
 echo
 echo "== pico build =="
 pio run -e pico >/dev/null

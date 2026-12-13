@@ -21,8 +21,12 @@ ESP32 targets still point at that hardware.
 Two things run here.
 
 **1. Core rules** (`tools/check.sh`, already working). Plain `g++`, under a
-second, 115 checks today. Pet rules, shop maths and the save codec are all pure
-C++, so they never need a Pico.
+second. Pet rules, shop maths, the save codec and the fight are all pure C++, so
+they never need a Pico. The same script runs two lints that guard things the
+compiler cannot see: every text colour against the panel's contrast floor
+(`tools/lint_palette.py`), and every pin in `docs/pins.md` against being claimed
+twice (`tools/lint_pins.py` - a pin listed as spare that is already wired is how
+the next change breaks the SD card).
 
 **2. The framebuffer simulator.** The graphics layer writes into a plain RAM
 buffer and knows nothing about SPI. That means the *actual drawing code* can run
