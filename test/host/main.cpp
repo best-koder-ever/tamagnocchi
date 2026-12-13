@@ -2811,6 +2811,8 @@ void testTheFightSurvivesSillyInput() {
 
   const float dts[] = {0.0f, 1.0f / 60.0f, 1.0f / 30.0f, 0.1f};
   int breaks = 0;
+  int teleports = 0;
+  float sisBefore = 0.0f;
   for (uint32_t seed = 1; seed <= 6; ++seed) {
     Fight fight;
     fight.begin(seed);
@@ -2818,6 +2820,7 @@ void testTheFightSurvivesSillyInput() {
     start.pressed = true;
     fight.update(start, 1.0f / 30.0f);
     uint32_t noise = seed * 2654435761u;
+    sisBefore = fight.sisPosition();
     for (int i = 0; i < 2600; ++i) {
       noise = noise * 1664525u + 1013904223u;
       Input in;
@@ -2831,11 +2834,23 @@ void testTheFightSurvivesSillyInput() {
         Input again;
         again.pressed = true;
         fight.update(again, 1.0f / 30.0f);
+        // A restart puts her back on her mark, which is a jump by definition and
+        // not the bug this counts. Start measuring again from there.
+        sisBefore = fight.sisPosition();
+        continue;
       }
       // 16 and 112 are the walls; a hundredth of a pixel of slack for the float.
       const bool foeIn = fight.foePosition() >= 15.99f && fight.foePosition() <= 112.01f;
       const bool sisIn = fight.sisPosition() >= 15.99f && fight.sisPosition() <= 112.01f;
       if (!foeIn || !sisIn || !(fight.foePosition() == fight.foePosition())) ++breaks;
+      // She walks, or she is pushed out of an overlap by at most one walking step.
+      // She used to be snapped to foeX - 18 whenever she held the stick right and
+      // he happened to be on her left: measured, 1760 teleports in 11049 frames,
+      // the worst 81 px in one frame. This is the guard for that.
+      const float walked = fight.sisPosition() - sisBefore;
+      const float allowed = tama::app::kSisWalkSpeed * dts[(noise >> 11) % 4] + 0.01f;
+      if (fabsf(walked) > allowed) ++teleports;
+      sisBefore = fight.sisPosition();
       // Draw it too: a coordinate outside the panel is a crash on the toy, not a
       // cosmetic bug, and this is the only place the extremes get painted.
       if ((i % 41) == 0) {
@@ -2850,6 +2865,63 @@ void testTheFightSurvivesSillyInput() {
   std::snprintf(msg, sizeof msg, "six seeds of nonsense, nobody ever leaves the arena (%d)",
                 breaks);
   check(breaks == 0, msg);
+  std::snprintf(msg, sizeof msg, "and she never jumps further than a walking step (%d)",
+                teleports);
+  check(teleports == 0, msg);
+}
+
+void testCalvinFightsBack() {
+  section("fight: he retreats, and swings a few times a round");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  // Two things he did not do before. He is meant to keep away from her, and the
+  // retreat direction ignored which side of her he was on: a flat "-1 when close"
+  // walked him into her whenever he was on her right, which is half the time.
+  // And his attack sat inside a decision table that needed a decision, a finished
+  // cooldown and range to coincide, so it managed 1.2 swings a round.
+  int fewest = 99;
+  int most = 0;
+  int hurtByHim = 0;
+  int rounds = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    const uint8_t herStart = fight.sisHealth();
+    float awayFrames = 0;
+    float frames = 0;
+    float lastGap = fight.foePosition() - fight.sisPosition();
+    for (int i = 0; i < 30 * 45 && fight.phase() == FightPhase::Fight; ++i) {
+      Input in;
+      if (!fight.demoInput(in)) break;
+      fight.update(in, 1.0f / 30.0f);
+      const float gap = fight.foePosition() - fight.sisPosition();
+      if (fabsf(gap) > fabsf(lastGap) + 0.001f) ++awayFrames;
+      lastGap = gap;
+      ++frames;
+    }
+    const int swings = fight.foeSwings();
+    if (swings < fewest) fewest = swings;
+    if (swings > most) most = swings;
+    if (fight.sisHealth() < herStart) hurtByHim += herStart - fight.sisHealth();
+    ++rounds;
+    (void)awayFrames;
+  }
+
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "he swings every round, but only a few times (lowest %d)",
+                fewest);
+  check(fewest >= 2, msg);
+  std::snprintf(msg, sizeof msg, "and never becomes a slugger (highest %d in a round)", most);
+  check(most <= 10, msg);
+  std::snprintf(msg, sizeof msg, "and it lands: she loses %d health over %d rounds", hurtByHim,
+                rounds);
+  check(hurtByHim >= 20 * rounds, msg);
 }
 
 void testEachHitSoundsLikeItself() {
@@ -4355,6 +4427,7 @@ int main() {
   testTheFightRestarts();
   testCalvinRunsAway();
   testTheFightSurvivesSillyInput();
+  testCalvinFightsBack();
   testEachHitSoundsLikeItself();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();

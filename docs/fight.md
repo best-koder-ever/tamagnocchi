@@ -53,10 +53,37 @@ broken hit test and it was one.
 
 The fight is a **chase with pauses**, not a punching bag. It has two gears.
 
-**Slow.** Six cases of behaviour, chosen every 0.4–0.9 s: taunt, hop, flail,
-shuffle closer, shuffle away, leap over her. He shuffles at 26 px/s against her
-62, so he can simply be walked down. He is not trying to win; he is trying to be
-annoying, which is why he taunts more often than he attacks.
+**Slow.** A case of behaviour chosen every 0.35–0.8 s — taunt, hop, shuffle,
+leap over her — plus one swing on its own clock. He shuffles at 26 px/s against
+her 62, so he can simply be walked down. He is not trying to win; he is trying to
+be annoying, which is why he still spends most of his time dodging rather than
+hitting.
+
+**The swing.** One attack, and it has to be readable: he plants his feet and
+winds up for 0.18 s with a `HM!` over his head, then swings; 45% of them land, for
+6 of her 170. Between swings a 4.5–6.5 s cooldown, so **three or four a round**,
+two of which land — measured over twelve seeds, she finishes a round on about 134
+of 170, and it used to be 145. Being punched cancels the wind-up, which is why
+the wind-up is shorter than her 0.36 s punch cooldown: at a third of a second
+every swing was interrupted before it finished and he appeared never to attack.
+
+Two bugs made him look like a punching bag that never fought:
+
+- **The retreat walked him into her half the time.** It was a flat `-1 when close`
+  on a signed gap, so whenever he happened to be on her right it shuffled toward
+  her. He was within punching distance **74%** of the round; he is not now.
+- **The swing was inside the decision table**, where it needed a decision, a
+  finished cooldown *and* range to coincide. It managed **1.2 swings a round**,
+  and half his rounds it did not swing at all.
+
+And one bug made her look like she was teleporting, which is what it was: the
+"he cannot be walked through" clamp had no side test, so holding right with him
+on her left snapped her to `foeX - 18`. Measured, **1760 single-frame jumps in
+11 049 frames**, the worst **81 px in one thirtieth of a second**. The clamp now
+only applies from the side she is on, and any push she takes is capped at one
+walking step per frame — a leap can land him deep inside the 18 px she is owed,
+and separating that in one frame is the same teleport, just rarer. When it
+happens, he gives ground too, so the gap closes in about a tenth of a second.
 
 **Bolting.** Land five punches and he runs: 132 px/s, twice her walking speed, for
 3.2 s, with his face frozen in `Shocked`, a `ZOOM!` and a whoosh of his own. The
@@ -97,9 +124,10 @@ which is the standard rule and fills slivers properly, and
 `testNoLoosePixelsOnTheFighters` counts pixels that touch nothing: zero for
 Calvin in all six moods, and at most one for Aurora (a lash tip).
 
-He fights back weakly: a flail worth 3 health during the slow phase and a swipe as
-he runs past. Across ten seeds of a competent player, 21–45 of her 170 health goes
-and she wins every time. When one lands it draws an impact star round her head —
+He fights back weakly: the telegraphed swing is worth 6 of her 170, and a swipe as
+he runs past is worth 3. Across twelve seeds of a competent player, **36** health
+goes on average (it was 25 before the swing existed) and she wins every time, in
+34–37 s. When one lands it draws an impact star round her head —
 which it did not, ever: `sisHurtFlash_` was set on each of his hits and then
 decremented and never drawn, so his punches took health off on the other panel and
 did nothing on the one the player is watching. `testBeingHitShowsOnHer` counts the

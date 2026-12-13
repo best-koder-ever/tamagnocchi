@@ -31,7 +31,7 @@ constexpr int16_t kArenaLeft = 16;     // how far either fighter may walk
 constexpr int16_t kArenaRight = 112;
 constexpr float kGravity = 420.0f;
 constexpr float kJumpSpeed = 150.0f;
-constexpr float kWalkSpeed = 62.0f;
+
 constexpr float kPunchReach = 26.0f;   // centre to centre
 constexpr float kPunchWindow = 0.13f;  // how long the fist is out and dangerous
 constexpr float kPunchCooldown = 0.36f;
@@ -42,6 +42,20 @@ constexpr uint8_t kMeterPerHit = 12;
 // His only offence: a flail worth a sixtieth of her health. Weak on purpose -
 // he is a nuisance, not a boss.
 constexpr uint8_t kFoeSwipeDamage = 3;
+// The deliberate version: he plants his feet, winds up so the swing can be seen
+// coming, and lands it about half the time. Worth more than the swipe above so
+// that being hit by him registers on a 170-point bar.
+constexpr uint8_t kFoeHitDamage = 6;
+// Shorter than her 0.36 s punch cooldown on purpose: at a third of a second the
+// wind-up was interrupted by her next punch almost every time he started one, so
+// "being hit cancels his swing" quietly became "he never swings".
+constexpr float kFoeWindup = 0.18f;
+constexpr float kFoeReach = 30.0f;          // centre to centre, a little longer than hers
+// Between swings, in seconds. He is in punching distance most of the round, so
+// the cooldown is the only thing pacing him: five or six swings a round, two or
+// three of which land, is "fights back, but weakly, once in a while".
+constexpr float kFoeAttackCoolFast = 4.5f;
+constexpr float kFoeAttackCoolSlow = 6.5f;
 
 const char* const kWords[] = {"WHAM!", "BONK!", "POW!", "OOPS!", "THWAP!", "BOP!"};
 constexpr uint8_t kWordCount = sizeof(kWords) / sizeof(kWords[0]);
@@ -130,6 +144,11 @@ void Fight::begin(uint32_t seed) {
   hitsSinceBolt_ = 0;
   foeTaunt_ = 0.0f;
   foeDecision_ = 0.6f;
+  foeWindup_ = 0.0f;
+  // Long enough that he is not already winding up as the round starts: the first
+  // swing should be a reaction to the fight, not a greeting.
+  foeAttackCool_ = 1.5f;
+  swings_ = 0;
   punchCooldown_ = 0.0f;
   sisPunching_ = false;
   sisPunchTime_ = 0.0f;
@@ -236,6 +255,10 @@ void Fight::hitFoe(uint8_t damage, float push) {
     }
     foeStun_ = 0.34f;
     foeSquash_ = 1.35f;
+    // Being punched cancels the swing he was winding up. Otherwise he stands
+    // there being hit and then throws it anyway, which reads as him ignoring
+    // the player entirely.
+    foeWindup_ = 0.0f;
     // The face is the joke: always the most extreme reaction, never a small wince.
     foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
   } else if (damage >= kSpecialDamage) {
@@ -323,6 +346,11 @@ void Fight::tickEffects(float dt) {
 }
 
 void Fight::tickFoe(float dt) {
+  // Time passes whether or not he can act. This used to sit below the stun and
+  // bolt branches, both of which return: he was stunned for a quarter of the
+  // round and running for a third of it, so a five-second cooldown took twenty
+  // seconds of wall clock to expire and he managed 1.7 swings a round.
+  if (foeAttackCool_ > 0.0f) foeAttackCool_ -= dt;
   if (foeStun_ > 0.0f) {
     foeVx_ *= (1.0f - dt * 6.0f);
     foeStun_ -= dt;
@@ -403,6 +431,24 @@ void Fight::tickFoe(float dt) {
   if (foeLeapCool_ > 0.0f) foeLeapCool_ -= dt;
   if (foeSwipe_ > 0.0f) foeSwipe_ -= dt;
 
+  // Standing on top of her is the one way he gets inside the gap she is owed,
+  // and she used to be teleported out of it. Both give ground now, a walking
+  // step each, so an overlap closes in about a tenth of a second instead of
+  // lasting until she stops pushing. This has to be here rather than on landing:
+  // in a corner the clamp above is skipped for want of room behind her, and he
+  // can then stand on her for as long as he likes.
+  if (foeY_ < 26.0f) {
+    const float gap = foeX_ - sisX_;
+    const float minGap = 18.0f;
+    if (fabsf(gap) < minGap) {
+      const float push = minGap - fabsf(gap);
+      const float step = kSisWalkSpeed * dt;
+      const float give = push < step ? push : step;
+      const float room = gap >= 0.0f ? kArenaRight - foeX_ : foeX_ - kArenaLeft;
+      if (room > 0.0f) foeX_ += gap >= 0.0f ? (room < give ? room : give) : -(room < give ? room : give);
+    }
+  }
+
   // Bolting is not a decision, it is an emergency. He runs flat out away from
   // her; when away is a wall he goes over her head instead, which is the only
   // way out of a 96 px arena. A punch that lands after the grace window ends it.
@@ -464,6 +510,51 @@ void Fight::tickFoe(float dt) {
     return;
   }
 
+
+  // His swing, in two halves. He plants his feet and winds up for a third of a
+  // second first, which is the whole point: an attack the player cannot see
+  // coming is a tax, and one that is telegraphed is a thing to step out of.
+  //
+  // Checked every frame rather than on a decision. Inside the decision table it
+  // had to coincide with a decision *and* a finished cooldown *and* her being in
+  // range, and it managed 1.2 swings a round - half his rounds he never swung at
+  // all, which is exactly what "he is not fighting back" looked like.
+  if (foeWindup_ > 0.0f) {
+    foeWindup_ -= dt;
+    foeVx_ = 0.0f;
+    foeMood_ = Foe::Smirk;
+    if (foeWindup_ <= 0.0f) {
+      ++swings_;
+      const float reach = foeX_ - sisX_;
+      if (fabsf(reach) < kFoeReach && range01() < 0.45f) {
+        sisHealth_ =
+            static_cast<uint8_t>(sisHealth_ > kFoeHitDamage ? sisHealth_ - kFoeHitDamage : 0);
+        sisHurtFlash_ = 0.25f;
+        sisMood_ = Sis::Annoyed;
+        comicWord(sisX_ + 6.0f, 92.0f);
+        queued_ = Sfx::Bonk;
+      } else {
+        foeMood_ = Foe::Laugh;   // swung at the air, and thinks that is funny
+      }
+      foeAttackCool_ =
+          kFoeAttackCoolFast + range01() * (kFoeAttackCoolSlow - kFoeAttackCoolFast);
+    }
+    return;
+  }
+
+  if (foeAttackCool_ <= 0.0f && foeY_ <= 0.0f && fabsf(foeX_ - sisX_) < kFoeReach) {
+    foeWindup_ = kFoeWindup;
+    foeVx_ = 0.0f;
+    snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "HM!");
+    words_[nextWord_].x = foeX_;
+    words_[nextWord_].y = 74.0f;
+    words_[nextWord_].age = 0.0f;
+    words_[nextWord_].life = 0.4f;
+    nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
+    queued_ = Sfx::Taunt;
+    return;
+  }
+
   foeDecision_ -= dt;
   if (foeDecision_ > 0.0f) return;
 
@@ -488,34 +579,32 @@ void Fight::tickFoe(float dt) {
     return;
   }
 
-  if (roll < 0.22f) {
+  // He gloats from a safe distance, not from inside her guard.
+  if (roll < 0.18f && fabsf(gap) > 26.0f) {
     foeTaunt_ = 0.6f;
     queued_ = Sfx::Taunt;
     return;
   }
-  if (roll < 0.34f && foeY_ == 0.0f) {
-    foeVy_ = 110.0f;   // a little hop
+  if (roll < 0.30f && foeY_ == 0.0f) {
+    foeVy_ = 110.0f;   // a little hop - away from her, not on the spot
+    foeVx_ = gap >= 0.0f ? 46.0f : -46.0f;
     queued_ = Sfx::Boing;
-    return;
-  }
-  if (roll < 0.46f) {
-    // a silly counterattack: he flails at her, and it actually lands sometimes
-    if (fabsf(gap) < 26.0f && range01() < 0.35f) {
-      sisHealth_ = static_cast<uint8_t>(sisHealth_ > 4 ? sisHealth_ - 4 : 0);
-      sisHurtFlash_ = 0.25f;
-      sisMood_ = Sis::Annoyed;
-      comicWord(sisX_ + 6.0f, 92.0f);
-      queued_ = Sfx::Bonk;
-    } else {
-      foeMood_ = Foe::Laugh;
-    }
     return;
   }
   // Otherwise he keeps his distance: away when she is close, back in when he is
   // bored, which is what a little brother does. This is the only thing standing
   // between the player and a ten-second knockout, so it is deliberately the
   // biggest number in his behaviour.
-  const float dir = gap < 30.0f ? -1.0f : (gap > 52.0f ? 1.0f : (roll < 0.5f ? 1.0f : -1.0f));
+  //
+  // `gap` is signed, so "away" depends on which side of her he is on. The first
+  // version of this was a flat -1 when she was close, which walked him *into*
+  // her every time he happened to be on her right: measured, he was within
+  // punching distance 74% of the round, which is what "he just stands there"
+  // looked like on the panel.
+  const float away = gap >= 0.0f ? 1.0f : -1.0f;
+  const float dir = fabsf(gap) < 44.0f
+                        ? away
+                        : (fabsf(gap) > 70.0f ? -away : (roll < 0.5f ? away : -away));
   // A slow shuffle, not a sprint: he has to be walk-downable or there is nothing
   // to chase. The speed he gets is the bolt, and he only gets it after a few hits.
   foeVx_ = dir * kFoeWalkSpeed;
@@ -573,21 +662,35 @@ void Fight::update(const Input& in, float dt) {
   const float dir = in.x > 25 ? 1.0f : (in.x < -25 ? -1.0f : 0.0f);
   sisDucking_ = false;
   {
-    const float before = sisX_;
-    sisX_ += dir * kWalkSpeed * dt;
+    sisX_ += dir * kSisWalkSpeed * dt;
     if (sisX_ < kArenaLeft) sisX_ = kArenaLeft;
     if (sisX_ > kArenaRight) sisX_ = kArenaRight;
     // They block each other. Walking straight through him was not just a visual
     // bug: it put her behind him, where the punch test says she is not in range,
     // so a player holding right could end up punching the air at point-blank.
+    //
+    // Only from the side she is on. Without that test the clamp fired whenever
+    // she was to his right and holding right - which is every time he leaps over
+    // her - and snapped her left to `foeX_ - 18`: measured, 1760 single-frame
+    // jumps in 11049 frames, the worst 81 px of teleport in one thirtieth of a
+    // second. That is the "she ends up somewhere else without walking" bug.
     const float minGap = 18.0f;
     if (foeY_ < 26.0f) {
-      if (dir > 0.0f && sisX_ > foeX_ - minGap) sisX_ = foeX_ - minGap;
-      if (dir < 0.0f && sisX_ < foeX_ + minGap) sisX_ = foeX_ + minGap;
+      float keep = sisX_;
+      if (dir > 0.0f && sisX_ < foeX_ && sisX_ > foeX_ - minGap) keep = foeX_ - minGap;
+      if (dir < 0.0f && sisX_ > foeX_ && sisX_ < foeX_ + minGap) keep = foeX_ + minGap;
+      // And she is pushed at most one walking step a frame. A leap can land him
+      // deep inside the 18 px she is owed, and separating that in one frame was
+      // still a teleport - just a rarer one: 117 in 14746 frames, the worst 15 px
+      // in a thirtieth of a second. Now it is a slide out of an overlap over two
+      // or three frames, which reads as him barging into her.
+      const float step = kSisWalkSpeed * dt;
+      if (keep < sisX_ - step) keep = sisX_ - step;
+      if (keep > sisX_ + step) keep = sisX_ + step;
+      sisX_ = keep;
       if (sisX_ < kArenaLeft) sisX_ = kArenaLeft;
       if (sisX_ > kArenaRight) sisX_ = kArenaRight;
     }
-    (void)before;
   }
   // punch: a tap always throws one, a held button keeps throwing them, and a full
   // meter turns the next one into the BIG SISTER SMACK. That means the special

@@ -54,6 +54,7 @@ enum class FightPhase : uint8_t { Title, Fight, Won, Lost };
 
 // How Calvin behaves. He is slow enough to walk down until he panics, and then
 // he is not: the fight is a chase with pauses, not a punching bag.
+constexpr float kSisWalkSpeed = 62.0f;    // hers, and the cap on any push she takes
 constexpr float kFoeWalkSpeed = 26.0f;    // his lazy shuffle, against her 62
 constexpr float kFoeBoltSpeed = 132.0f;   // faster than she can walk
 constexpr uint8_t kHitsToBolt = 5;        // "a couple of hits" and he is off
@@ -136,6 +137,7 @@ class Fight {
   uint8_t meter() const { return meter_; }
   uint8_t combo() const { return combo_; }
   uint16_t hits() const { return hits_; }
+  uint16_t foeSwings() const { return swings_; }
   // Which side of her the last landed punch came from: +1 he was to her right,
   // -1 to her left, 0 nothing has landed. She turns to face him, so both must
   // happen in a round - that is the whole point of the symmetric reach test.
@@ -200,6 +202,9 @@ class Fight {
   float foeLeapCool_ = 0.0f;    // so a cornered bolt does not become a pogo stick
   uint8_t hitsSinceBolt_ = 0;
   float foeSwipe_ = 0.0f;       // cooldown on his flail
+  float foeAttackCool_ = 0.0f;  // seconds before he may wind up another swing
+  float foeWindup_ = 0.0f;      // >0: feet planted, the swing lands when this hits 0
+  uint16_t swings_ = 0;         // swings he has thrown this round
   uint8_t foeHealth_ = 240;
   Foe foeMood_ = Foe::Smirk;
 
