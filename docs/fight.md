@@ -59,7 +59,7 @@ shuffle closer, shuffle away, leap over her. He shuffles at 26 px/s against her
 annoying, which is why he taunts more often than he attacks.
 
 **Bolting.** Land five punches and he runs: 132 px/s, twice her walking speed, for
-3.2 s, with his face frozen in `Shocked` and three speed lines trailing him. The
+3.2 s, with his face frozen in `Shocked`, a `ZOOM!` and a whoosh of his own. The
 HUD stops saying `catch him!` for nothing. A punch that lands *after* the first
 half second ends the run, and then he is out of puff for 0.8 s and a sitting duck.
 That is the reward for the chase, and it is what stops the running away from being
@@ -123,6 +123,24 @@ outlined in white so they read over anything.
 
 The winning frame has him on his back with his legs in the air.
 
+## Sound
+
+Seven effects, one owner. `Fight::hitFoe` decides the sound of a hit and nothing
+else does, because for a while two places did and they disagreed:
+
+- `punch()` queued `Special` *before* calling `hitFoe`, which queued `Bonk` over
+  the top. The big attack therefore sounded like an ordinary jab when it landed
+  and like the big attack only when it missed - exactly backwards.
+- `punch()` also queued `Punch` *after* `hitFoe` returned, which overwrote the
+  whoosh the bolt had just asked for. The one moment the whole chase hangs on -
+  he gets up and leaves - was silent, or worse, sounded like the punch that
+  caused it.
+
+So: a hit is `Special` if it is the smack, `Punch` if it is a jab, and `Boing` if
+that same hit is the one that sent him running. `Bonk` is Calvin's sound - the
+noise of him landing one on her. `testEachHitSoundsLikeItself` holds the first
+half of that, `testCalvinRunsAway` the whoosh.
+
 ## Balance
 
 Measured, not guessed. With a competent player — closes the distance, turns
@@ -131,8 +149,9 @@ human is a little slower and lands in the requested 30–45 s. The test asserts 
 fastest win is over 18 s (below that there is nothing to watch) and the slowest
 under 45 (the clock).
 
-Health is 240 each, a punch is 3, the smack is 26. The numbers were chosen by
-tuning against that measurement, not by feel: the first pass killed him in 8 s.
+Health is 170 each, a punch is 3, the smack is 26. The numbers were chosen by
+tuning against that measurement, not by feel: the first pass killed him in 8 s,
+and at 240 health every one of twelve seeds ran the full 45 s clock instead.
 
 ## Playing it without a board
 
@@ -162,6 +181,15 @@ blitted after that. The frame went to `p50 ≈ 21 ms`, mashing the button for
 thirty seconds only costs one rung of the governor's ladder, and it is back at
 level 0 - thirty frames a second - within twenty seconds. See `docs/hardware.md`
 for the measurements and what is left.
+
+The limbs are the other saving, and it is in `fighters.cpp` rather than in the
+fight: an arm used to be one circle stamped per pixel of its length, which is far
+more discs than a capsule needs. A capsule is the union of discs of radius r, so
+discs spaced 0.9 r apart still join up and the scallop left between them is
+0.13 r - a quarter of a pixel at r = 2. Measured on the host: the portrait draw
+20.7 -> 15.8 us, her arena sprite 10.3 -> 9.2 us, and `draw` on the board during
+play 13 -> 10.8 ms. Forty-three pixels of the whole two-panel frame moved by one
+pixel; ink coverage changed by four.
 
 Other changes made because of the cost: the sky is four flat bands instead of a
 96-row lerped gradient (about 3 ms a frame, and the panels crush subtle ramps

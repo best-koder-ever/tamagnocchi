@@ -179,7 +179,6 @@ void Fight::punch(bool special) {
   if (special) {
     flash_ = 0.16f;
     shake_ = 6.0f;
-    queued_ = Sfx::Special;
     if (inRange) {
       hitFoe(kSpecialDamage, 46.0f);
       foeDizzy_ = 1.6f;
@@ -190,6 +189,7 @@ void Fight::punch(bool special) {
       // time it
       // MISS! and nothing else: this used to call comicWord() first and then
       // overwrite the ring slot, so a whiff announced WHAM! and MISS! together.
+      queued_ = Sfx::Special;   // the big one going off, just into nothing
       snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "MISS!");
       words_[nextWord_].x = sisX_ + 16.0f;
       words_[nextWord_].y = 104.0f;
@@ -204,7 +204,6 @@ void Fight::punch(bool special) {
   if (inRange) {
     hitFoe(kPunchDamage, 30.0f);
     comicWord(foeX_ - 4.0f, 96.0f);
-    queued_ = Sfx::Punch;
   } else {
     queued_ = Sfx::Count;   // a whiff is silent; the animation says it
   }
@@ -243,6 +242,7 @@ void Fight::hitFoe(uint8_t damage, float push) {
     foeVy_ = 90.0f;
   }
 
+  bool justBolted = false;
   // Bolting is decided here, at the end, so it can overwrite the ordinary
   // knock-back and the stun. Before, it was set first and then trampled: the
   // bolt opened with him standing still for half a second, which the frame trace
@@ -289,10 +289,21 @@ void Fight::hitFoe(uint8_t damage, float push) {
     words_[nextWord_].age = 0.0f;
     words_[nextWord_].life = 0.7f;
     nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
-    queued_ = Sfx::Boing;
+    justBolted = true;
   }
   meter_ = static_cast<uint8_t>(meter_ + kMeterPerHit > 100 ? 100 : meter_ + kMeterPerHit);
-  queued_ = damage >= kSpecialDamage ? Sfx::Bonk : Sfx::Punch;
+  // The hit sound is decided here and nowhere else. punch() set one too - before
+  // this call for the special, after it for an ordinary punch - so a landing
+  // special played the ordinary bonk, a missed one played the big sound, and the
+  // whoosh below was overwritten only half the time. Bonk stays as Calvin's
+  // noise, the sound of him landing one on her.
+  queued_ = damage >= kSpecialDamage ? Sfx::Special : Sfx::Punch;
+  if (justBolted) {
+    // The punch sound is for the punch. Set inside the trigger above, it was
+    // overwritten by this line half a page later, so the one moment the whole
+    // chase hangs on sounded exactly like every other hit.
+    queued_ = Sfx::Boing;
+  }
 }
 
 void Fight::tickEffects(float dt) {
@@ -393,8 +404,13 @@ void Fight::tickFoe(float dt) {
     foeBolt_ -= dt;
     foeMood_ = Foe::Shocked;
 
-    // A swipe as he goes past: he is not a threat, he is a nuisance.
-    if (foeSwipe_ <= 0.0f && fabsf(foeX_ - sisX_) < 24.0f && sisHealth_ > 0) {
+    // A swipe as he goes past: he is not a threat, he is a nuisance. Not while
+    // he is still springing clear - he has not gone past anything yet, he is
+    // standing where she just punched him, so the swipe always landed and it
+    // charged her for the hit that started the run.
+    const bool springingClear = foeBolt_ > kBoltSeconds - kBoltGrace;
+    if (!springingClear && foeSwipe_ <= 0.0f && fabsf(foeX_ - sisX_) < 24.0f &&
+        sisHealth_ > 0) {
       sisHealth_ =
           static_cast<uint8_t>(sisHealth_ > kFoeSwipeDamage ? sisHealth_ - kFoeSwipeDamage : 0);
       sisHurtFlash_ = 0.2f;

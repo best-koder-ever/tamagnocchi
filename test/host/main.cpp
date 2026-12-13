@@ -2734,6 +2734,58 @@ void testNoLoosePixelsOnTheFighters() {
   }
 }
 
+void testEachHitSoundsLikeItself() {
+  section("fight: the big attack does not sound like a jab");
+
+  using tama::app::Fight;
+  using tama::app::kMaxHealth;
+  using tama::Input;
+  using tama::Sfx;
+
+  // A special that lands is the loudest thing in the game and has its own clip.
+  // It played the ordinary bonk: punch() queued Special *before* calling hitFoe,
+  // which queued Bonk over the top. Only a miss - where hitFoe never runs - got
+  // the big sound, which is the one case that did not earn it.
+  //
+  // demoInput() clears the struct it is given, so the button is set afterwards:
+  // this is a player holding it down, not a player tapping it.
+  Fight hitting;
+  hitting.begin(11);
+  Input start;
+  start.pressed = true;
+  hitting.update(start, 1.0f / 30.0f);
+
+  // A jab costs him a few points; the special costs him a seven-figure chunk of a
+  // bar this size. A tenth of his health in one frame cannot be a jab.
+  const int bigHit = kMaxHealth / 10;
+  bool sawBigSoundOnABigHit = false;
+  for (int i = 0; i < 30 * 30; ++i) {
+    Input in;
+    if (!hitting.demoInput(in)) break;
+    in.button = true;
+    const uint8_t healthBefore = hitting.foeHealth();
+    hitting.update(in, 1.0f / 30.0f);
+    const Sfx played = hitting.takeSfx();
+    const int dropped = static_cast<int>(healthBefore) - static_cast<int>(hitting.foeHealth());
+    if (played == Sfx::Special && dropped >= bigHit) sawBigSoundOnABigHit = true;
+  }
+  check(sawBigSoundOnABigHit, "a special that lands plays the special sound");
+
+  // And an ordinary jab still sounds like a jab rather than like the big one.
+  Fight jabbing;
+  jabbing.begin(5);
+  jabbing.update(start, 1.0f / 30.0f);
+  bool sawJab = false;
+  for (int i = 0; i < 30 * 6; ++i) {
+    Input in;
+    if (!jabbing.demoInput(in)) break;
+    in.button = true;
+    jabbing.update(in, 1.0f / 30.0f);
+    if (jabbing.takeSfx() == Sfx::Punch) sawJab = true;
+  }
+  check(sawJab, "and a jab plays the jab");
+}
+
 void testBeingHitShowsOnHer() {
   section("fight: when he lands one, it shows on her");
 
@@ -2821,6 +2873,16 @@ void testCalvinRunsAway() {
   const uint16_t hitsWhenHeRan = fight.hits();
   check(hitsWhenHeRan >= tama::app::kHitsToBolt, "after the promised number of them");
 
+  // The whoosh is its own sound. It used to be set inside the trigger and then
+  // overwritten by the punch sound at the end of the same function, so the one
+  // moment the chase hangs on sounded exactly like every other hit.
+  check(fight.takeSfx() == tama::Sfx::Boing, "and he leaves with a whoosh, not a punch");
+
+  // He must not also hit her on the way out. He is still standing where she just
+  // punched him, so the "swipe as he goes past" always landed, and the player was
+  // charged a health point for winning the exchange that started the chase.
+  const uint8_t healthWhenHeRan = fight.sisHealth();
+
   // He is faster than she can walk, or there is nothing to chase.
   check(fight.foeBoltSpeed() > 62.0f, "he is quicker than her walking speed");
 
@@ -2828,6 +2890,8 @@ void testCalvinRunsAway() {
   // bug this test was written for.
   const float startX = fight.foePosition();
   for (int i = 0; i < 9; ++i) fight.update(Input{}, 1.0f / 30.0f);
+  check(fight.sisHealth() == healthWhenHeRan,
+        "and he is too busy leaving to hit her on the way out");
   const float moved = fabsf(fight.foePosition() - startX);
   char msg[96];
   std::snprintf(msg, sizeof msg, "and he actually leaves (%.0f px in 0.3 s)",
@@ -4172,6 +4236,7 @@ int main() {
   testARoundIsARound();
   testTheFightRestarts();
   testCalvinRunsAway();
+  testEachHitSoundsLikeItself();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();
