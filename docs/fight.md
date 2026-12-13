@@ -83,9 +83,11 @@ in a frame trace:
 
 `testCalvinRunsAway` now holds all three: a bolt has to last longer than the grace
 window, move him more than ten pixels in the first 0.3 s, and end with him out of
-puff. The speed lines he trails are drawn at his height rather than at the
-floor's, because tied to the floor they hung in the air underneath him mid-leap
-and read as stray pixels.
+puff. There are no speed lines. There were, and they were wrong twice: tied to the floor
+they hung in the air under him mid-leap, and at his height they still read as
+scratches floating round him rather than as speed. On a 128 px panel with a 50 px
+cartoon, motion has to be sold by the pose - the leap arc, the `Shocked` face, the
+`catch him!` line - not by drawn streaks.
 
 His hair tufts were the other stray pixels. `Canvas::triangle` tested the
 half-space at the integer *corners* of each pixel, so a four-pixel-wide tuft

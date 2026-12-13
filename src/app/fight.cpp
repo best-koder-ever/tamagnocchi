@@ -700,25 +700,6 @@ void Fight::drawArena(gfx::Canvas& c) const {
     return;
   }
 
-  // Speed lines. A 50 px cartoon on a 128 px panel cannot read as fast on its
-  // own, so the speed is drawn behind him: three bright dashes trailing the way
-  // he came from. Only during a round: a bolt that was still running when the
-  // last punch landed would have drawn speed lines behind him while he lay on
-  // his back.
-  if (foeBolt_ > 0.0f && phase_ == FightPhase::Fight) {
-    const float dir = foeVx_ >= 0.0f ? -1.0f : 1.0f;
-    for (int i = 0; i < 3; ++i) {
-      const int16_t len = static_cast<int16_t>(8 + i * 4);
-      // Drawn at his height, not the floor's. Tied to the floor they hung in the
-      // air underneath him whenever he was up in a leap, which read as stray
-      // pixels rather than as speed.
-      const int16_t y = static_cast<int16_t>(kGroundY - foeY_ - 8 - i * 10 + shakeY);
-      const int16_t x0 = dir < 0.0f ? static_cast<int16_t>(foeX_ + 9 + i * 3)
-                                    : static_cast<int16_t>(foeX_ - 9 - i * 3 - len);
-      c.hLine(x0, y, len, i == 1 ? kAccent : kDim);
-    }
-  }
-
   // Fighters. Aurora is drawn second so her fist lands in front of him.
   CalvinPose foe;
   foe.scale = kFighterScale;
