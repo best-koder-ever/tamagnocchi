@@ -1,5 +1,11 @@
 # Two boards: Pico brain, S3 radio
 
+> **This design was dropped.** It is kept because the reasoning about links,
+> audio summing and power is still worth reading, and because
+> `architecture.md` quotes parts of it. The build is a single Pico. Anything
+> below that reads as instructions describes work that was not done and is not
+> planned.
+
 Both boards you own, each doing the job it is uniquely good at.
 
 ## Who does what

@@ -39,6 +39,11 @@ GP13 - and GP0/GP1 are only taken if the S3 link comes back.
 
 ## ESP32-S3 SuperMini — the network and time board
 
+**Not in this build.** `architecture.md` opens with "The ESP32-S3 is not part of
+this build ... the S3 half never will" exist. The table is kept so that the pins
+are on record if the board ever comes back, and so nothing on the Pico side
+quietly assumes they are free. Do not wire to this board today.
+
 | GPIO | Pad label | Used by | Notes |
 | --- | --- | --- | --- |
 | 1, 2, 3 | 1, 2, 3 | buttons A/B/C | `INPUT_PULLUP`, to GND |

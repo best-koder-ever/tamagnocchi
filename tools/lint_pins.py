@@ -114,7 +114,8 @@ def main():
         print(f"\npins: {len(problems)} double claim(s). Fix the table, or say 'shared' in the row.")
         return 1
     print(f"pins: {len(pico_use)} in use, {len(pico_plan)} reserved, "
-          f"{len(pico_free)} free on the Pico; {len(s3_use)} in use on the S3 - no double claims")
+          f"{len(pico_free)} free on the Pico; {len(s3_use)} assigned on the S3 "
+          f"(not in this build) - no double claims")
     return 0
 
 
