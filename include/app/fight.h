@@ -147,6 +147,7 @@ class Fight {
   // ends it. Both facts are visible here so the tests can hold them.
   bool foeBolting() const { return foeBolt_ > 0.0f; }
   float foePosition() const { return foeX_; }
+  float sisPosition() const { return sisX_; }
   float foeStamina() const { return foeTired_; }
   float foeBoltSpeed() const { return kFoeBoltSpeed; }
 
@@ -194,7 +195,6 @@ class Fight {
   float foeDizzy_ = 0.0f;
   float foeTaunt_ = 0.0f;
   float foeDecision_ = 0.0f;    // seconds until the next AI decision
-  float foeBounce_ = 0.0f;      // a bounce off the floor, for the fly-back
   float foeBolt_ = 0.0f;        // seconds left of "ran away, catch me"
   float foeTired_ = 0.0f;       // seconds left of standing still and puffing
   float foeLeapCool_ = 0.0f;    // so a cornered bolt does not become a pogo stick
@@ -208,7 +208,6 @@ class Fight {
   float comboTime_ = 0.0f;
   uint16_t hits_ = 0;
   int8_t lastHitSide_ = 0;
-  uint16_t damage_ = 0;
 
   float punchCooldown_ = 0.0f;
   float flash_ = 0.0f;          // the special attack's white frame

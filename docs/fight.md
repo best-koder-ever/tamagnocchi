@@ -87,7 +87,11 @@ puff.
 
 He fights back weakly: a flail worth 3 health during the slow phase and a swipe as
 he runs past. Across ten seeds of a competent player, 21–45 of her 170 health goes
-and she wins every time.
+and she wins every time. When one lands it draws an impact star round her head —
+which it did not, ever: `sisHurtFlash_` was set on each of his hits and then
+decremented and never drawn, so his punches took health off on the other panel and
+did nothing on the one the player is watching. `testBeingHitShowsOnHer` counts the
+bright pixels in a box round her head before and after his first hit.
 
 His whole personality is a deterministic function of the seed, so a test can
 replay a match exactly.

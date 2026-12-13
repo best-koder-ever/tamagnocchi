@@ -2668,6 +2668,72 @@ void testARoundIsARound() {
 //   - steering him every frame also steered the leap, so he bounced in place;
 //   - the "he cannot walk through her" clamp caught him at hip height, stopping
 //     the run dead 16 px from where it started.
+// Calvin's flail is weak, but it has to be *visible*. `sisHurtFlash_` was set on
+// every hit he landed and then decremented and never drawn: his punch took health
+// off on the far panel and did nothing at all on the one being watched. Cheap to
+// write, invisible for as long as nobody checked.
+void testBeingHitShowsOnHer() {
+  section("fight: when he lands one, it shows on her");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  Fight fight;
+  fight.begin(4);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+
+  // Ink in a box round her head, where the impact star is drawn.
+  // Bright pixels, not ink: the arena fills the panel, so "differs from zero"
+  // counts the sky. The star is white and amber, which is the brightest thing in
+  // a box round her head.
+  auto headInk = [&]() {
+    const int16_t hx = static_cast<int16_t>(fight.sisPosition());
+    int n = 0;
+    for (int16_t y = 60; y < 110; ++y) {
+      for (int16_t x = hx - 16; x <= hx + 16; ++x) {
+        if (x < 0 || x >= tama::gfx::kPanelWidth) continue;
+        const uint16_t v = buf[y * tama::gfx::kPanelWidth + x];
+        const int luma = ((v >> 11) & 31) * 255 / 31 * 299 / 1000 +
+                         ((v >> 5) & 63) * 255 / 63 * 587 / 1000 +
+                         (v & 31) * 255 / 31 * 114 / 1000;
+        if (luma > 200) ++n;
+      }
+    }
+    return n;
+  };
+
+  int before = 0;
+  int after = 0;
+  bool found = false;
+  for (int i = 0; i < 30 * 40 && fight.phase() == FightPhase::Fight; ++i) {
+    const uint8_t healthBefore = fight.sisHealth();
+    Input in;
+    if (!fight.demoInput(in)) break;
+    fight.update(in, 1.0f / 30.0f);
+    c.fill(0);
+    fight.drawArena(c);
+    const int ink = headInk();
+    if (fight.sisHealth() < healthBefore) {
+      // his punch landed on this frame: the star has to be there
+      after = ink;
+      found = true;
+      break;
+    }
+    before = ink;
+  }
+
+  check(found, "he gets a hit in at some point");
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "and it draws something on her (%d px, was %d)", after, before);
+  check(after > before + 40, msg);
+}
+
 void testCalvinRunsAway() {
   section("fight: he bolts, and catching him is the point");
 
@@ -4044,6 +4110,7 @@ int main() {
   testARoundIsARound();
   testTheFightRestarts();
   testCalvinRunsAway();
+  testBeingHitShowsOnHer();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();
   testFlashIdentity();

@@ -107,7 +107,6 @@ void Fight::begin(uint32_t seed) {
   combo_ = 0;
   comboTime_ = 0.0f;
   hits_ = 0;
-  damage_ = 0;
   anim_ = 0.0f;
   foeAnim_ = 0.0f;
   flash_ = 0.0f;
@@ -130,7 +129,6 @@ void Fight::begin(uint32_t seed) {
   foeSwipe_ = 0.0f;
   hitsSinceBolt_ = 0;
   foeTaunt_ = 0.0f;
-  foeBounce_ = 0.0f;
   foeDecision_ = 0.6f;
   punchCooldown_ = 0.0f;
   sisPunching_ = false;
@@ -148,7 +146,6 @@ void Fight::startRound() {
   meter_ = 0;
   combo_ = 0;
   hits_ = 0;
-  damage_ = 0;
   sisX_ = 38.0f;
   foeX_ = 92.0f;
   sisY_ = foeY_ = 0.0f;
@@ -219,7 +216,6 @@ void Fight::hitFoe(uint8_t damage, float push) {
   } else {
     foeHealth_ = 0;
   }
-  damage_ = static_cast<uint16_t>(damage_ + damage);
   ++hits_;
   lastHitSide_ = foeX_ >= sisX_ ? 1 : -1;
 
@@ -706,8 +702,10 @@ void Fight::drawArena(gfx::Canvas& c) const {
 
   // Speed lines. A 50 px cartoon on a 128 px panel cannot read as fast on its
   // own, so the speed is drawn behind him: three bright dashes trailing the way
-  // he came from.
-  if (foeBolt_ > 0.0f) {
+  // he came from. Only during a round: a bolt that was still running when the
+  // last punch landed would have drawn speed lines behind him while he lay on
+  // his back.
+  if (foeBolt_ > 0.0f && phase_ == FightPhase::Fight) {
     const float dir = foeVx_ >= 0.0f ? -1.0f : 1.0f;
     for (int i = 0; i < 3; ++i) {
       const int16_t len = static_cast<int16_t>(8 + i * 4);
@@ -734,6 +732,17 @@ void Fight::drawArena(gfx::Canvas& c) const {
   // read as a bug in the hit test.
   foe.facing = foeX_ >= sisX_ ? -1 : 1;
   drawCalvin(c, foe);
+
+  // When he lands one, it has to show on her. `sisHurtFlash_` was set on every
+  // hit he landed and then decremented and never drawn, so his flail cost her
+  // health on the far panel and did nothing at all on the one being watched.
+  if (sisHurtFlash_ > 0.0f && phase_ == FightPhase::Fight) {
+    const int16_t hx = static_cast<int16_t>(sisX_);
+    const int16_t hy = static_cast<int16_t>(kGroundY - 40.0f * kFighterScale + shakeY);
+    star(c, hx, hy, 9, kAccent);
+    star(c, static_cast<int16_t>(hx - 8), static_cast<int16_t>(hy + 4), 5, kInk);
+    star(c, static_cast<int16_t>(hx + 8), static_cast<int16_t>(hy + 4), 5, kInk);
+  }
 
   AuroraPose sis;
   sis.scale = kFighterScale;
@@ -886,10 +895,12 @@ void Fight::drawHud(gfx::Canvas& c) const {
 
   // The one moment the player needs a word: he has bolted and the game is now a
   // chase. Same row as the hint, in the accent colour, because it replaces it.
-  if (foeBolt_ > 0.0f) {
+  if (foeBolt_ > 0.0f && phase_ == FightPhase::Fight) {
     centred(c, "catch him!", 64, 144, kAccent, 2);
   } else {
-    centred(c, hint(), 64, 144, kDim, 2);
+    // On the result screen the hint is the arcade's continue prompt, and it must
+    // not be replaced by a chase that has already been won.
+    centred(c, hint(), 64, 144, phase_ == FightPhase::Fight ? kDim : kAccent, 2);
   }
 }
 
