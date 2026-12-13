@@ -23,6 +23,7 @@
 #include "core/sfx.h"
 #include "app/app.h"
 #include "app/fight.h"
+#include "app/fighters.h"
 #include "app/grave.h"
 #include "app/rat.h"
 #include "gfx/font.h"
@@ -2672,6 +2673,67 @@ void testARoundIsARound() {
 // every hit he landed and then decremented and never drawn: his punch took health
 // off on the far panel and did nothing at all on the one being watched. Cheap to
 // write, invisible for as long as nobody checked.
+// "There are some pixels flying around after Calvin jumps around." They were his
+// hair tufts: `Canvas::triangle` tested the half-space at the integer corners of
+// each pixel, so a four-pixel-wide sliver contained no corner at all and came out
+// as a scatter of separate dots. Against the sky, mid-jump, that reads as loose
+// pixels floating above his head.
+//
+// The rule worth keeping is the one the eye is applying: a drawn character has no
+// pixels that touch nothing. Aurora keeps one, at the tip of a lash, which is a
+// line rather than a speck.
+void testNoLoosePixelsOnTheFighters() {
+  section("fight: nobody is drawn as a cloud of loose pixels");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  auto specks = []() {
+    int n = 0;
+    for (int y = 1; y < tama::gfx::kPanelHeight - 1; ++y) {
+      for (int x = 1; x < tama::gfx::kPanelWidth - 1; ++x) {
+        if (buf[y * tama::gfx::kPanelWidth + x] == 0) continue;
+        const int i = y * tama::gfx::kPanelWidth + x;
+        if (buf[i - 1] == 0 && buf[i + 1] == 0 &&
+            buf[i - tama::gfx::kPanelWidth] == 0 && buf[i + tama::gfx::kPanelWidth] == 0) {
+          ++n;
+        }
+      }
+    }
+    return n;
+  };
+
+  for (int m = 0; m < 6; ++m) {
+    c.fill(0);
+    tama::app::CalvinPose k;
+    k.cx = 64;
+    k.feetY = 120;
+    k.scale = 1.3f;
+    k.mood = static_cast<tama::app::Foe>(m);
+    k.midAir = true;
+    k.facing = -1;
+    tama::app::drawCalvin(c, k);
+    char msg[96];
+    std::snprintf(msg, sizeof msg, "Calvin in mood %d has no loose pixels (%d)", m, specks());
+    check(specks() == 0, msg);
+  }
+
+  for (int m = 0; m < 4; ++m) {
+    c.fill(0);
+    tama::app::AuroraPose a;
+    a.cx = 64;
+    a.feetY = 120;
+    a.scale = 1.3f;
+    a.mood = static_cast<tama::app::Sis>(m);
+    a.facing = 1;
+    a.punchReach = 8;
+    tama::app::drawAurora(c, a);
+    char msg[96];
+    std::snprintf(msg, sizeof msg, "Aurora in mood %d keeps to a lash tip (%d)", m, specks());
+    check(specks() <= 2, msg);
+  }
+}
+
 void testBeingHitShowsOnHer() {
   section("fight: when he lands one, it shows on her");
 
@@ -4111,6 +4173,7 @@ int main() {
   testTheFightRestarts();
   testCalvinRunsAway();
   testBeingHitShowsOnHer();
+  testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();
   testFlashIdentity();

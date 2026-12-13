@@ -709,7 +709,10 @@ void Fight::drawArena(gfx::Canvas& c) const {
     const float dir = foeVx_ >= 0.0f ? -1.0f : 1.0f;
     for (int i = 0; i < 3; ++i) {
       const int16_t len = static_cast<int16_t>(8 + i * 4);
-      const int16_t y = static_cast<int16_t>(kGroundY - 7 - i * 8 + shakeY);
+      // Drawn at his height, not the floor's. Tied to the floor they hung in the
+      // air underneath him whenever he was up in a leap, which read as stray
+      // pixels rather than as speed.
+      const int16_t y = static_cast<int16_t>(kGroundY - foeY_ - 8 - i * 10 + shakeY);
       const int16_t x0 = dir < 0.0f ? static_cast<int16_t>(foeX_ + 9 + i * 3)
                                     : static_cast<int16_t>(foeX_ - 9 - i * 3 - len);
       c.hLine(x0, y, len, i == 1 ? kAccent : kDim);

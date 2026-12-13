@@ -153,16 +153,36 @@ class Canvas {
     ellipse(cx, cy, r, r, colour);
   }
 
-  // A filled triangle, for the cheese-wedge theme and the ears.
+  // A filled triangle, for the cheese-wedge theme, the stars and Calvin's hair.
+  //
+  // The half-space test is evaluated at pixel *centres*, not at the integer
+  // corners. On a sliver - a hair tuft four pixels wide - no corner of any pixel
+  // ever falls inside the triangle, so the tuft came out as a scatter of separate
+  // dots. Seen on the toy, that is loose pixels floating above his head whenever
+  // he jumped and the tufts were against the sky.
+  //
+  // Centres are kept in whole numbers by doubling: a pixel's centre is
+  // (2x+1, 2y+1), and every vertex is doubled to match.
   void triangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2,
                 uint16_t colour) {
     int16_t minX = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
     int16_t maxX = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
     int16_t minY = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
     int16_t maxY = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+    const int32_t X0 = 2 * static_cast<int32_t>(x0), Y0 = 2 * static_cast<int32_t>(y0);
+    const int32_t X1 = 2 * static_cast<int32_t>(x1), Y1 = 2 * static_cast<int32_t>(y1);
+    const int32_t X2 = 2 * static_cast<int32_t>(x2), Y2 = 2 * static_cast<int32_t>(y2);
+    if (X0 == X1 && Y0 == Y1 && X1 == X2 && Y1 == Y2) return;
     for (int16_t y = minY; y <= maxY; ++y) {
+      const int32_t py = 2 * static_cast<int32_t>(y) + 1;
       for (int16_t x = minX; x <= maxX; ++x) {
-        if (insideTriangle(x, y, x0, y0, x1, y1, x2, y2)) pixel(x, y, colour);
+        const int32_t px = 2 * static_cast<int32_t>(x) + 1;
+        const int32_t d1 = (px - X1) * (Y0 - Y1) - (X0 - X1) * (py - Y1);
+        const int32_t d2 = (px - X2) * (Y1 - Y2) - (X1 - X2) * (py - Y2);
+        const int32_t d3 = (px - X0) * (Y2 - Y0) - (X2 - X0) * (py - Y0);
+        const bool neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+        const bool pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+        if (!(neg && pos)) pixel(x, y, colour);
       }
     }
   }
@@ -186,18 +206,6 @@ class Canvas {
   }
 
  private:
-  static bool insideTriangle(int16_t px, int16_t py, int16_t x0, int16_t y0, int16_t x1,
-                             int16_t y1, int16_t x2, int16_t y2) {
-    const int32_t d1 = static_cast<int32_t>(px - x1) * (y0 - y1) -
-                       static_cast<int32_t>(x0 - x1) * (py - y1);
-    const int32_t d2 = static_cast<int32_t>(px - x2) * (y1 - y2) -
-                       static_cast<int32_t>(x1 - x2) * (py - y2);
-    const int32_t d3 = static_cast<int32_t>(px - x0) * (y2 - y0) -
-                       static_cast<int32_t>(x2 - x0) * (py - y0);
-    const bool neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
-    const bool pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
-    return !(neg && pos);
-  }
 
   uint16_t* buf_;
   int16_t w_, h_;

@@ -83,7 +83,17 @@ in a frame trace:
 
 `testCalvinRunsAway` now holds all three: a bolt has to last longer than the grace
 window, move him more than ten pixels in the first 0.3 s, and end with him out of
-puff.
+puff. The speed lines he trails are drawn at his height rather than at the
+floor's, because tied to the floor they hung in the air underneath him mid-leap
+and read as stray pixels.
+
+His hair tufts were the other stray pixels. `Canvas::triangle` tested the
+half-space at the integer *corners* of each pixel, so a four-pixel-wide tuft
+contained no corner at all and came out as a scatter of separate dots — obvious
+against the sky the moment he jumped. The test is evaluated at pixel centres now,
+which is the standard rule and fills slivers properly, and
+`testNoLoosePixelsOnTheFighters` counts pixels that touch nothing: zero for
+Calvin in all six moods, and at most one for Aurora (a lash tip).
 
 He fights back weakly: a flail worth 3 health during the slow phase and a swipe as
 he runs past. Across ten seeds of a competent player, 21–45 of her 170 health goes

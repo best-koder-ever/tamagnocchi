@@ -174,9 +174,11 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
                r16(headY - hr * vs * 0.5f), r16(bx + t * 4.0f * S),
                r16(headY - hr * vs - (5.0f - fabsf(t) * 2.0f) * S), kHairBrown);
   }
-  // the cowlick
-  c.line(r16(X(-hr * 0.2f)), r16(headY - hr * vs - 1.0f), r16(X(-hr * 0.9f)),
-         r16(headY - hr * vs - 5.0f * S), kHairBrown);
+  // The cowlick, as a stroke with width rather than a single-pixel line. A 1 px
+  // diagonal on this panel is a row of separate dots, which is what made his hair
+  // look like loose pixels floating above his head when he jumped.
+  limb(c, X(-hr * 0.2f), headY - hr * vs - 1.0f, X(-hr * 0.95f),
+       headY - hr * vs - 5.0f * S, 1.1f * S, kHairBrown);
 
   // Face. Big round eyes, high and wide apart, a tiny mouth and round cheeks:
   // that is the whole recipe for "six years old".
