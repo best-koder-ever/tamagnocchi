@@ -758,6 +758,7 @@ void App::tickGame(float dt, const Input& in) {
 void App::finishFight() {
   const Fight& f = fight_;
   lastScore_ = f.score();
+  candyWon_ = f.candyWon();
   // The fight has no best-score slot: save::kMaxGames is 8 and there are exactly
   // eight minigames. Paying it through the session is fine - the session has its
   // own limit of 32 ids and a persisted mask - but there is nowhere to record a
@@ -827,9 +828,15 @@ void App::tick(float dt, const Input& in) {
       // nothing never said so and the coins the fight pays were never minted.
       // Only a finished fight, not the title card: the press that starts a round
       // is a press on a phase that is also "not Fight", and swallowing it left the
-      // toy sitting on "press to fight" forever.
+      // toy sitting on "press to fight" forever. A win is not finished here: it
+      // goes to the bonus stage, which Fight itself enters, and the payout waits
+      // until the machine is done.
       const FightPhase ended = fight_.phase();
-      if ((ended == FightPhase::Won || ended == FightPhase::Lost) && in.pressed) {
+      if (ended == FightPhase::Lost && in.pressed) {
+        finishFight();
+        return;
+      }
+      if (ended == FightPhase::Bonus && fight_.bonusFinished()) {
         finishFight();
         return;
       }

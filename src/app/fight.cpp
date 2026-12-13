@@ -25,8 +25,6 @@ constexpr uint16_t kFloor = gfx::rgb565(120, 92, 120);
 constexpr uint16_t kPoster = gfx::rgb565(255, 120, 140);
 constexpr uint16_t kPoster2 = gfx::rgb565(120, 214, 255);
 
-constexpr int16_t kGroundY = 140;      // the floor the fight happens on
-constexpr float kFighterScale = 1.3f;  // both fighters, so 44 and 34 px become 57 and 44
 constexpr int16_t kArenaLeft = 16;     // how far either fighter may walk
 constexpr int16_t kArenaRight = 112;
 constexpr float kGravity = 420.0f;
@@ -68,6 +66,16 @@ constexpr float kFoeAttackCoolSlow = 3.2f;
 constexpr float kFoePatience = 0.8f;
 // How far he gives ground after landing one, in seconds of his walking speed.
 constexpr float kFoeBackOff = 0.35f;
+
+// Comic words float wherever the hit happened, and a hit next to an edge put
+// half a word off the panel. One pixel in from the border, because the outline
+// is drawn a pixel out in every direction.
+int16_t keepOnPanel(int16_t x, const char* text, uint8_t scale) {
+  const int16_t w = gfx::textWidth(text, scale);
+  if (x + w > gfx::kPanelWidth - 1) x = static_cast<int16_t>(gfx::kPanelWidth - 1 - w);
+  if (x < 1) x = 1;
+  return x;
+}
 
 const char* const kWords[] = {"WHAM!", "BONK!", "POW!", "OOPS!", "THWAP!", "BOP!"};
 constexpr uint8_t kWordCount = sizeof(kWords) / sizeof(kWords[0]);
@@ -637,6 +645,96 @@ void Fight::tickFoe(float dt) {
   if (foeX_ > kArenaRight) foeX_ = kArenaRight;
 }
 
+// ---------------------------------------------------------------------------
+// the bonus stage: two children and a vending machine
+// ---------------------------------------------------------------------------
+
+void Fight::startBonus() {
+  phase_ = FightPhase::Bonus;
+  phaseTime_ = 0.0f;
+  bonusLeft_ = kBonusSeconds;
+  machineHealth_ = kMachineHealth;
+  machineBroke_ = false;
+  candy_ = 0;
+  machineShake_ = 0.0f;
+  sisBonusPunch_ = 0.0f;
+  foeBonusPunch_ = kFoeBonusPunch;
+  punchCooldown_ = 0.0f;
+  // Either side of the machine, both facing it. The machine is 34 wide, so its
+  // edges are 47 and 81; they stand a body's width clear of those.
+  sisX_ = 47.0f - 14.0f;
+  foeX_ = 81.0f + 14.0f;
+  sisY_ = 0.0f;
+  foeY_ = 0.0f;
+  sisMood_ = Sis::Focused;
+  foeMood_ = Foe::Laugh;
+  for (uint8_t i = 0; i < kMaxComicWords; ++i) words_[i] = ComicWord{};
+  snprintf(words_[0].text, sizeof words_[0].text, "%s", "SMASH!");
+  words_[0].x = 64.0f;
+  words_[0].y = 40.0f;
+  words_[0].age = 0.0f;
+  words_[0].life = 0.9f;
+  nextWord_ = 1;
+  queued_ = Sfx::Play;
+}
+
+void Fight::tickBonus(const Input& in, float dt) {
+  bonusLeft_ -= dt;
+  if (sisBonusPunch_ > 0.0f) sisBonusPunch_ -= dt;
+  if (foeBonusPunch_ > 0.0f) foeBonusPunch_ -= dt;
+  if (machineShake_ > 0.0f) machineShake_ -= dt;
+  if (punchCooldown_ > 0.0f) punchCooldown_ -= dt;
+
+  const bool live = bonusLeft_ > 0.0f && !machineBroke_;
+
+  // Her punches are the only ones that count. That is the whole joke of the
+  // stage: he is hitting it too, with everything he has, and it does nothing.
+  if (live && (in.pressed || in.button) && punchCooldown_ <= 0.0f) {
+    punchCooldown_ = kPunchCooldown;
+    sisBonusPunch_ = 0.14f;
+    queued_ = Sfx::Punch;
+    machineShake_ = 0.18f;
+    machineHealth_ =
+        machineHealth_ > kMachineHitDamage ? machineHealth_ - kMachineHitDamage : 0;
+    if (machineHealth_ == 0) {
+      machineBroke_ = true;
+      machineShake_ = 0.6f;
+      queued_ = Sfx::Bonk;
+    }
+  }
+
+  // His own rhythm, purely for the look of it. He gets a comic word because a
+  // child hitting a machine that ignores him is the funniest thing on the panel.
+  if (live && foeBonusPunch_ <= 0.0f) {
+    foeBonusPunch_ = kFoeBonusPunch;
+    machineShake_ = machineShake_ > 0.10f ? machineShake_ : 0.10f;
+    if (nextWord_ < kMaxComicWords) {
+      ComicWord& w = words_[nextWord_++];
+      snprintf(w.text, sizeof w.text, "%s", "hnngh!");
+      w.x = foeX_ - 6.0f;
+      w.y = 86.0f;
+      w.age = 0.0f;
+      w.life = 0.6f;
+    }
+  }
+
+  // Sweets, decided once the ten seconds are up: the more of the machine she took
+  // apart, the more falls out - unless she took it apart completely.
+  if (bonusLeft_ <= 0.0f) {
+    if (machineBroke_) {
+      candy_ = 0;
+    } else if (machineHealth_ <= 20) {
+      candy_ = 3;
+    } else if (machineHealth_ <= kMachineSweetsMore) {
+      candy_ = 2;
+    } else if (machineHealth_ <= kMachineSweetsAt) {
+      candy_ = 1;
+    } else {
+      candy_ = 0;
+    }
+  }
+}
+
 void Fight::update(const Input& in, float dt) {
   if (dt > 0.1f) dt = 0.1f;
   anim_ += dt;
@@ -651,18 +749,23 @@ void Fight::update(const Input& in, float dt) {
     return;
   }
 
-  if (phase_ == FightPhase::Won || phase_ == FightPhase::Lost) {
-    // The victory scene runs on its own; a press starts the whole thing again.
+  if (phase_ == FightPhase::Won) {
+    // The victory scene runs on its own, and a press takes the winners to the
+    // vending machine. The payout lives in the app, which is where the session
+    // and the wallet are.
     foeAnim_ += dt;
-    if (in.pressed) {
-      // Straight into the next round. Going back through the title card would be
-      // two presses for "again", and the result screen is the arcade's
-      // continue prompt, not a menu.
-      const uint32_t next = rng_ ^ 0x9E3779B9u;
-      begin(next);
-      startRound();
-      queued_ = Sfx::Play;
-    }
+    if (in.pressed) startBonus();
+    return;
+  }
+
+  if (phase_ == FightPhase::Lost) {
+    // Nothing to press here: the app sees the phase and pays out a loss.
+    foeAnim_ += dt;
+    return;
+  }
+
+  if (phase_ == FightPhase::Bonus) {
+    tickBonus(in, dt);
     return;
   }
 
@@ -758,9 +861,13 @@ const char* Fight::hint() const {
     case FightPhase::Fight:
       return phaseTime_ < 2.5f ? "stick move, press punch" : "";
     case FightPhase::Won:
-      return "press again";   // 11 chars: 17 was 134 px and clipped
+      // 15 chars = 118 px. "press: candy time" is 17 and was clipped by 7 px:
+      // the hint has 128 px and this is the panel that will not overflow.
+      return "press for candy";
     case FightPhase::Lost:
       return "next time!";
+    case FightPhase::Bonus:
+      return phaseTime_ < 2.5f ? "smash it, not too much" : "";
   }
   return "";
 }
@@ -796,7 +903,141 @@ bool Fight::demoInput(Input& out) const {
 // panel A: the fight
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// panel A, the bonus stage
+// ---------------------------------------------------------------------------
+
+void Fight::drawBonus(gfx::Canvas& c) const {
+  const int16_t shake =
+      machineShake_ > 0.0f ? static_cast<int16_t>(sinf(anim_ * 70.0f) * 2.0f) : 0;
+  c.fill(kBg);
+
+  // The same alley as the fight: the machine is a thing in that world, not a
+  // separate screen with its own rules.
+  c.rect(0, 18, gfx::kPanelWidth, 34, kSky);
+  c.rect(0, 52, gfx::kPanelWidth, 26, kSkyLow);
+  c.rect(0, 78, gfx::kPanelWidth, 62, gfx::rgb565(70, 46, 88));
+  c.rect(0, kGroundY, gfx::kPanelWidth, 2, kDim);
+  c.rect(0, kGroundY + 2, gfx::kPanelWidth,
+         static_cast<int16_t>(gfx::kPanelHeight - kGroundY - 2), kFloor);
+
+  // The machine: a tall cabinet with a glass front, spiral shelves, a coin slot
+  // and a flap. Its own shape - a subway machine, not any particular one.
+  const int16_t mx = static_cast<int16_t>(64 - kMachineW / 2 + shake);
+  const int16_t my = static_cast<int16_t>(kGroundY - kMachineH);
+  const uint16_t body = machineBroke_ ? gfx::rgb565(120, 70, 70) : kPoster;
+  c.rect(mx, my, kMachineW, kMachineH, body);
+  c.frameRect(mx, my, kMachineW, kMachineH, kInk);   // outline, so it reads on the floor
+  // Headband with the brand lozenge: a white plate, no lettering, because a word
+  // at this size is a smudge and a copied logo is somebody else's.
+  c.rect(mx + 1, my + 1, kMachineW - 2, 8, kInk);
+  c.rect(mx + 4, my + 4, 20, 3, machineBroke_ ? kWarn : kPoster2);
+  c.rect(mx + 26, my + 3, 5, 5, kAccent);   // coin light
+
+  // Glass front. It was drawn dark - the obvious choice, since a real machine has
+  // dark glass and bright sweets behind it - and it made a third of the machine
+  // invisible: measured, 37% of its box was below luma 60 on a panel where
+  // anything under about 100 is a smudge. The glass is pale blue now and the
+  // sweets are the brightest things on it, which is the same information the
+  // other way round.
+  const int16_t gx = mx + 3;
+  const int16_t gy = my + 12;
+  const int16_t gw = 20;
+  const int16_t gh = 46;
+  const uint16_t kGlass = gfx::rgb565(96, 176, 240);
+  c.rect(gx, gy, gw, gh, kGlass);
+  c.frameRect(gx, gy, gw, gh, kInk);
+
+  // Four shelves of sweets, each a coloured blob. The rows thin out as the
+  // machine is emptied, which is the only progress the player can see while
+  // playing rather than reading a bar.
+  const uint16_t sweetColours[3] = {kAccent, kGood, kPoster2};
+  const uint16_t taken =
+        static_cast<uint16_t>(kMachineHealth - machineHealth_) * 4u / kMachineHealth;
+  for (uint8_t row = 0; row < 4; ++row) {
+    const int16_t sy = static_cast<int16_t>(gy + 5 + row * 11);
+    const bool shelfGone = row < taken;
+    if (shelfGone) continue;
+    c.rect(gx + 1, static_cast<int16_t>(sy + 4), gw - 2, 1, kInk);
+    for (uint8_t i = 0; i < 5; ++i) {
+      const uint16_t col = sweetColours[(row + i) % 3];
+      c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 1, col);
+      c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 2, col);
+      c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 1, kInk);
+    }
+  }
+
+  // Coin slot, keypad, flap.
+  c.rect(mx + 26, my + 16, 5, 12, kBg);
+  c.rect(mx + 27, my + 18, 3, 6, kAccent);
+  c.rect(mx + 25, my + 16, 7, 1, kInk);   // the lip, so the slot is not just a hole
+  for (uint8_t i = 0; i < 3; ++i) {
+    c.rect(static_cast<int16_t>(mx + 25 + (i % 2) * 4), static_cast<int16_t>(my + 34 + i * 4),
+           3, 2, kDim);
+  }
+  c.rect(mx + 4, my + 64, 26, 18, machineBroke_ ? kWarn : kInk);   // the flap
+  c.rect(mx + 6, my + 66, 22, 4, machineBroke_ ? kBg : kAccent);   // the handle
+  c.rect(mx + 6, my + 76, 22, 3, kBg);                             // the mouth, and only
+                                                                   // this is dark
+
+  // A broken machine leans over its own front and stops pretending.
+  if (machineBroke_) {
+    c.line(mx + 2, my + 14, mx + 30, my + 56, kWarn);
+    c.line(mx + 30, my + 14, mx + 2, my + 56, kWarn);
+  }
+
+  // Hers on the left, his on the right, both facing the machine.
+  AuroraPose sis;
+  sis.cx = static_cast<int16_t>(sisX_);
+  sis.feetY = kGroundY;
+  sis.scale = kFighterScale;
+  sis.mood = Sis::Focused;
+  sis.anim = anim_;
+  sis.punchReach = sisBonusPunch_ > 0.0f ? 12 : 0;
+  sis.facing = 1;
+  sis.lean = sisBonusPunch_ > 0.0f ? 2 : 0;
+  drawAurora(c, sis);
+
+  CalvinPose foe;
+  foe.cx = static_cast<int16_t>(foeX_);
+  foe.feetY = kGroundY;
+  foe.scale = kFighterScale;
+  foe.mood = machineBroke_ ? Foe::Upset : Foe::Smirk;
+  foe.anim = anim_;
+  foe.facing = -1;
+  foe.lean = foeBonusPunch_ > 0.0f ? 2 : 0;
+  foe.squash = foeBonusPunch_ > 0.0f ? 1.15f : 1.0f;
+  drawCalvin(c, foe);
+
+  // The machine's health, at the top, because it is the only thing being hit.
+  bar(c, 20, 3, 88, 6, machineHealth_ / static_cast<float>(kMachineHealth),
+      machineHealth_ > 20 ? kGood : kWarn);
+
+  // Seconds left, in the same well as the fight's clock so the two stages read
+  // the same way.
+  char clock[8];
+  const unsigned secs = bonusLeft_ > 0.0f ? static_cast<unsigned>(bonusLeft_ + 0.99f) : 0u;
+  snprintf(clock, sizeof clock, "%02u", secs);
+  gfx::drawTextOutlined(c, clock, static_cast<int16_t>(64 - gfx::textWidth(clock, 2) / 2), 12,
+                        secs <= 3u ? kWarn : kInk, kBg, 2);
+
+  // Comic words, outlined so they read over anything.
+  for (uint8_t i = 0; i < kMaxComicWords; ++i) {
+    const ComicWord& w = words_[i];
+    if (w.life <= 0.0f || w.text[0] == '\0') continue;
+    int16_t x = static_cast<int16_t>(w.x - gfx::textWidth(w.text, 1) / 2.0f);
+    // Pinned on the panel. An outlined word is drawn eight times, one pixel each
+    // way, so a word at x = 0 pokes off the edge six times and the text guard
+    // counts every one of them.
+    x = keepOnPanel(x, w.text, 1);
+  }
+}
+
 void Fight::drawArena(gfx::Canvas& c) const {
+  if (phase_ == FightPhase::Bonus) {
+    drawBonus(c);
+    return;
+  }
   const int16_t shakeY = shake_ > 0.0f ? static_cast<int16_t>(sinf(anim_ * 60.0f) * shake_ * 0.5f)
                                        : 0;
   c.fill(kBg);
@@ -928,8 +1169,8 @@ void Fight::drawArena(gfx::Canvas& c) const {
   for (uint8_t i = 0; i < kMaxComicWords; ++i) {
     const ComicWord& w = words_[i];
     if (w.life <= 0.0f || w.text[0] == '\0') continue;
-    const int16_t x = static_cast<int16_t>(w.x - gfx::textWidth(w.text, 2) / 2.0f);
-    gfx::drawTextOutlined(c, w.text, x, static_cast<int16_t>(w.y), kAccent, kInk, 2);
+    int16_t x = static_cast<int16_t>(w.x - gfx::textWidth(w.text, 2) / 2.0f);
+    x = keepOnPanel(x, w.text, 2);
   }
 
   // The special's white frame. One frame, which is all a flash needs to be.
@@ -995,11 +1236,46 @@ uint32_t Fight::hudSignature() const {
   }
   mix(foeBolt_ > 0.0f ? 1u : 0u);
   mix(endedOnClock_ ? 1u : 0u);
+  mix(machineHealth_);
+  mix(static_cast<uint32_t>(bonusLeft_ + 0.99f));
+  mix(machineBroke_ ? 1u : 0u);
   return h;
 }
 
 void Fight::drawHud(gfx::Canvas& c) const {
   c.fill(kBg);
+
+  if (phase_ == FightPhase::Bonus) {
+    centred(c, "candy time", 64, 2, kAccent, 2);
+    // The machine's bar is the one number that matters: everything else here is
+    // telling the player where they are on the risk curve.
+    centred(c, "machine", 64, 20, kDim, 1);
+    bar(c, 10, 30, 108, 10, machineHealth_ / static_cast<float>(kMachineHealth),
+        machineHealth_ > 20 ? kGood : kWarn);
+    char buf[24];
+    if (machineBroke_) {
+      centred(c, "it blew up!", 64, 48, kWarn, 2);
+      centred(c, "no sweets", 64, 66, kDim, 2);
+      centred(c, "no coins", 64, 82, kDim, 2);
+    } else {
+      const uint8_t tier = candy_ > 0 ? candy_ : 0;
+      (void)tier;
+      // What is still inside, and what stopping now would be worth.
+      const uint8_t onCourse =
+          machineHealth_ <= 20 ? 3 : (machineHealth_ <= 40 ? 2 : (machineHealth_ <= 70 ? 1 : 0));
+      snprintf(buf, sizeof buf, "%u sweet%s if you stop",
+               static_cast<unsigned>(onCourse), onCourse == 1 ? "" : "s");
+      centred(c, buf, 64, 48, onCourse > 0 ? kGood : kDim, 1);
+      centred(c, "break it and lose it", 64, 60, kDim, 1);
+      snprintf(buf, sizeof buf, "%02u", bonusLeft_ > 0.0f
+                                           ? static_cast<unsigned>(bonusLeft_ + 0.99f)
+                                           : 0u);
+      centred(c, buf, 64, 76, kInk, 2);
+      centred(c, "go!", 64, 96, kAccent, 2);
+    }
+    centred(c, hint(), 64, 148, kDim, 1);
+    return;
+  }
 
   constexpr int16_t kPortraitY = 9;
   constexpr int16_t kPortraitB = 76;

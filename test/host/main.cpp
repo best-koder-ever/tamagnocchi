@@ -2980,6 +2980,79 @@ void testEachHitSoundsLikeItself() {
   check(sawJab, "and a jab plays the jab");
 }
 
+void testTheBonusStage() {
+  section("fight: the candy machine takes her punches and nobody else's");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+  using tama::app::kAuroraHeight;   // 48 units of sprite
+  using tama::app::kFighterScale;
+  using tama::app::kGroundY;
+  using tama::app::kMachineH;
+  using tama::app::kMachineHealth;
+
+  // Taller than she is, or it is a cupboard rather than a vending machine. Her
+  // sprite is 44 units at the arena's 1.3 scale; the machine is the taller of the
+  // two by a clear margin, and its top is above her head.
+  const float herHeight = static_cast<float>(kAuroraHeight) * kFighterScale;   // 62 px
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "the machine is taller than her (%.0f vs %.0f px)",
+                static_cast<double>(kMachineH), static_cast<double>(herHeight));
+  check(static_cast<float>(kMachineH) > herHeight, msg);
+  check(kGroundY - kMachineH < kGroundY - static_cast<int16_t>(herHeight),
+        "and its top is above her head");
+
+  // He punches; she does not. Nothing about the machine changes.
+  {
+    Fight fight;
+    fight.begin(7);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    fight.startBonus();
+    check(fight.phase() == FightPhase::Bonus, "the stage starts");
+    for (int i = 0; i < 30 * 6; ++i) fight.update(Input{}, 1.0f / 30.0f);
+    std::snprintf(msg, sizeof msg, "six seconds of him hitting it and it is untouched (%u)",
+                  static_cast<unsigned>(fight.machineHealth()));
+    check(fight.machineHealth() == kMachineHealth, msg);
+  }
+
+  // She punches. It goes down, by the amount her punches are worth.
+  {
+    Fight fight;
+    fight.begin(7);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    fight.startBonus();
+    int punches = 0;
+    for (int i = 0; i < 30 * 6; ++i) {
+      Input in;
+      in.button = true;
+      const uint8_t before = fight.machineHealth();
+      fight.update(in, 1.0f / 30.0f);
+      if (fight.machineHealth() < before) ++punches;
+    }
+    check(punches >= 8, "her punches land on it");
+    check(fight.machineHealth() < kMachineHealth, "and its health goes down");
+  }
+
+  // Ten seconds, then the hold, then the app is told it is finished.
+  {
+    Fight fight;
+    fight.begin(7);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    fight.startBonus();
+    for (int i = 0; i < 30 * 9; ++i) fight.update(Input{}, 1.0f / 30.0f);
+    check(!fight.bonusFinished(), "still going at nine seconds");
+    for (int i = 0; i < 30 * 3; ++i) fight.update(Input{}, 1.0f / 30.0f);
+    check(fight.bonusFinished(), "and finished by twelve");
+  }
+}
+
 void testTheFightPaysCoins() {
   section("fight: a finished fight is worth coins");
 
@@ -3023,7 +3096,17 @@ void testTheFightPaysCoins() {
   const uint32_t hits = app.fight().hits();
   const bool won = app.fight().phase() == FightPhase::Won;
   press();                                   // acknowledge the result
-  check(app.screen() == Screen::Result, "the press moves to the payout");
+  check(app.fight().phase() == FightPhase::Bonus, "the press takes the winners to the machine");
+  check(app.screen() == Screen::Fight, "which is still the fight screen");
+
+  // Ten seconds of hitting the machine, so the payout has something to be based
+  // on, then the hold, then the app pays out on its own.
+  for (int i = 0; i < 30 * 12 && app.fight().phase() == FightPhase::Bonus; ++i) {
+    Input in;
+    in.button = true;
+    app.tick(1.0f / 30.0f, in);
+  }
+  check(app.screen() == Screen::Result, "and the bonus hands over to the payout");
   const uint32_t expected = hits * 4u + (won ? 30u : 0u);
   char msg[128];
   std::snprintf(msg, sizeof msg, "the score is what she did (%u hits -> %u)", hits,
@@ -3163,8 +3246,19 @@ void testBeingHitShowsOnHer() {
     fight.drawArena(c);
     const int ink = headInk();
     if (fight.sisHealth() < healthBefore) {
-      // his punch landed on this frame: the star has to be there
+      // His punch landed. The star is not at full size on the frame the health
+      // moves - it arrives over the next few frames and fades after that - so
+      // the reaction is measured over the window rather than at one instant.
+      // Sampling only the landing frame read 427 against 438 the frame before,
+      // and the same hit peaks at 605 three frames later.
       after = ink;
+      for (int k = 0; k < 6; ++k) {
+        fight.update(Input{}, 1.0f / 30.0f);
+        c.fill(0);
+        fight.drawArena(c);
+        const int peek = headInk();
+        if (peek > after) after = peek;
+      }
       found = true;
       break;
     }
@@ -3304,13 +3398,23 @@ void testTheFightRestarts() {
   check(fight.sisHealth() < 240 || fight.roundLeft() == 0.0f,
         "because she took damage or the clock ran out");
 
+  // A press no longer restarts the round by itself: a win goes to the candy
+  // machine and a loss goes to the payout screen, which lives in the app. What
+  // the fight does on its own is only the first of those.
   const FightPhase ended = fight.phase();
   fight.update(start, 1.0f / 30.0f);
-  check(fight.phase() == FightPhase::Fight, "a press after the result starts a new round");
+  if (ended == FightPhase::Won) {
+    check(fight.phase() == FightPhase::Bonus, "a win goes on to the candy machine");
+  } else {
+    check(fight.phase() == FightPhase::Lost, "a loss waits for the app to pay it out");
+  }
+  // And a whole new fight starts from the title card as it always did.
+  fight.begin(99);
+  fight.update(start, 1.0f / 30.0f);
+  check(fight.phase() == FightPhase::Fight, "a fresh begin and a press start a round");
   check(fight.foeHealth() == tama::app::kMaxHealth && fight.sisHealth() == tama::app::kMaxHealth,
         "with everybody back on full health");
   check(fight.meter() == 0 && fight.hits() == 0, "and the meter and the counters reset");
-  (void)ended;
 }
 
 void testGraveArtStaysOnThePanel() {
@@ -4574,6 +4678,7 @@ int main() {
   testTheFightSurvivesSillyInput();
   testCalvinFightsBack();
   testEachHitSoundsLikeItself();
+  testTheBonusStage();
   testTheFightPaysCoins();
   testTheClockIsACountdown();
   testBeingHitShowsOnHer();

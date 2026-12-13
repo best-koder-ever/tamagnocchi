@@ -193,6 +193,34 @@ bool driveTo(App& app, const char* screen) {
     for (int i = 0; i < 20; ++i) app.tick(kDt, tama::Input{});
     return true;
   }
+  if (std::strcmp(screen, "fightbonus") == 0) {
+    press(app);
+    move(app, 10);
+    press(app);
+    tama::Input start;
+    start.pressed = true;
+    app.tick(kDt, start);
+    // Win the fight the same way the fightwon scene does.
+    for (int i = 0; i < 4000 && app.fight().phase() == tama::app::FightPhase::Fight; ++i) {
+      tama::Input in;
+      if (app.fight().demoInput(in)) {
+        app.tick(kDt, in);
+      } else {
+        in.button = true;
+        app.tick(kDt, in);
+      }
+    }
+    for (int i = 0; i < 20; ++i) app.tick(kDt, tama::Input{});
+    // The press takes the winners to the machine; then hit it a few times so the
+    // frame has her arm out and the shelves already thinned.
+    app.tick(kDt, start);
+    for (int i = 0; i < 70; ++i) {
+      tama::Input in;
+      in.button = true;
+      app.tick(kDt, in);
+    }
+    return true;
+  }
   if (std::strcmp(screen, "music") == 0) {
     // The card is not available to the simulator, so give the player a track list
     // and answer its load request the way main.cpp does - the screen is then the

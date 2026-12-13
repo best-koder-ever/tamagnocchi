@@ -50,7 +50,9 @@ enum class Sis : uint8_t {
   Annoyed,
 };
 
-enum class FightPhase : uint8_t { Title, Fight, Won, Lost };
+// Title -> Fight -> Won -> Bonus -> (the app pays out and leaves). A loss skips
+// the bonus: the machine is the winner's spoils.
+enum class FightPhase : uint8_t { Title, Fight, Won, Lost, Bonus };
 
 // How Calvin behaves. He is slow enough to walk down until he panics, and then
 // he is not: the fight is a chase with pauses, not a punching bag.
@@ -88,6 +90,26 @@ constexpr int16_t kPortraitH = 52;
 constexpr uint8_t kMaxComicWords = 4;
 // Stars orbiting a dizzy head.
 constexpr uint8_t kStars = 5;
+
+// The bonus stage: ten seconds of two children versus a vending machine.
+// Only her punches take its health down; his are for the noise.
+constexpr float kBonusSeconds = 10.0f;
+// How long after the tenth second the scene is held so the explosion, or the
+// machine still standing, is seen before the payout screen appears.
+constexpr float kBonusHold = 1.1f;
+// Where they stand and how big they are, published because the bonus stage has to
+// promise the machine is taller than Aurora and that is a testable number.
+constexpr int16_t kGroundY = 140;      // the floor both stages happen on
+constexpr float kFighterScale = 1.3f;  // the arena's size; a portrait uses 1.7-1.9
+constexpr uint8_t kMachineHealth = 100;
+constexpr uint8_t kMachineHitDamage = 7;   // fourteen punches breaks it
+constexpr float kFoeBonusPunch = 0.95f;    // his own cadence, for show
+constexpr int16_t kMachineW = 34;
+constexpr int16_t kMachineH = 90;
+// Her punches stop counting when the machine is this far gone: the last sliver is
+// the player's to lose, and a hit that lands on 3 health finishing it is the joke.
+constexpr uint8_t kMachineSweetsAt = 70;   // one sweet below this
+constexpr uint8_t kMachineSweetsMore = 40; // two below this, three below 20
 
 class Fight {
  public:
@@ -139,6 +161,12 @@ class Fight {
   uint16_t hits() const { return hits_; }
   uint16_t foeSwings() const { return swings_; }
   bool endedOnClock() const { return endedOnClock_; }
+  void startBonus();
+  uint8_t machineHealth() const { return machineHealth_; }
+  uint8_t candyWon() const { return candy_; }
+  bool machineBroke() const { return machineBroke_; }
+  // True once the ten seconds and the hold have run: the app pays out then.
+  bool bonusFinished() const { return bonusLeft_ <= -kBonusHold; }
   // What the run is worth to Session::award, which pays a coin per ten points.
   // Hits are the part she earned; the win bonus is paid for the whole fight, not
   // for the last punch. The bonus stage adds its haul on top.
@@ -147,7 +175,10 @@ class Fight {
     // paid 37 coins with the first-of-the-day and spirit multipliers - the top of
     // the band and more than a minigame is worth for a fraction of the effort in
     // coins per second. This lands a win on about 16 before multipliers.
-    return static_cast<uint32_t>(hits_) * 4u + (phase_ == FightPhase::Won ? 30u : 0u);
+    // Won *or* Bonus: by the time the app pays out, a win is in the bonus stage,
+    // where a check for Won alone silently dropped the win bonus.
+    const bool won = phase_ == FightPhase::Won || phase_ == FightPhase::Bonus;
+    return static_cast<uint32_t>(hits_) * 4u + (won ? 30u : 0u);
   }
   // Which side of her the last landed punch came from: +1 he was to her right,
   // -1 to her left, 0 nothing has landed. She turns to face him, so both must
@@ -177,6 +208,8 @@ class Fight {
   void punch(bool special);
   void hitFoe(uint8_t damage, float push);
   void comicWord(float x, float y);
+  void tickBonus(const Input& in, float dt);
+  void drawBonus(gfx::Canvas& c) const;
   void tickFoe(float dt);
   void tickEffects(float dt);
   uint32_t rand();
@@ -217,6 +250,14 @@ class Fight {
   float foeWindup_ = 0.0f;      // >0: feet planted, the swing lands when this hits 0
   uint16_t swings_ = 0;         // swings he has thrown this round
   bool endedOnClock_ = false;   // the round ran out rather than ending in a knockout
+  // The bonus stage.
+  float bonusLeft_ = kBonusSeconds;
+  uint8_t machineHealth_ = kMachineHealth;
+  float sisBonusPunch_ = 0.0f;   // her arm, in the bonus
+  float foeBonusPunch_ = 0.0f;   // his arm
+  float machineShake_ = 0.0f;
+  uint8_t candy_ = 0;
+  bool machineBroke_ = false;
   uint8_t foeHealth_ = 240;
   Foe foeMood_ = Foe::Smirk;
 
