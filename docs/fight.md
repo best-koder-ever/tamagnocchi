@@ -123,6 +123,20 @@ outlined in white so they read over anything.
 
 The winning frame has him on his back with his legs in the air.
 
+## What the fuzz found
+
+`testTheFightSurvivesSillyInput` plays six rounds of nonsense - stick slammed into
+every corner, button mashed, and a frame that took a tenth of a second because the
+governor was at the bottom of its ladder - checks that neither fighter is ever
+outside `16..112`, and paints both panels while doing it, because a coordinate
+outside the panel is a crash on the toy rather than a cosmetic bug.
+
+It found one: his "he cannot walk through her" clamp set him to `sisX_ - 16`
+wherever she stood, so with her in the left corner he was teleported nine pixels
+inside the scenery for one frame before the wall clamp put him back. Her half of
+the same move re-clamped; his did not. The clamp now only applies when there is
+arena behind her to be blocked into.
+
 ## Sound
 
 Seven effects, one owner. `Fight::hitFoe` decides the sound of a hit and nothing

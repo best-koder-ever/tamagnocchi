@@ -2732,6 +2732,124 @@ void testNoLoosePixelsOnTheFighters() {
     std::snprintf(msg, sizeof msg, "Aurora in mood %d keeps to a lash tip (%d)", m, specks());
     check(specks() <= 2, msg);
   }
+
+  // The expressions are the joke, so no two may collapse into the same drawing.
+  // The face is about 60 px across here; a mouth is ten to twenty. Forty changed
+  // pixels means more than a mouth moved. Measured spread between the tightest
+  // pair when this was written: Calvin 4 and 5 at 59, Aurora 0 and 3 at 61.
+  auto drawCalvinMood = [&](int m) {
+    c.fill(0);
+    tama::app::CalvinPose k;
+    k.cx = 64;
+    k.feetY = 120;
+    k.scale = 1.3f;
+    k.mood = static_cast<tama::app::Foe>(m);
+    k.midAir = true;
+    k.facing = -1;
+    tama::app::drawCalvin(c, k);
+  };
+  auto drawAuroraMood = [&](int m) {
+    c.fill(0);
+    tama::app::AuroraPose a;
+    a.cx = 64;
+    a.feetY = 120;
+    a.scale = 1.3f;
+    a.mood = static_cast<tama::app::Sis>(m);
+    a.facing = 1;
+    a.punchReach = 8;
+    tama::app::drawAurora(c, a);
+  };
+
+  std::vector<std::vector<uint16_t>> faces;
+  for (int m = 0; m < 6; ++m) {
+    drawCalvinMood(m);
+    faces.push_back(std::vector<uint16_t>(buf, buf + tama::gfx::kPanelWidth * tama::gfx::kPanelHeight));
+  }
+  for (int i = 0; i < 6; ++i) {
+    for (int j = i + 1; j < 6; ++j) {
+      int changed = 0;
+      for (std::size_t p = 0; p < faces[i].size(); ++p) changed += faces[i][p] != faces[j][p];
+      char msg[96];
+      std::snprintf(msg, sizeof msg, "Calvin's moods %d and %d are different faces (%d px)",
+                    i, j, changed);
+      check(changed >= 40, msg);
+    }
+  }
+
+  faces.clear();
+  for (int m = 0; m < 4; ++m) {
+    drawAuroraMood(m);
+    faces.push_back(std::vector<uint16_t>(buf, buf + tama::gfx::kPanelWidth * tama::gfx::kPanelHeight));
+  }
+  for (int i = 0; i < 4; ++i) {
+    for (int j = i + 1; j < 4; ++j) {
+      int changed = 0;
+      for (std::size_t p = 0; p < faces[i].size(); ++p) changed += faces[i][p] != faces[j][p];
+      char msg[96];
+      std::snprintf(msg, sizeof msg, "Aurora's moods %d and %d are different faces (%d px)",
+                    i, j, changed);
+      check(changed >= 40, msg);
+    }
+  }
+}
+
+void testTheFightSurvivesSillyInput() {
+  section("fight: nothing it is asked to do puts a fighter in the wall");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  // A player mashing, holding the stick into a corner, and a frame that took a
+  // tenth of a second because the governor was at the bottom of its ladder. The
+  // invariant the fuzz found: his "he cannot walk through her" clamp pushed him
+  // to `sisX_ - 16` wherever she happened to be, so with her in the left corner
+  // he was teleported nine pixels inside the scenery for a frame. She re-clamped
+  // after her half of the same move; he did not.
+  static uint16_t paint[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas panel(paint, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  const float dts[] = {0.0f, 1.0f / 60.0f, 1.0f / 30.0f, 0.1f};
+  int breaks = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    uint32_t noise = seed * 2654435761u;
+    for (int i = 0; i < 2600; ++i) {
+      noise = noise * 1664525u + 1013904223u;
+      Input in;
+      in.x = static_cast<int8_t>(static_cast<int>((noise >> 8) % 201) - 100);
+      in.y = static_cast<int8_t>(static_cast<int>((noise >> 16) % 201) - 100);
+      in.button = ((noise >> 3) & 3u) == 0;
+      in.pressed = ((noise >> 5) & 7u) == 0;
+      fight.update(in, dts[(noise >> 11) % 4]);
+      if (fight.phase() == FightPhase::Title || fight.phase() == FightPhase::Won ||
+          fight.phase() == FightPhase::Lost) {
+        Input again;
+        again.pressed = true;
+        fight.update(again, 1.0f / 30.0f);
+      }
+      // 16 and 112 are the walls; a hundredth of a pixel of slack for the float.
+      const bool foeIn = fight.foePosition() >= 15.99f && fight.foePosition() <= 112.01f;
+      const bool sisIn = fight.sisPosition() >= 15.99f && fight.sisPosition() <= 112.01f;
+      if (!foeIn || !sisIn || !(fight.foePosition() == fight.foePosition())) ++breaks;
+      // Draw it too: a coordinate outside the panel is a crash on the toy, not a
+      // cosmetic bug, and this is the only place the extremes get painted.
+      if ((i % 41) == 0) {
+        panel.fill(0);
+        fight.drawArena(panel);
+        panel.fill(0);
+        fight.drawHud(panel);
+      }
+    }
+  }
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "six seeds of nonsense, nobody ever leaves the arena (%d)",
+                breaks);
+  check(breaks == 0, msg);
 }
 
 void testEachHitSoundsLikeItself() {
@@ -4236,6 +4354,7 @@ int main() {
   testARoundIsARound();
   testTheFightRestarts();
   testCalvinRunsAway();
+  testTheFightSurvivesSillyInput();
   testEachHitSoundsLikeItself();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();

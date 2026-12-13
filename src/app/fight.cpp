@@ -375,11 +375,17 @@ void Fight::tickFoe(float dt) {
   // at hip height and stopped the whole chase dead.
   if (foeY_ < 26.0f && foeBolt_ <= 0.0f) {
     const float minGap = 16.0f;
-    if (foeX_ > sisX_ - minGap && foeX_ < sisX_ && foeVx_ < 0.0f) {
-      foeX_ = sisX_ - minGap;
+    // Only when there is arena behind her to be blocked into. A push that lands
+    // outside the wall is a one-frame teleport into it, and with her standing in
+    // the left corner that was nine pixels of Calvin drawn inside the scenery.
+    // She re-clamps after her half of this; he did not.
+    const float behind = sisX_ - minGap;
+    const float inFront = sisX_ + minGap;
+    if (behind >= kArenaLeft && foeX_ > behind && foeX_ < sisX_ && foeVx_ < 0.0f) {
+      foeX_ = behind;
       foeVx_ = 0.0f;
-    } else if (foeX_ < sisX_ + minGap && foeX_ > sisX_ && foeVx_ > 0.0f) {
-      foeX_ = sisX_ + minGap;
+    } else if (inFront <= kArenaRight && foeX_ < inFront && foeX_ > sisX_ && foeVx_ > 0.0f) {
+      foeX_ = inFront;
       foeVx_ = 0.0f;
     }
   }
