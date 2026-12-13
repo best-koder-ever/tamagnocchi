@@ -138,6 +138,7 @@ class Fight {
   uint8_t combo() const { return combo_; }
   uint16_t hits() const { return hits_; }
   uint16_t foeSwings() const { return swings_; }
+  bool endedOnClock() const { return endedOnClock_; }
   // Which side of her the last landed punch came from: +1 he was to her right,
   // -1 to her left, 0 nothing has landed. She turns to face him, so both must
   // happen in a round - that is the whole point of the symmetric reach test.
@@ -205,6 +206,7 @@ class Fight {
   float foeAttackCool_ = 0.0f;  // seconds before he may wind up another swing
   float foeWindup_ = 0.0f;      // >0: feet planted, the swing lands when this hits 0
   uint16_t swings_ = 0;         // swings he has thrown this round
+  bool endedOnClock_ = false;   // the round ran out rather than ending in a knockout
   uint8_t foeHealth_ = 240;
   Foe foeMood_ = Foe::Smirk;
 

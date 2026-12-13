@@ -35,7 +35,9 @@ constexpr float kJumpSpeed = 150.0f;
 constexpr float kPunchReach = 26.0f;   // centre to centre
 constexpr float kPunchWindow = 0.13f;  // how long the fist is out and dangerous
 constexpr float kPunchCooldown = 0.36f;
-constexpr float kRoundSeconds = 45.0f;
+// A minute. The request was "the match ends in 1 min max ... then the one with
+// most health wins", which is also the arcade convention this game is imitating.
+constexpr float kRoundSeconds = 60.0f;
 constexpr uint8_t kPunchDamage = 3;
 constexpr uint8_t kSpecialDamage = 26;
 constexpr uint8_t kMeterPerHit = 12;
@@ -149,6 +151,7 @@ void Fight::begin(uint32_t seed) {
   // swing should be a reaction to the fight, not a greeting.
   foeAttackCool_ = 1.5f;
   swings_ = 0;
+  endedOnClock_ = false;
   punchCooldown_ = 0.0f;
   sisPunching_ = false;
   sisPunchTime_ = 0.0f;
@@ -645,6 +648,9 @@ void Fight::update(const Input& in, float dt) {
   roundLeft_ -= dt;
   if (roundLeft_ <= 0.0f) {
     roundLeft_ = 0.0f;
+    // A timeout is not a knockout: she won because she was standing with more
+    // health, not because she flattened him. The HUD says which.
+    endedOnClock_ = true;
     phase_ = sisHealth_ >= foeHealth_ ? FightPhase::Won : FightPhase::Lost;
     queued_ = sisHealth_ >= foeHealth_ ? Sfx::Win : Sfx::Lose;
     return;
@@ -791,8 +797,24 @@ void Fight::drawArena(gfx::Canvas& c) const {
 
   // Health, small, at the top: the big ones are on the other panel, but a fight
   // with nothing at the top of the picture feels like a demo.
-  bar(c, 4, 3, 54, 6, foeHealth_ / static_cast<float>(kMaxHealth), healthColour(foeHealth_), true);
-  bar(c, gfx::kPanelWidth - 58, 3, 54, 6, sisHealth_ / static_cast<float>(kMaxHealth), healthColour(sisHealth_));
+  bar(c, 4, 3, 46, 6, foeHealth_ / static_cast<float>(kMaxHealth), healthColour(foeHealth_), true);
+  bar(c, gfx::kPanelWidth - 50, 3, 46, 6, sisHealth_ / static_cast<float>(kMaxHealth),
+      healthColour(sisHealth_));
+  // The countdown, here rather than only on the other panel: this is the one the
+  // player is looking at while fighting, and a clock they never see is a clock
+  // that does not exist. 46 px bars either side leave a 28 px well at the centre
+  // for two digits at scale 2 (14 px) and a margin.
+  if (phase_ == FightPhase::Fight) {
+    char clock[8];
+    const unsigned secs = static_cast<unsigned>(roundLeft_ + 0.99f);
+    snprintf(clock, sizeof clock, "%02u", secs);
+    // White for most of the round, then the warning colour for the last ten
+    // seconds. Outlined, because it sits over the sky band as soon as it is two
+    // rows tall.
+    const uint16_t ink = secs <= 10 ? kWarn : kInk;
+    gfx::drawTextOutlined(c, clock, static_cast<int16_t>(64 - gfx::textWidth(clock, 2) / 2), 3, ink,
+                          kBg, 2);
+  }
 
   if (phase_ == FightPhase::Title) {
     // The names sit on their own dark card. Over the wall bands, `vs` measured 137
@@ -950,6 +972,7 @@ uint32_t Fight::hudSignature() const {
     mix(static_cast<uint32_t>(static_cast<uint8_t>(*p)));
   }
   mix(foeBolt_ > 0.0f ? 1u : 0u);
+  mix(endedOnClock_ ? 1u : 0u);
   return h;
 }
 
@@ -985,6 +1008,11 @@ void Fight::drawHud(gfx::Canvas& c) const {
   gfx::drawText(c, buf, static_cast<int16_t>(126 - gfx::textWidth(buf, 2)), 74, kInk, 2);
 
   // The result, where the player is already looking after the last punch.
+  // "aurora wins" after a timeout is a lie about how it ended, so a timeout says
+  // so first, on its own line, and the win line stays the same either way.
+  if (endedOnClock_ && (phase_ == FightPhase::Won || phase_ == FightPhase::Lost)) {
+    centred(c, "time up!", 64, 80, kWarn, 1);
+  }
   if (phase_ == FightPhase::Won) {
     centred(c, "aurora wins!", 64, 88, kAccent, 2);
   } else if (phase_ == FightPhase::Lost) {

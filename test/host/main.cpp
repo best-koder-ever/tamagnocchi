@@ -2976,6 +2976,78 @@ void testEachHitSoundsLikeItself() {
   check(sawJab, "and a jab plays the jab");
 }
 
+void testTheClockIsACountdown() {
+  section("fight: the clock counts down where the player is looking");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  // The well between the two health bars: 46 px of bar either side of a 28 px gap
+  // at the centre, which is where two digits at scale 2 fit.
+  auto clockInk = [&]() {
+    int n = 0;
+    for (int16_t y = 2; y < 14; ++y) {
+      for (int16_t x = 52; x < 76; ++x) {
+        const uint16_t v = buf[y * tama::gfx::kPanelWidth + x];
+        const int luma = ((v >> 11) & 31) * 255 / 31 * 299 / 1000 +
+                         ((v >> 5) & 63) * 255 / 63 * 587 / 1000 +
+                         (v & 31) * 255 / 31 * 114 / 1000;
+        if (luma > 180) ++n;
+      }
+    }
+    return n;
+  };
+
+  Fight fight;
+  fight.begin(21);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+
+  c.fill(0);
+  fight.drawArena(c);
+  const int firstInk = clockInk();
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "a countdown is drawn on the arena panel (%d px)", firstInk);
+  check(firstInk > 20, msg);
+
+  // Let thirty seconds pass and look again. If the same pixels are lit it is a
+  // label, not a countdown.
+  for (int i = 0; i < 30 * 30 && fight.phase() == FightPhase::Fight; ++i) {
+    fight.update(Input{}, 1.0f / 30.0f);
+  }
+  static uint16_t later[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  for (std::size_t i = 0; i < sizeof buf / sizeof buf[0]; ++i) later[i] = buf[i];
+  c.fill(0);
+  fight.drawArena(c);
+  int changed = 0;
+  for (int16_t y = 2; y < 14; ++y) {
+    for (int16_t x = 52; x < 76; ++x) {
+      const std::size_t i = static_cast<std::size_t>(y) * tama::gfx::kPanelWidth + x;
+      if (later[i] != buf[i]) ++changed;
+    }
+  }
+  std::snprintf(msg, sizeof msg, "and the digits change as time passes (%d px)", changed);
+  check(changed > 8, msg);
+
+  // The round is a minute: still running just before 60 s, over just after.
+  Fight minute;
+  minute.begin(21);
+  minute.update(start, 1.0f / 30.0f);
+  for (int i = 0; i < 30 * 59 && minute.phase() == FightPhase::Fight; ++i) {
+    minute.update(Input{}, 1.0f / 30.0f);
+  }
+  check(minute.phase() == FightPhase::Fight, "the round is still going at 59 s");
+  for (int i = 0; i < 30 * 3 && minute.phase() == FightPhase::Fight; ++i) {
+    minute.update(Input{}, 1.0f / 30.0f);
+  }
+  check(minute.phase() != FightPhase::Fight, "and it is over by 62 s");
+}
+
 void testBeingHitShowsOnHer() {
   section("fight: when he lands one, it shows on her");
 
@@ -3149,13 +3221,19 @@ void testTheFightRestarts() {
   check(fight.phase() == FightPhase::Fight, "the round starts");
 
   // Stand still and let Calvin chip away. He is a little brother: he will.
+  // The bound is the round plus two seconds, so the clock is the thing that stops
+  // this loop rather than the loop stopping itself - at 30*60 exactly it would
+  // fall out on the same frame the round should end.
   Input idle;
   int frames = 0;
-  while (fight.phase() == FightPhase::Fight && frames < 30 * 60) {
+  while (fight.phase() == FightPhase::Fight && frames < 30 * 62) {
     fight.update(idle, 1.0f / 30.0f);
     ++frames;
   }
   check(fight.phase() != FightPhase::Fight, "a round ends on its own if you do nothing");
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "and it is a minute, not longer (%.1f s)", frames / 30.0);
+  check(frames <= 30 * 61, msg);
   check(fight.sisHealth() < 240 || fight.roundLeft() == 0.0f,
         "because she took damage or the clock ran out");
 
@@ -4429,6 +4507,7 @@ int main() {
   testTheFightSurvivesSillyInput();
   testCalvinFightsBack();
   testEachHitSoundsLikeItself();
+  testTheClockIsACountdown();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();

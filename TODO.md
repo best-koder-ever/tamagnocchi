@@ -19,6 +19,40 @@ ordering is in [architecture.md](docs/architecture.md) section 14.
   the verdicts and the baseline. displaylib is not the driver: direct-write with
   no dirty-row equivalent would halve the frame rate.
 
+## The fight, second pass — the plan (13 Dec)
+
+Asked for: Calvin fights back harder and a little smarter, a one-minute clock,
+coins for a win, and a bonus stage where the two of them beat up a candy vending
+machine. Broken into steps that each end somewhere testable, because the last
+round of fight work found three bugs that only a measurement surfaced.
+
+Two constraints the code imposes, found before planning rather than during:
+
+- **`save::kMaxGames` is 8 and there are exactly 8 minigames**, so there is no
+  free best-score slot for the fight. It pays coins through `Session::award()`
+  with its own id (8, inside the session's own limit of 32) but keeps no best
+  score. Giving it one means save format v3; not in this pass.
+- **`Wallet::inventory` has 8 slots and 7 are mapped** (food 1-4, health 5-7).
+  Slot 7 is free, so the machine can award exactly **one** consumable without a
+  save change: `Candy` (id 17). The machine will still *draw* three different
+  sweets, and they all count as Candy. Three separately tracked candies is v3
+  territory as well.
+
+### Steps
+
+| # | Step | Done when |
+| --- | --- | --- |
+| 1 | Clock to 60 s, countdown drawn in the arena, timeout decided on health | a round that runs out ends with the healthier fighter winning, and the seconds are legible on panel A |
+| 2 | Calvin harder and smarter | her health loss per round roughly doubles; he punishes her punch recovery; every round still ends in a win for a competent line |
+| 3 | Fight pays coins | `Session::award` is called with a fight score, and a good win is worth ~20 coins like the other games |
+| 4 | Bonus stage skeleton | 10 s after a win, machine centred and taller than Aurora, her on the left, him on the right, both animated, her punches the only ones that count |
+| 5 | Machine health, candy and the explosion | damage tiers drop 1-3 sweets; breaking it pays nothing; leaving it standing pays coins plus Candy |
+| 6 | Candy reaches the rat | Candy lands in inventory slot 7 and the result screen says what was won |
+| 7 | Verified and documented | host tests for each of the above, goldens refreshed, played on the board, `docs/fight.md` updated |
+
+Order matters: 2 before 3, because the payout follows the difficulty; 4 before
+5, because the scoring is meaningless until there is a machine to hit.
+
 ## Paused here (12 Dec)
 
 Where things stand, so tomorrow does not start by guessing.
