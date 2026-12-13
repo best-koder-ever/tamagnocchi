@@ -2980,6 +2980,69 @@ void testEachHitSoundsLikeItself() {
   check(sawJab, "and a jab plays the jab");
 }
 
+void testTheFightPaysCoins() {
+  section("fight: a finished fight is worth coins");
+
+  using tama::app::App;
+  using tama::app::FightPhase;
+  using tama::app::Screen;
+  using tama::Input;
+
+  App app;
+  app.begin(3);
+
+  auto press = [&]() {
+    Input in;
+    in.pressed = true;
+    app.tick(1.0f / 30.0f, in);
+  };
+  auto down = [&]() {
+    Input in;
+    in.y = -100;
+    app.tick(1.0f / 30.0f, in);
+    app.tick(1.0f / 30.0f, Input{});
+  };
+
+  press();                                   // home -> menu
+  for (int i = 0; i < 10; ++i) down();       // -> Fight!
+  press();                                   // open the fight, on the title card
+  check(app.screen() == Screen::Fight, "the fight opens");
+  press();                                   // start the round
+  check(app.fight().phase() == FightPhase::Fight, "and the round starts");
+
+  // Play it out with the competent-player input.
+  for (int i = 0; i < 30 * 70 && app.fight().phase() == FightPhase::Fight; ++i) {
+    Input in;
+    if (!app.fight().demoInput(in)) break;
+    app.tick(1.0f / 30.0f, in);
+  }
+  check(app.fight().phase() != FightPhase::Fight, "it ends");
+  const int coinsBefore = static_cast<int>(app.wallet().coins);
+  check(coinsBefore == 0, "and nothing has been paid while the result is on screen");
+
+  const uint32_t hits = app.fight().hits();
+  const bool won = app.fight().phase() == FightPhase::Won;
+  press();                                   // acknowledge the result
+  check(app.screen() == Screen::Result, "the press moves to the payout");
+  const uint32_t expected = hits * 4u + (won ? 30u : 0u);
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "the score is what she did (%u hits -> %u)", hits,
+                static_cast<unsigned>(expected));
+  check(app.lastScore() == expected, msg);
+  std::snprintf(msg, sizeof msg, "and it paid (%u coins, was %d)",
+                static_cast<unsigned>(app.award().coins), coinsBefore);
+  check(app.award().coins > 0, msg);
+  // A win first thing in the day, with a happy rat, measured 29; a repeat visit
+  // 19. The band is what stops this drifting into "one fight pays for the bow".
+  std::snprintf(msg, sizeof msg, "and the pay is in the band the other games use (%u)",
+                static_cast<unsigned>(app.award().coins));
+  check(app.award().coins >= 10 && app.award().coins <= 40, msg);
+  check(app.wallet().coins == app.award().coins, "the wallet moved by exactly that");
+
+  press();                                   // leave the result
+  check(app.screen() == Screen::Menu, "the result goes back to the menu, not the game list");
+}
+
 void testTheClockIsACountdown() {
   section("fight: the clock counts down where the player is looking");
 
@@ -4511,6 +4574,7 @@ int main() {
   testTheFightSurvivesSillyInput();
   testCalvinFightsBack();
   testEachHitSoundsLikeItself();
+  testTheFightPaysCoins();
   testTheClockIsACountdown();
   testBeingHitShowsOnHer();
   testNoLoosePixelsOnTheFighters();

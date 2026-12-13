@@ -612,9 +612,17 @@ void App::activate() {
       break;
 
     case Screen::Result:
-      // Back to the game list, so playing again is one press away.
-      screen_ = Screen::Games;
-      sel_ = gameSlot_;
+      if (runWasFight_) {
+        // Back to the menu with the cursor on Fight!, so another round is one
+        // press away and the player is not dumped in the games list.
+        screen_ = Screen::Menu;
+        sel_ = kFightMenuItem;
+        runWasFight_ = false;
+      } else {
+        // Back to the game list, so playing again is one press away.
+        screen_ = Screen::Games;
+        sel_ = gameSlot_;
+      }
       game_ = nullptr;
       sfx_ = Sfx::Blip;
       break;
@@ -747,6 +755,22 @@ void App::tickGame(float dt, const Input& in) {
   screen_ = Screen::Result;
 }
 
+void App::finishFight() {
+  const Fight& f = fight_;
+  lastScore_ = f.score();
+  // The fight has no best-score slot: save::kMaxGames is 8 and there are exactly
+  // eight minigames. Paying it through the session is fine - the session has its
+  // own limit of 32 ids and a persisted mask - but there is nowhere to record a
+  // best, so the result screen simply does not claim one.
+  newBest_ = false;
+  award_ = session_.award(kFightGameId, lastScore_, pet_, wallet_);
+  sfx_ = award_.coins > 0 ? Sfx::Win : Sfx::Lose;
+  dirty_ = true;
+  runWasFight_ = true;
+  game_ = nullptr;
+  screen_ = Screen::Result;
+}
+
 void App::tick(float dt, const Input& in) {
   if (dt <= 0.0f) dt = 0.001f;
 
@@ -796,7 +820,20 @@ void App::tick(float dt, const Input& in) {
   if (screen_ == Screen::Fight) {
     // Out is only offered when a round is not being played: left is how you walk
     // in a fight, so a held-left back would quit every time you retreat.
-    if (fight_.phase() != FightPhase::Fight) handleBack(dt, in);
+    if (fight_.phase() != FightPhase::Fight) {
+      handleBack(dt, in);
+      if (screen_ != Screen::Fight) return;
+      // A press here used to silently restart the fight, so a run that earned
+      // nothing never said so and the coins the fight pays were never minted.
+      // Only a finished fight, not the title card: the press that starts a round
+      // is a press on a phase that is also "not Fight", and swallowing it left the
+      // toy sitting on "press to fight" forever.
+      const FightPhase ended = fight_.phase();
+      if ((ended == FightPhase::Won || ended == FightPhase::Lost) && in.pressed) {
+        finishFight();
+        return;
+      }
+    }
     if (screen_ == Screen::Fight) {
       fight_.update(in, dt);
       const Sfx fromFight = fight_.takeSfx();

@@ -243,6 +243,8 @@ class App {
   // music
   void tickMusic(float dt, const Input& in);
   void handleBack(float dt, const Input& in);
+  // Pays a finished fight through the session and moves to the result screen.
+  void finishFight();
   void requestSong(uint8_t index);
   char songNames_[kMaxSongs][kSongNameLength] = {};
   uint8_t songCount_ = 0;
@@ -251,6 +253,16 @@ class App {
   float gameClock_ = 0.0f;   // seconds into the current run
   Graveyard graves_;
   Fight fight_;
+  // Where the result screen goes back to: the menu for a fight, the game list for
+  // a minigame. Without this the fight dumped the player in the games list, which
+  // is not where they came from.
+  bool runWasFight_ = false;
+  // The menu entry "Fight!" and the session id the fight pays under. The id is 8,
+  // one past the eight minigames, which is inside the session's own limit of 32
+  // and outside the eight best-score slots that the save file carries.
+  static constexpr uint8_t kFightMenuItem = 10;
+  static constexpr uint8_t kFightGameId = 8;
+  uint8_t candyWon_ = 0;   // sweets from the bonus stage, for the result screen
   char ratName_[kGraveNameLength] = {0};
   bool gravesDirty_ = false;
   uint16_t ratsBorn_ = 1;

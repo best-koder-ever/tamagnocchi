@@ -210,6 +210,26 @@ Health is 170 each, a punch is 3, the smack is 26. The numbers were chosen by
 tuning against that measurement, not by feel: the first pass killed him in 8 s,
 and at 240 health every one of twelve seeds ran the full 45 s clock instead.
 
+## What a fight pays
+
+`Fight::score()` is hits × 4 plus 30 for the win, and it goes through the same
+`Session::award` every minigame uses: a coin per ten points, +50% the first fight
+of the day, + the rat's spirit percentage, inside the 300-a-day cap. Measured: a
+win scores **166**, which pays **28** coins first thing and **19** after that. A
+loss still scores from her hits, because she did fight.
+
+Two honest wrinkles:
+
+- **The fight has no best-score slot.** `save::kMaxGames` is 8 and there are
+  exactly eight minigames, so the best-score table is full. The payout works —
+  the session has its own limit of 32 ids and a persisted mask — but the result
+  screen never says "new best!", because there is nowhere to record one. A ninth
+  slot means a v3 save record.
+- **Nothing was paid at all before this.** The fight ended with a press that
+  silently restarted it, so a run that had earned coins minted none. The press now
+  goes to the payout screen, and leaving that screen returns to the menu with the
+  cursor on `Fight!` rather than dumping the player in the games list.
+
 ## Playing it without a board
 
 ```

@@ -139,6 +139,16 @@ class Fight {
   uint16_t hits() const { return hits_; }
   uint16_t foeSwings() const { return swings_; }
   bool endedOnClock() const { return endedOnClock_; }
+  // What the run is worth to Session::award, which pays a coin per ten points.
+  // Hits are the part she earned; the win bonus is paid for the whole fight, not
+  // for the last punch. The bonus stage adds its haul on top.
+  uint32_t score() const {
+    // 4 a hit rather than 5: at 5 plus a 40 bonus a good win scored 210, which
+    // paid 37 coins with the first-of-the-day and spirit multipliers - the top of
+    // the band and more than a minigame is worth for a fraction of the effort in
+    // coins per second. This lands a win on about 16 before multipliers.
+    return static_cast<uint32_t>(hits_) * 4u + (phase_ == FightPhase::Won ? 30u : 0u);
+  }
   // Which side of her the last landed punch came from: +1 he was to her right,
   // -1 to her left, 0 nothing has landed. She turns to face him, so both must
   // happen in a round - that is the whole point of the symmetric reach test.
