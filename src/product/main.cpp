@@ -764,14 +764,24 @@ void printState() {
     const tama::app::Fight& f = app.fight();
     static const char* const kPhase[] = {"title", "fight", "won", "lost"};
     // No %f: this core's printf has no float support, and it printed "clock=s".
-    Serial.printf("FIGHT phase=%s foe=%u/%u sis=%u/%u meter=%u combo=%u hits=%u clock=%u.%us\n",
-                  kPhase[static_cast<uint8_t>(f.phase())], static_cast<unsigned>(f.foeHealth()),
-                  static_cast<unsigned>(tama::app::kMaxHealth),
-                  static_cast<unsigned>(f.sisHealth()),
-                  static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.meter()),
-                  static_cast<unsigned>(f.combo()), static_cast<unsigned>(f.hits()),
-                  static_cast<unsigned>(f.roundLeft()),
-                  static_cast<unsigned>((f.roundLeft() - static_cast<int>(f.roundLeft())) * 10));
+    // Positions in tenths of a pixel, because this printf has no floats. They are
+    // here to be watched while playing: the fight's worst bug so far was her
+    // being teleported by a clamp that had no side test, and "she jumped" is much
+    // easier to prove when both positions are printed ten times a second.
+    Serial.printf(
+        "FIGHT phase=%s foe=%u/%u sis=%u/%u meter=%u combo=%u hits=%u swings=%u "
+        "at=%u.%u/%u.%u clock=%u.%us\n",
+        kPhase[static_cast<uint8_t>(f.phase())], static_cast<unsigned>(f.foeHealth()),
+        static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.sisHealth()),
+        static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.meter()),
+        static_cast<unsigned>(f.combo()), static_cast<unsigned>(f.hits()),
+        static_cast<unsigned>(f.foeSwings()),
+        static_cast<unsigned>(f.sisPosition()),
+        static_cast<unsigned>((f.sisPosition() - static_cast<int>(f.sisPosition())) * 10),
+        static_cast<unsigned>(f.foePosition()),
+        static_cast<unsigned>((f.foePosition() - static_cast<int>(f.foePosition())) * 10),
+        static_cast<unsigned>(f.roundLeft()),
+        static_cast<unsigned>((f.roundLeft() - static_cast<int>(f.roundLeft())) * 10));
   }
 }
 
