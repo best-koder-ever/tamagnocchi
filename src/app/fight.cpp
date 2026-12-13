@@ -43,21 +43,31 @@ constexpr uint8_t kSpecialDamage = 26;
 constexpr uint8_t kMeterPerHit = 12;
 // His only offence: a flail worth a sixtieth of her health. Weak on purpose -
 // he is a nuisance, not a boss.
-constexpr uint8_t kFoeSwipeDamage = 3;
+// The swipe he takes as he goes past is not a decoration: measured, it is where
+// most of his damage came from, because he is bolting for 43% of the round and
+// has only 13.6% of it free to do anything else. It is the hit-and-run that makes
+// him a nuisance rather than a fleeing child.
+constexpr uint8_t kFoeSwipeDamage = 5;
 // The deliberate version: he plants his feet, winds up so the swing can be seen
 // coming, and lands it about half the time. Worth more than the swipe above so
 // that being hit by him registers on a 170-point bar.
-constexpr uint8_t kFoeHitDamage = 6;
+constexpr uint8_t kFoeHitDamage = 9;
 // Shorter than her 0.36 s punch cooldown on purpose: at a third of a second the
 // wind-up was interrupted by her next punch almost every time he started one, so
 // "being hit cancels his swing" quietly became "he never swings".
 constexpr float kFoeWindup = 0.18f;
 constexpr float kFoeReach = 30.0f;          // centre to centre, a little longer than hers
 // Between swings, in seconds. He is in punching distance most of the round, so
-// the cooldown is the only thing pacing him: five or six swings a round, two or
-// three of which land, is "fights back, but weakly, once in a while".
-constexpr float kFoeAttackCoolFast = 4.5f;
-constexpr float kFoeAttackCoolSlow = 6.5f;
+// the cooldown is the only thing pacing him. The first pass of the second round
+// of work was 4.5-6.5 s, which measured 3-4 swings and 36 of her 170 health gone:
+// too polite. This is roughly twice as often.
+constexpr float kFoeAttackCoolFast = 2.2f;
+constexpr float kFoeAttackCoolSlow = 3.2f;
+// How long he is willing to wait for her to leave an opening before he swings
+// anyway, in seconds past the end of his cooldown.
+constexpr float kFoePatience = 0.8f;
+// How far he gives ground after landing one, in seconds of his walking speed.
+constexpr float kFoeBackOff = 0.35f;
 
 const char* const kWords[] = {"WHAM!", "BONK!", "POW!", "OOPS!", "THWAP!", "BOP!"};
 constexpr uint8_t kWordCount = sizeof(kWords) / sizeof(kWords[0]);
@@ -472,7 +482,7 @@ void Fight::tickFoe(float dt) {
       sisMood_ = Sis::Annoyed;
       comicWord(sisX_ + 4.0f, 88.0f);
       queued_ = Sfx::Bonk;
-      foeSwipe_ = 1.3f;
+      foeSwipe_ = 0.9f;
     }
 
     // While he is in the air the arc *is* the movement. Steering him mid-jump
@@ -529,13 +539,17 @@ void Fight::tickFoe(float dt) {
     if (foeWindup_ <= 0.0f) {
       ++swings_;
       const float reach = foeX_ - sisX_;
-      if (fabsf(reach) < kFoeReach && range01() < 0.45f) {
+      if (fabsf(reach) < kFoeReach && range01() < 0.6f) {
         sisHealth_ =
             static_cast<uint8_t>(sisHealth_ > kFoeHitDamage ? sisHealth_ - kFoeHitDamage : 0);
         sisHurtFlash_ = 0.25f;
         sisMood_ = Sis::Annoyed;
         comicWord(sisX_ + 6.0f, 92.0f);
         queued_ = Sfx::Bonk;
+        // ...and then he gets out of range. Standing still after landing one is
+        // what made him lose every exchange: she answered on the same beat.
+        foeVx_ = (foeX_ >= sisX_ ? 1.0f : -1.0f) * kFoeWalkSpeed * 1.8f;
+        foeDecision_ = kFoeBackOff;
       } else {
         foeMood_ = Foe::Laugh;   // swung at the air, and thinks that is funny
       }
@@ -545,7 +559,15 @@ void Fight::tickFoe(float dt) {
     return;
   }
 
-  if (foeAttackCool_ <= 0.0f && foeY_ <= 0.0f && fabsf(foeX_ - sisX_) < kFoeReach) {
+  // Smarter in one specific way, and the only way that fits a 6-year-old: he
+  // waits for her to be recovering from her own punch. She cannot answer while
+  // `punchCooldown_` is running, so that is when he commits. After kFoePatience
+  // seconds of not getting that opening he takes the swing anyway, which is what
+  // keeps a player who never punches from being unattackable.
+  const bool sheIsRecovering = punchCooldown_ > 0.0f;
+  const bool impatient = foeAttackCool_ < -kFoePatience;
+  if (foeAttackCool_ <= 0.0f && (sheIsRecovering || impatient) && foeY_ <= 0.0f &&
+      fabsf(foeX_ - sisX_) < kFoeReach) {
     foeWindup_ = kFoeWindup;
     foeVx_ = 0.0f;
     snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "HM!");

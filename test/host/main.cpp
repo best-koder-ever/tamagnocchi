@@ -2919,9 +2919,13 @@ void testCalvinFightsBack() {
   check(fewest >= 2, msg);
   std::snprintf(msg, sizeof msg, "and never becomes a slugger (highest %d in a round)", most);
   check(most <= 10, msg);
+  // Measured 81 of her 170 on average over twelve seeds when this was written.
+  // The floor is 55 so a future change that waters him down again is caught; the
+  // ceiling is not asserted here because "too hard" shows up as rounds she loses,
+  // and the round-length test already fails if the fight cannot be finished.
   std::snprintf(msg, sizeof msg, "and it lands: she loses %d health over %d rounds", hurtByHim,
                 rounds);
-  check(hurtByHim >= 20 * rounds, msg);
+  check(hurtByHim >= 55 * rounds, msg);
 }
 
 void testEachHitSoundsLikeItself() {

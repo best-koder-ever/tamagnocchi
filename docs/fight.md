@@ -60,12 +60,27 @@ be annoying, which is why he still spends most of his time dodging rather than
 hitting.
 
 **The swing.** One attack, and it has to be readable: he plants his feet and
-winds up for 0.18 s with a `HM!` over his head, then swings; 45% of them land, for
-6 of her 170. Between swings a 4.5–6.5 s cooldown, so **three or four a round**,
-two of which land — measured over twelve seeds, she finishes a round on about 134
-of 170, and it used to be 145. Being punched cancels the wind-up, which is why
-the wind-up is shorter than her 0.36 s punch cooldown: at a third of a second
-every swing was interrupted before it finished and he appeared never to attack.
+winds up for 0.18 s with a `HM!` over his head, then swings; 60% of them land, for
+9 of her 170. Between swings a 2.2–3.2 s cooldown. Being punched cancels the
+wind-up, which is why the wind-up is shorter than her 0.36 s punch cooldown: at a
+third of a second every swing was interrupted before it finished and he appeared
+never to attack. After landing one he gives ground for 0.35 s rather than standing
+in range to be answered, and he waits for her recovery — he commits while
+`punchCooldown_` is running, and only takes the swing without that opening after
+0.8 s of impatience.
+
+**Where his damage actually comes from.** A frame trace of twelve rounds split
+his time: **bolting 43%, stunned 25%, out of puff 14%, able to act 13.6%**. Half
+his round is spent running — which is the chase, and wanted — so his offence
+cannot come from standing and trading. It comes from the swipe he takes as he
+goes past: 5 of her health, on a 0.9 s cooldown, whenever the chase brings him
+within 24 px of her. That is the hit-and-run that makes him a nuisance rather
+than a fleeing child, and it is where most of her damage comes from.
+
+Measured over twelve seeds, twice: **37** of her 170 lost with the polite version
+(3–4 swings, swipe worth 3), **81** with this one, worst case 96 — she still wins
+every round, in 36–41 s. The band test asserts at least 55 a round so a future
+change cannot water him down again by accident.
 
 Two bugs made him look like a punching bag that never fought:
 
@@ -124,10 +139,10 @@ which is the standard rule and fills slivers properly, and
 `testNoLoosePixelsOnTheFighters` counts pixels that touch nothing: zero for
 Calvin in all six moods, and at most one for Aurora (a lash tip).
 
-He fights back weakly: the telegraphed swing is worth 6 of her 170, and a swipe as
-he runs past is worth 3. Across twelve seeds of a competent player, **36** health
-goes on average (it was 25 before the swing existed) and she wins every time, in
-34–37 s. When one lands it draws an impact star round her head —
+He fights back: the telegraphed swing is worth 9 of her 170, and a swipe as he runs
+past is worth 5. Across twelve seeds of a competent player **81** health goes on
+average — 37 before he was made harder — and she still wins every time, in 36–41 s,
+finishing on about half her bar. When one lands it draws an impact star round her head —
 which it did not, ever: `sisHurtFlash_` was set on each of his hits and then
 decremented and never drawn, so his punches took health off on the other panel and
 did nothing on the one the player is watching. `testBeingHitShowsOnHer` counts the
