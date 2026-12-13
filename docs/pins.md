@@ -63,7 +63,7 @@ part, move it into the table above when it is soldered.
 | GP4 / GP5 | sensor I2C | IMU, light sensor, barometer share it |
 | GP10 | NeoPixel data | PIO driven - was GP8 before the backlight claimed it |
 | GP11 / GP23 | IR LED / IR receiver | later, two pets meeting |
-| GP14, GP24 | spare | buttons, buzzer, whatever comes next |
+| GP24 | spare | buttons, buzzer, whatever comes next. **GP14 is not free** - it is the card's `SCK` above, and this row used to claim it |
 
 | S3 | Used by | Note |
 | --- | --- | --- |
