@@ -275,6 +275,15 @@ balance measurements and the performance notes are in [docs/fight.md](docs/fight
 - Tuned against a measurement: a competent player wins in 27-32 s across twelve
   seeds, so a human lands in the 30-45 s the brief asked for.
 
+### The chase
+
+He is slow enough to walk down, and five punches send him running at twice her
+speed for three seconds. A punch that lands after he has got clear ends the run,
+and then he is out of puff and hittable - which is the reward for the chase and
+the reason running away is not just a wait. Measured with the chase in place: a
+competent player wins in 27-35 s, spends about 40% of the round chasing, and takes
+21-45 damage of 170 from his flails. `testCalvinRunsAway`.
+
 ### The second pass, from playing it
 
 - She turned to face him and the reach test looks both ways. It only looked right

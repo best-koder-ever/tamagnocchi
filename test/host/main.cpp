@@ -2521,7 +2521,7 @@ void testTheFight() {
   press.pressed = true;
   fight.update(press, 1.0f / 30.0f);
   check(fight.phase() == FightPhase::Fight, "one press starts the round");
-  check(fight.foeHealth() == 240, "Calvin starts on full health");
+  check(fight.foeHealth() == tama::app::kMaxHealth, "Calvin starts on full health");
   check(fight.meter() == 0, "with an empty special meter");
 
   // Out of range: they start a screen apart, so the first punch of a round is a
@@ -2623,12 +2623,16 @@ void testARoundIsARound() {
 
   // Whatever side he ends up on, the punches land. When the reach test only
   // looked to the right, a player who had walked past Calvin punched the air at
-  // point-blank range and the round stretched out; the giveaway was a spread of
-  // 10 s to 40 s across seeds for the same player. She turns to face him now, so
-  // the same player gets the same round.
-  std::snprintf(msg, sizeof msg, "the same player gets the same round (%.1f s spread)",
+  // point-blank range; the giveaway was a round that was ten seconds or the whole
+  // clock and nothing in between.
+  //
+  // Since he bolts, some spread is the game: how long a round takes now depends
+  // on how the chases go, and a chase that always went the same way would be a
+  // script rather than a fight. The band is wide enough to allow that and narrow
+  // enough to catch a round that has stopped being a round.
+  std::snprintf(msg, sizeof msg, "a round is a round whatever side he is on (%.1f s spread)",
                 worst - best);
-  check(worst - best < 6.0f, msg);
+  check(worst - best < 16.0f, msg);
 
   // ... and every one of those punches landed on whichever side he happened to
   // be, because she turns. The old reach test only looked right: a punch at a
@@ -2653,6 +2657,99 @@ void testARoundIsARound() {
   }
   check(hitRight, "she lands punches on a brother to her right");
   check(hitLeft, "and on a brother to her left, because she turns to face him");
+}
+
+// The chase is the game now: he is slow enough to walk down, a few punches send
+// him running, and a punch that lands *after he has got clear* ends the run. Three
+// separate bugs lived in that sentence when it was first written, all of them
+// invisible in the source and obvious in a frame trace:
+//   - the spring was overwritten by the ordinary knock-back, so he bolted from a
+//     standstill;
+//   - steering him every frame also steered the leap, so he bounced in place;
+//   - the "he cannot walk through her" clamp caught him at hip height, stopping
+//     the run dead 16 px from where it started.
+void testCalvinRunsAway() {
+  section("fight: he bolts, and catching him is the point");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  Fight fight;
+  fight.begin(3);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+
+  // Play like a person until he goes.
+  int frames = 0;
+  while (!fight.foeBolting() && fight.phase() == FightPhase::Fight && frames < 30 * 40) {
+    Input in;
+    if (!fight.demoInput(in)) break;
+    fight.update(in, 1.0f / 30.0f);
+    ++frames;
+  }
+  check(fight.foeBolting(), "a few punches and he runs");
+  const uint16_t hitsWhenHeRan = fight.hits();
+  check(hitsWhenHeRan >= tama::app::kHitsToBolt, "after the promised number of them");
+
+  // He is faster than she can walk, or there is nothing to chase.
+  check(fight.foeBoltSpeed() > 62.0f, "he is quicker than her walking speed");
+
+  // The run has to move him. A bolt that is spent bouncing in a corner is the
+  // bug this test was written for.
+  const float startX = fight.foePosition();
+  for (int i = 0; i < 9; ++i) fight.update(Input{}, 1.0f / 30.0f);
+  const float moved = fabsf(fight.foePosition() - startX);
+  char msg[96];
+  std::snprintf(msg, sizeof msg, "and he actually leaves (%.0f px in 0.3 s)",
+                static_cast<double>(moved));
+  check(moved > 10.0f, msg);
+
+  // Still going after the grace window, which is what makes it a chase rather
+  // than a twitch: she is punching him the whole time.
+  float boltTime = 0.3f;
+  frames = 0;
+  while (fight.foeBolting() && frames < 30 * 10) {
+    Input in;
+    if (!fight.demoInput(in)) break;
+    fight.update(in, 1.0f / 30.0f);
+    ++frames;
+    boltTime += 1.0f / 30.0f;
+  }
+  std::snprintf(msg, sizeof msg, "a bolt lasts longer than a twitch (%.1f s)",
+                static_cast<double>(boltTime));
+  check(boltTime > tama::app::kBoltGrace + 0.2f, msg);
+
+  // It ends one of two ways: she caught him, or he ran out of puff. Either way
+  // he is standing still and hittable afterwards, which is the player's reward.
+  std::snprintf(msg, sizeof msg, "and it ends with him out of puff (%.2f s left)",
+                static_cast<double>(fight.foeStamina()));
+  check(fight.foeStamina() > 0.0f, msg);
+
+  // A bolt that nobody interrupts runs out on its own and still leaves him tired.
+  {
+    Fight idle;
+    idle.begin(9);
+    Input go;
+    go.pressed = true;
+    idle.update(go, 1.0f / 30.0f);
+    int guard = 0;
+    while (!idle.foeBolting() && idle.phase() == FightPhase::Fight && guard < 30 * 40) {
+      Input in;
+      if (!idle.demoInput(in)) break;
+      idle.update(in, 1.0f / 30.0f);
+      ++guard;
+    }
+    // now stop hitting him entirely and let the clock eat the bolt
+    int quiet = 0;
+    while (idle.foeBolting() && quiet < 30 * 10) {
+      idle.update(Input{}, 1.0f / 30.0f);
+      ++quiet;
+    }
+    check(!idle.foeBolting(), "a bolt runs out on its own");
+    check(idle.foeStamina() > 0.0f, "and he is out of puff either way");
+  }
 }
 
 void testTheFightRestarts() {
@@ -2683,7 +2780,7 @@ void testTheFightRestarts() {
   const FightPhase ended = fight.phase();
   fight.update(start, 1.0f / 30.0f);
   check(fight.phase() == FightPhase::Fight, "a press after the result starts a new round");
-  check(fight.foeHealth() == 240 && fight.sisHealth() == 240,
+  check(fight.foeHealth() == tama::app::kMaxHealth && fight.sisHealth() == tama::app::kMaxHealth,
         "with everybody back on full health");
   check(fight.meter() == 0 && fight.hits() == 0, "and the meter and the counters reset");
   (void)ended;
@@ -3946,6 +4043,7 @@ int main() {
   testTheHudSkipIsInvisible();
   testARoundIsARound();
   testTheFightRestarts();
+  testCalvinRunsAway();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();
   testFlashIdentity();

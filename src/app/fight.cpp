@@ -36,13 +36,12 @@ constexpr float kPunchReach = 26.0f;   // centre to centre
 constexpr float kPunchWindow = 0.13f;  // how long the fist is out and dangerous
 constexpr float kPunchCooldown = 0.36f;
 constexpr float kRoundSeconds = 45.0f;
-// Enough that a round is a fight and not a spelling test: at three damage a
-// punch and roughly one and a half punches a second, 150 is about half a minute
-// of actually connecting, which is the target.
-constexpr uint8_t kMaxHealth = 240;
 constexpr uint8_t kPunchDamage = 3;
 constexpr uint8_t kSpecialDamage = 26;
 constexpr uint8_t kMeterPerHit = 12;
+// His only offence: a flail worth a sixtieth of her health. Weak on purpose -
+// he is a nuisance, not a boss.
+constexpr uint8_t kFoeSwipeDamage = 3;
 
 const char* const kWords[] = {"WHAM!", "BONK!", "POW!", "OOPS!", "THWAP!", "BOP!"};
 constexpr uint8_t kWordCount = sizeof(kWords) / sizeof(kWords[0]);
@@ -125,6 +124,11 @@ void Fight::begin(uint32_t seed) {
   foeSquash_ = 1.0f;
   foeStun_ = 0.0f;
   foeDizzy_ = 0.0f;
+  foeBolt_ = 0.0f;
+  foeTired_ = 0.0f;
+  foeLeapCool_ = 0.0f;
+  foeSwipe_ = 0.0f;
+  hitsSinceBolt_ = 0;
   foeTaunt_ = 0.0f;
   foeBounce_ = 0.0f;
   foeDecision_ = 0.6f;
@@ -187,7 +191,8 @@ void Fight::punch(bool special) {
     } else {
       // a whiffed special still costs the meter, or there would be no reason to
       // time it
-      comicWord(sisX_ + 18.0f, 80.0f);
+      // MISS! and nothing else: this used to call comicWord() first and then
+      // overwrite the ring slot, so a whiff announced WHAM! and MISS! together.
       snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "MISS!");
       words_[nextWord_].x = sisX_ + 16.0f;
       words_[nextWord_].y = 104.0f;
@@ -223,14 +228,73 @@ void Fight::hitFoe(uint8_t damage, float push) {
   comboTime_ = 0.9f;
   if (combo_ < 99) ++combo_;
 
-  foeVx_ = push;
-  if (damage >= kSpecialDamage) {
-    foeVy_ = 90.0f;   // the special launches him
+  // A punch that lands while he is running does not stop him. A stun here froze
+  // the chase solid: she punched on a quarter-second beat during the grace
+  // window, so each hit put him back in 0.34 s of stun and he stood still through
+  // the whole bolt. Clipping him costs him health and keeps him going, which is
+  // what makes the chase a chase.
+  const bool stillRunning = foeBolt_ > 0.0f;
+  if (!stillRunning) {
+    foeVx_ = push;
+    if (damage >= kSpecialDamage) {
+      foeVy_ = 90.0f;   // the special launches him
+    }
+    foeStun_ = 0.34f;
+    foeSquash_ = 1.35f;
+    // The face is the joke: always the most extreme reaction, never a small wince.
+    foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
+  } else if (damage >= kSpecialDamage) {
+    foeVy_ = 90.0f;
   }
-  foeStun_ = 0.34f;
-  foeSquash_ = 1.35f;
-  // The face is the joke: always the most extreme reaction, never a small wince.
-  foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
+
+  // Bolting is decided here, at the end, so it can overwrite the ordinary
+  // knock-back and the stun. Before, it was set first and then trampled: the
+  // bolt opened with him standing still for half a second, which the frame trace
+  // showed plainly.
+  if (foeBolt_ > kBoltSeconds - kBoltGrace) {
+    // Inside the grace window he is still springing clear: the punch hurts, but
+    // it cannot end the bolt. Without this he bolts from arm's length - she just
+    // punched him, so she is in arm's length - and the next punch lands before
+    // the chase starts.
+  } else if (foeBolt_ > 0.0f) {
+    // Caught him mid-bolt. The reward for the chase, and what stops the running
+    // away from being something the player just waits out.
+    foeBolt_ = 0.0f;
+    foeTired_ = kFoeTiredSeconds;
+    snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "GOTCHA!");
+    words_[nextWord_].x = foeX_;
+    words_[nextWord_].y = 66.0f;
+    words_[nextWord_].age = 0.0f;
+    words_[nextWord_].life = 0.8f;
+    nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
+  } else if (++hitsSinceBolt_ >= kHitsToBolt) {
+    hitsSinceBolt_ = 0;
+    foeBolt_ = kBoltSeconds;
+    foeLeapCool_ = 0.0f;
+    // He is not being knocked back, he is leaving.
+    const float away = foeX_ >= sisX_ ? 1.0f : -1.0f;
+    const float room = away > 0.0f ? kArenaRight - foeX_ : foeX_ - kArenaLeft;
+    // Up and over. The spring is steeper than it is long on purpose: at 150 px/s
+    // across he reached her while still only 18 px up, the "he cannot walk
+    // through her" clamp caught him, and he stopped dead 16 px to her left with
+    // his velocity zeroed - which is what the frame trace showed.
+    foeVx_ = (room > 24.0f ? away : -away) * 110.0f;   // away, unless away is a wall
+    foeVy_ = 230.0f;
+    foeStun_ = 0.0f;
+    // A taunt that was already running held him for half a second before the run
+    // started: the taunt branch returns before the bolt branch does anything.
+    foeTaunt_ = 0.0f;
+    foeDizzy_ = 0.0f;
+    foeSquash_ = 1.0f;
+    foeMood_ = Foe::Shocked;
+    snprintf(words_[nextWord_].text, sizeof words_[nextWord_].text, "%s", "ZOOM!");
+    words_[nextWord_].x = foeX_;
+    words_[nextWord_].y = 62.0f;
+    words_[nextWord_].age = 0.0f;
+    words_[nextWord_].life = 0.7f;
+    nextWord_ = static_cast<uint8_t>((nextWord_ + 1) % kMaxComicWords);
+    queued_ = Sfx::Boing;
+  }
   meter_ = static_cast<uint8_t>(meter_ + kMeterPerHit > 100 ? 100 : meter_ + kMeterPerHit);
   queued_ = damage >= kSpecialDamage ? Sfx::Bonk : Sfx::Punch;
 }
@@ -282,7 +346,7 @@ void Fight::tickFoe(float dt) {
   }
 
   if (foeDizzy_ > 0.0f) foeDizzy_ -= dt;
-  if (foeTaunt_ > 0.0f) {
+  if (foeTaunt_ > 0.0f && foeBolt_ <= 0.0f) {
     foeVx_ = 0.0f;
     foeTaunt_ -= dt;
     foeMood_ = Foe::Laugh;
@@ -299,8 +363,10 @@ void Fight::tickFoe(float dt) {
   if (foeX_ < kArenaLeft) { foeX_ = kArenaLeft; foeVx_ = 0.0f; }
   if (foeX_ > kArenaRight) { foeX_ = kArenaRight; foeVx_ = 0.0f; }
   // He cannot walk through her either, but he can leap over her: that is the one
-  // way out of a corner, and it is funnier than being trapped.
-  if (foeY_ < 26.0f) {
+  // way out of a corner, and it is funnier than being trapped. A bolt is the
+  // exception - he is crossing over the top of her, and the clamp below caught him
+  // at hip height and stopped the whole chase dead.
+  if (foeY_ < 26.0f && foeBolt_ <= 0.0f) {
     const float minGap = 16.0f;
     if (foeX_ > sisX_ - minGap && foeX_ < sisX_ && foeVx_ < 0.0f) {
       foeX_ = sisX_ - minGap;
@@ -319,6 +385,65 @@ void Fight::tickFoe(float dt) {
       foeY_ = 0.0f;
       foeVy_ = 0.0f;
     }
+  }
+
+  if (foeLeapCool_ > 0.0f) foeLeapCool_ -= dt;
+  if (foeSwipe_ > 0.0f) foeSwipe_ -= dt;
+
+  // Bolting is not a decision, it is an emergency. He runs flat out away from
+  // her; when away is a wall he goes over her head instead, which is the only
+  // way out of a 96 px arena. A punch that lands after the grace window ends it.
+  if (foeBolt_ > 0.0f) {
+    foeBolt_ -= dt;
+    foeMood_ = Foe::Shocked;
+
+    // A swipe as he goes past: he is not a threat, he is a nuisance.
+    if (foeSwipe_ <= 0.0f && fabsf(foeX_ - sisX_) < 24.0f && sisHealth_ > 0) {
+      sisHealth_ =
+          static_cast<uint8_t>(sisHealth_ > kFoeSwipeDamage ? sisHealth_ - kFoeSwipeDamage : 0);
+      sisHurtFlash_ = 0.2f;
+      sisMood_ = Sis::Annoyed;
+      comicWord(sisX_ + 4.0f, 88.0f);
+      queued_ = Sfx::Bonk;
+      foeSwipe_ = 1.3f;
+    }
+
+    // While he is in the air the arc *is* the movement. Steering him mid-jump
+    // was what made every bolt a bounce in place against a wall.
+    if (foeY_ <= 0.0f) {
+      const float away = foeX_ >= sisX_ ? 1.0f : -1.0f;
+      const bool roomAway = (away > 0.0f && foeX_ < kArenaRight - 8.0f) ||
+                            (away < 0.0f && foeX_ > kArenaLeft + 8.0f);
+      const bool tooClose = fabsf(foeX_ - sisX_) < 22.0f;
+      if (roomAway && !tooClose) {
+        foeVx_ = away * kFoeBoltSpeed;
+      } else if (foeLeapCool_ <= 0.0f) {
+        // 190 up reaches 43 px, clear of the 30 px a punch can reach.
+        foeVy_ = 230.0f;
+        foeVx_ = -away * 118.0f;
+        foeLeapCool_ = 0.9f;
+        queued_ = Sfx::Boing;
+      } else {
+        // Cornered with the hop still on cooldown. This is the window the whole
+        // chase exists to earn.
+        foeVx_ = 0.0f;
+      }
+    }
+    if (foeBolt_ <= 0.0f) {
+      // Out of puff even if she never caught him: he stands and heaves, which is
+      // the window a player who gave up the chase still gets.
+      foeTired_ = kFoeTiredSeconds;
+      foeMood_ = Foe::Upset;
+    }
+    return;
+  }
+
+  // Out of puff, and a sitting duck for the same reason being tired is funny.
+  if (foeTired_ > 0.0f) {
+    foeTired_ -= dt;
+    foeVx_ = 0.0f;
+    foeMood_ = Foe::Upset;
+    return;
   }
 
   foeDecision_ -= dt;
@@ -373,7 +498,9 @@ void Fight::tickFoe(float dt) {
   // between the player and a ten-second knockout, so it is deliberately the
   // biggest number in his behaviour.
   const float dir = gap < 30.0f ? -1.0f : (gap > 52.0f ? 1.0f : (roll < 0.5f ? 1.0f : -1.0f));
-  foeVx_ = dir * 54.0f;
+  // A slow shuffle, not a sprint: he has to be walk-downable or there is nothing
+  // to chase. The speed he gets is the bolt, and he only gets it after a few hits.
+  foeVx_ = dir * kFoeWalkSpeed;
   if (foeX_ < kArenaLeft) foeX_ = kArenaLeft;
   if (foeX_ > kArenaRight) foeX_ = kArenaRight;
 }
@@ -577,6 +704,20 @@ void Fight::drawArena(gfx::Canvas& c) const {
     return;
   }
 
+  // Speed lines. A 50 px cartoon on a 128 px panel cannot read as fast on its
+  // own, so the speed is drawn behind him: three bright dashes trailing the way
+  // he came from.
+  if (foeBolt_ > 0.0f) {
+    const float dir = foeVx_ >= 0.0f ? -1.0f : 1.0f;
+    for (int i = 0; i < 3; ++i) {
+      const int16_t len = static_cast<int16_t>(8 + i * 4);
+      const int16_t y = static_cast<int16_t>(kGroundY - 7 - i * 8 + shakeY);
+      const int16_t x0 = dir < 0.0f ? static_cast<int16_t>(foeX_ + 9 + i * 3)
+                                    : static_cast<int16_t>(foeX_ - 9 - i * 3 - len);
+      c.hLine(x0, y, len, i == 1 ? kAccent : kDim);
+    }
+  }
+
   // Fighters. Aurora is drawn second so her fist lands in front of him.
   CalvinPose foe;
   foe.scale = kFighterScale;
@@ -690,6 +831,7 @@ uint32_t Fight::hudSignature() const {
   for (const char* p = hint(); *p != '\0'; ++p) {
     mix(static_cast<uint32_t>(static_cast<uint8_t>(*p)));
   }
+  mix(foeBolt_ > 0.0f ? 1u : 0u);
   return h;
 }
 
@@ -742,7 +884,13 @@ void Fight::drawHud(gfx::Canvas& c) const {
     centred(c, buf, 64, 126, kGood, 2);
   }
 
-  centred(c, hint(), 64, 144, kDim, 2);
+  // The one moment the player needs a word: he has bolted and the game is now a
+  // chase. Same row as the hint, in the accent colour, because it replaces it.
+  if (foeBolt_ > 0.0f) {
+    centred(c, "catch him!", 64, 144, kAccent, 2);
+  } else {
+    centred(c, hint(), 64, 144, kDim, 2);
+  }
 }
 
 }  // namespace app

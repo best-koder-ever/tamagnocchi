@@ -24,7 +24,7 @@ The toy has a stick and one button, so everything is on those:
 
 | Input | Does |
 | --- | --- |
-| stick left/right | walk (the fighters block each other; he can leap over her) |
+| stick left/right | walk — and chase, because he does not stay put (the fighters block each other; he can leap over her) |
 | stick up/down | nothing, on purpose |
 | button tap | punch |
 | button held | punch again as fast as the cooldown allows |
@@ -51,15 +51,46 @@ broken hit test and it was one.
 
 ## Calvin
 
-Six cases of behaviour, chosen every 0.4–0.9 s: taunt, hop, flail, shuffle
-closer, shuffle away, leap over her. He is not trying to win; he is trying to be
-annoying, which is why he taunts more often than he attacks. His whole personality
-is a deterministic function of the seed, so a test can replay a match exactly.
+The fight is a **chase with pauses**, not a punching bag. It has two gears.
 
-He **leaps over Aurora when cornered**. Without that the player can pin him
-against a wall and punch until the clock runs out, and the first tuning pass
-produced either a ten-second knockout or a forty-second stalemate with nothing in
-between.
+**Slow.** Six cases of behaviour, chosen every 0.4–0.9 s: taunt, hop, flail,
+shuffle closer, shuffle away, leap over her. He shuffles at 26 px/s against her
+62, so he can simply be walked down. He is not trying to win; he is trying to be
+annoying, which is why he taunts more often than he attacks.
+
+**Bolting.** Land five punches and he runs: 132 px/s, twice her walking speed, for
+3.2 s, with his face frozen in `Shocked` and three speed lines trailing him. The
+HUD stops saying `catch him!` for nothing. A punch that lands *after* the first
+half second ends the run, and then he is out of puff for 0.8 s and a sitting duck.
+That is the reward for the chase, and it is what stops the running away from being
+something the player just waits out.
+
+The first half second of a bolt is a grace window, because he bolts from arm's
+length — she just punched him, so she is in arm's length — and without it the next
+punch ended the chase before it began. Measured before the window existed: a bolt
+lasted **0.5 s** and moved him **9 px**. After: **2.2 s** and the full width of the
+arena.
+
+Three separate bugs hid in "he runs away", all invisible in the source and obvious
+in a frame trace:
+
+- the spring that starts a bolt was set before the ordinary knock-back, which then
+  overwrote it, so he bolted from a standstill;
+- the run steered him every frame, including mid-leap, so his jump went straight up
+  and he landed where he started;
+- the "he cannot walk through her" clamp caught him at hip height on the way past
+  and zeroed his velocity, stopping the run 16 px from where it began.
+
+`testCalvinRunsAway` now holds all three: a bolt has to last longer than the grace
+window, move him more than ten pixels in the first 0.3 s, and end with him out of
+puff.
+
+He fights back weakly: a flail worth 3 health during the slow phase and a swipe as
+he runs past. Across ten seeds of a competent player, 21–45 of her 170 health goes
+and she wins every time.
+
+His whole personality is a deterministic function of the seed, so a test can
+replay a match exactly.
 
 ## The reactions
 

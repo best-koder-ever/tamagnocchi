@@ -764,9 +764,11 @@ void printState() {
     const tama::app::Fight& f = app.fight();
     static const char* const kPhase[] = {"title", "fight", "won", "lost"};
     // No %f: this core's printf has no float support, and it printed "clock=s".
-    Serial.printf("FIGHT phase=%s foe=%u/240 sis=%u/240 meter=%u combo=%u hits=%u clock=%u.%us\n",
+    Serial.printf("FIGHT phase=%s foe=%u/%u sis=%u/%u meter=%u combo=%u hits=%u clock=%u.%us\n",
                   kPhase[static_cast<uint8_t>(f.phase())], static_cast<unsigned>(f.foeHealth()),
-                  static_cast<unsigned>(f.sisHealth()), static_cast<unsigned>(f.meter()),
+                  static_cast<unsigned>(tama::app::kMaxHealth),
+                  static_cast<unsigned>(f.sisHealth()),
+                  static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.meter()),
                   static_cast<unsigned>(f.combo()), static_cast<unsigned>(f.hits()),
                   static_cast<unsigned>(f.roundLeft()),
                   static_cast<unsigned>((f.roundLeft() - static_cast<int>(f.roundLeft())) * 10));

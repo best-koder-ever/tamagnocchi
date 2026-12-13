@@ -52,6 +52,25 @@ enum class Sis : uint8_t {
 
 enum class FightPhase : uint8_t { Title, Fight, Won, Lost };
 
+// How Calvin behaves. He is slow enough to walk down until he panics, and then
+// he is not: the fight is a chase with pauses, not a punching bag.
+constexpr float kFoeWalkSpeed = 26.0f;    // his lazy shuffle, against her 62
+constexpr float kFoeBoltSpeed = 132.0f;   // faster than she can walk
+constexpr uint8_t kHitsToBolt = 5;        // "a couple of hits" and he is off
+constexpr float kBoltSeconds = 3.2f;
+// A bolt cannot be cancelled in its first moments. Without this he bolts from
+// arm's length - she just punched him, so she is in arm's length - and the next
+// punch lands 0.2 s later and the chase is over before it started. The window is
+// the leap: he springs clear, and from then on he is fair game.
+constexpr float kBoltGrace = 0.5f;
+constexpr float kFoeTiredSeconds = 0.8f;  // out of puff once he is caught
+
+// A round is about two thirds landing punches and one third chasing him, so this
+// is set from the measured rate rather than from the old trade-blows estimate: at
+// 240 every round ran into the forty-five second clock, which is the one thing
+// the brief rules out.
+constexpr uint16_t kMaxHealth = 170;
+
 // A comic word, floating up and out.
 struct ComicWord {
   char text[8] = {0};
@@ -123,6 +142,14 @@ class Fight {
   int8_t lastHitSide() const { return lastHitSide_; }
   float roundLeft() const { return roundLeft_; }
 
+  // Calvin bolts after a couple of punches: he is faster than she can walk, so
+  // the player has to chase him down, and a punch that lands while he is bolting
+  // ends it. Both facts are visible here so the tests can hold them.
+  bool foeBolting() const { return foeBolt_ > 0.0f; }
+  float foePosition() const { return foeX_; }
+  float foeStamina() const { return foeTired_; }
+  float foeBoltSpeed() const { return kFoeBoltSpeed; }
+
   // One line telling the player what to press, for the title and for the first
   // seconds of a round.
   const char* hint() const;
@@ -168,6 +195,11 @@ class Fight {
   float foeTaunt_ = 0.0f;
   float foeDecision_ = 0.0f;    // seconds until the next AI decision
   float foeBounce_ = 0.0f;      // a bounce off the floor, for the fly-back
+  float foeBolt_ = 0.0f;        // seconds left of "ran away, catch me"
+  float foeTired_ = 0.0f;       // seconds left of standing still and puffing
+  float foeLeapCool_ = 0.0f;    // so a cornered bolt does not become a pogo stick
+  uint8_t hitsSinceBolt_ = 0;
+  float foeSwipe_ = 0.0f;       // cooldown on his flail
   uint8_t foeHealth_ = 240;
   Foe foeMood_ = Foe::Smirk;
 
