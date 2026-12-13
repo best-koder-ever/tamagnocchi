@@ -1119,6 +1119,43 @@ changed: an unchanged frame pushes nothing, and a typical animated frame costs
 13.8 ms instead of 40.5 ms. If the wiring ever moves to a PCB, raising the clock
 is a one-line change.
 
+### What actually costs the frame (measured, not estimated)
+
+The assumption above - that the bus is the budget - was measured and it is
+wrong for this build. Timing each panel write and the drawing separately, with
+`SPLIT` on the serial console:
+
+| Screen | draw | panel A | panel B | tick | frame |
+| --- | --- | --- | --- | --- | --- |
+| home | 10.5 ms | 2.7 ms | 2.1 ms | 0.07 ms | 15.0 ms |
+| fight, before | 26.3 ms | 4.8 ms | 2.1 ms | 0.13 ms | 41 ms |
+
+**Drawing is two thirds of the frame, not the bus.** The bus is also not free in
+small pieces: an address window costs about **1.1 ms before a single pixel goes
+out**, so a panel written in two runs pays 2.2 ms for nothing. The fight was
+paying that twice a frame on panel A and once on panel B.
+
+The fight's 26 ms of drawing was mostly panel B, which changes about once a
+second - the clock, the health numbers, the meter - but was being drawn thirty
+times a second. `Fight::hudSignature()` now decides whether panel B would come
+out identical, and `App::drawMain` skips it if so. That one change took the fight
+from **41 ms to 21 ms** and the governor from level 3 (10 fps) back toward
+level 0 (30 fps). `testTheHudSkipIsInvisible` compares a skipped panel against a
+full redraw, frame by frame, and caught the one thing the signature missed - the
+hint line, which changes on its own schedule in the first seconds of a round.
+
+Two follow-ups, in order of value:
+
+1. **Every hit redraws both portraits**, because the expression is the joke. That
+   redraw frame lands at about 29 ms, right on the governor's 30 ms comfort
+   threshold, so mashing the button keeps nudging the ladder down. Caching each
+   portrait box (50x52, 5.2 kB) and blitting it when the mood has not changed
+   would make a clock-tick redraw nearly free.
+2. **`limb()` is 28% of the fight's drawing.** It stamps an outlined disc every
+   pixel along the limb - 42 rasterised ellipses for a 20 px arm. A capsule drawn
+   as one scan of its bounding box would do the same job in a fraction of the
+   calls.
+
 After formatting from the board (`pio run -e sdprep`) the volume reports
 **FAT32, 32 KiB clusters, 7497 MiB total, 7488 MiB free**. SdFat chose 32 KiB
 clusters for a volume this size; that is 8x more than the 4 KiB the card shipped

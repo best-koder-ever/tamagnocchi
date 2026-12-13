@@ -75,6 +75,13 @@ class Fight {
   void drawArena(gfx::Canvas& c) const;
   void drawHud(gfx::Canvas& c) const;
 
+  // Everything `drawHud` puts on the panel, boiled down to one number. The HUD
+  // changes about once a second - the clock ticks, health and the meter move on
+  // a hit - but the shell used to redraw it thirty times a second, and drawing
+  // panel B was half the cost of a fight frame. Equal signatures mean the panel
+  // would come out pixel for pixel the same, so it can be left alone.
+  uint32_t hudSignature() const;
+
   FightPhase phase() const { return phase_; }
   // The sound this frame produced, or Sfx::Count for silence. Drained by the
   // caller, so the audio layer stays outside the game.

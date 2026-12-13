@@ -129,6 +129,7 @@ uint16_t Panel::presentChanged(const gfx::Canvas& canvas, uint16_t maxRows) {
 void Panel::writeRows(const gfx::Canvas& canvas, int16_t y, int16_t rows) {
   if (rows <= 0) return;
   const uint32_t t0 = micros();
+  ++writes_;
   tft_.startWrite();
   tft_.setAddrWindow(0, y, canvas.width(), rows);
   // Full-width rows are contiguous, so the whole run goes in one call.

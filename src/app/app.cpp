@@ -910,6 +910,23 @@ void App::drawTop(gfx::Canvas& c) const {
 }
 
 void App::drawMain(gfx::Canvas& c) const {
+  // The fight HUD is drawn only when it would come out different. Drawing it
+  // thirty times a second was half the cost of a fight frame and the governor
+  // had dropped the whole game to ten frames a second to pay for it; the panel
+  // changes about once a second, so the pixels were never the problem. The
+  // buffer is part of the match: a different canvas has to be drawn in full.
+  if (screen_ == Screen::Fight) {
+    const uint32_t sig = fight_.hudSignature();
+    if (hudValid_ && hudScreen_ == screen_ && hudSig_ == sig && hudBuf_ == c.data()) {
+      return;
+    }
+    hudValid_ = true;
+    hudScreen_ = screen_;
+    hudSig_ = sig;
+    hudBuf_ = c.data();
+  } else {
+    hudValid_ = false;
+  }
   c.fill(kBg);
 
   switch (screen_) {

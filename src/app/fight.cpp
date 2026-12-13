@@ -646,32 +646,48 @@ void Fight::drawArena(gfx::Canvas& c) const {
 // panel B: the commentary
 // ---------------------------------------------------------------------------
 
+uint32_t Fight::hudSignature() const {
+  uint32_t h = 2166136261u;
+  const auto mix = [&h](uint32_t v) {
+    h ^= v;
+    h *= 16777619u;
+  };
+  mix(static_cast<uint32_t>(phase_));
+  mix(static_cast<uint32_t>(sisMood_));
+  mix(static_cast<uint32_t>(foeMood_));
+  mix(sisHealth_);
+  mix(foeHealth_);
+  mix(meter_);
+  mix(combo_);
+  // The same expression the clock text is built from, so the signature changes
+  // exactly when the digits do.
+  mix(static_cast<uint32_t>(roundLeft_ + 0.99f));
+  // The footer line changes on its own schedule - it tells the player what to
+  // press for the first seconds of a round and then stops - and missing it here
+  // left ten rows of the previous hint on the panel. Found by the test that
+  // compares a skipped panel against a full redraw.
+  for (const char* p = hint(); *p != '\0'; ++p) {
+    mix(static_cast<uint32_t>(static_cast<uint8_t>(*p)));
+  }
+  return h;
+}
+
 void Fight::drawHud(gfx::Canvas& c) const {
   c.fill(kBg);
 
-  // Portraits first, then everything outside their two boxes is wiped back to the
-  // background, then the frames and the labels go on top. A portrait is a crop of
-  // a whole character - head and shoulders in a 50x52 box - and without the wipe
-  // the shoulders ran down over the health numbers, under which the contrast
-  // guard measured 29 on white text. The title is drawn after the wipe for the
-  // same reason: her hair reached up into it.
   constexpr int16_t kPortraitY = 9;
   constexpr int16_t kPortraitH = 52;
   constexpr int16_t kPortraitW = 50;
   constexpr int16_t kPortraitB = 76;
+  // A portrait is a crop, and the clip box is what does the cropping: the whole
+  // figure is drawn and only the head and shoulders land on the panel. Before
+  // there was a clip, the shoulders were drawn and then wiped back off, which
+  // cost the difference between a calm frame and an overrun one.
+  c.setClip(2, kPortraitY, kPortraitW, kPortraitH);
   drawAuroraPortrait(c, 2, kPortraitY, sisMood_, 0.0f);
+  c.setClip(kPortraitB, kPortraitY, kPortraitW, kPortraitH);
   drawCalvinPortrait(c, kPortraitB, kPortraitY, foeMood_, 0.0f);
-  const auto wipe = [&](int16_t x, int16_t y, int16_t w, int16_t h) {
-    if (w > 0 && h > 0) c.rect(x, y, w, h, kBg);
-  };
-  for (int16_t x = 2; x < 128; x = static_cast<int16_t>(x + kPortraitB - 2)) {
-    wipe(x, 0, kPortraitW, kPortraitY);                        // above the box
-    wipe(x, static_cast<int16_t>(kPortraitY + kPortraitH), kPortraitW,
-         static_cast<int16_t>(160 - kPortraitY - kPortraitH));  // below it
-  }
-  wipe(0, kPortraitY, 2, kPortraitH);                          // outside edges
-  wipe(126, kPortraitY, 2, kPortraitH);
-  wipe(52, kPortraitY, kPortraitB - 52, kPortraitH);           // the gap between
+  c.clearClip();
   c.frameRect(2, kPortraitY, kPortraitW, kPortraitH, kDim);
   c.frameRect(kPortraitB, kPortraitY, kPortraitW, kPortraitH, kDim);
   centred(c, "big sis battle", 64, 2, kAccent, 1);

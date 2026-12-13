@@ -101,12 +101,20 @@ tuning against that measurement, not by feel: the first pass killed him in 8 s.
 ## Performance
 
 The heaviest screen in the toy: two animated characters, effects and a floating
-word list, all in the bottom 60 rows of a 160-row panel. On the board it holds
-the 30 fps budget (`p50 ≈ 34 ms`, governor level 2–3) and the governor's
-animation freeze does not affect the fight, because every position, squash and
-bounce is driven by `dt` rather than by the shared `anim` counter.
+word list on panel A, two portraits and a HUD on panel B.
 
-Changes made because of it: the sky is four flat bands instead of a 96-row
-lerped gradient (about 3 ms a frame, and the panels crush subtle ramps anyway),
-and the portraits on panel B are still pictures — animating them changed rows on
-that panel every frame and the push cost came out of the fight.
+It used to sit at `p50 ≈ 41 ms` with the governor at level 3, which is ten
+frames a second - it could not hold the budget at all. Measuring where the time
+went (`SPLIT` on the serial console) showed that the **bus was not the problem**:
+26 ms of the 41 was drawing, and half of that was panel B - the HUD, redrawn
+thirty times a second although it changes about once.
+
+So panel B is now drawn only when it would come out different
+(`Fight::hudSignature`), which took the frame to `p50 ≈ 21 ms` with the governor
+walking back up to level 0. See `docs/hardware.md` for the full table and the two
+remaining levers.
+
+Other changes made because of the cost: the sky is four flat bands instead of a
+96-row lerped gradient (about 3 ms a frame, and the panels crush subtle ramps
+anyway), the portraits on panel B are still pictures, and the portraits are
+drawn inside a clip box rather than drawn whole and wiped back off.

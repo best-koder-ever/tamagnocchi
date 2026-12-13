@@ -702,6 +702,18 @@ void drawTuneOverlay(tama::gfx::Canvas& c) {
   tama::gfx::drawText(c, "up/down offset", 4, 88, tama::gfx::rgb565(190, 255, 190), 1);
 }
 
+// Where the frame actually goes. The governor can only say which section wrote
+// last, and the pacing sleep that follows the frame makes that misleading - so
+// the two panel writes are timed directly. Without this, "the fight is slow" is
+// a guess about which of drawing, checksumming and SPI is responsible.
+uint64_t g_drawUs = 0;     // drawTop + drawMain
+uint64_t g_tickUs = 0;     // app.tick
+uint64_t g_spiAUs = 0;
+uint64_t g_spiBUs = 0;
+uint64_t g_rowsA = 0;
+uint64_t g_rowsB = 0;
+uint32_t g_panelFrames = 0;
+
 void printState() {
   static const char* const kSectionName[] = {"none", "sd", "spiA", "spiB", "phys", "audio"};
   Serial.printf("AUDIO blocks=%lu rate=%lu pwm=%lu\n",
@@ -716,6 +728,27 @@ void printState() {
                 static_cast<unsigned long>(g_gov.frames()),
                 static_cast<unsigned>(g_gov.level()),
                 kSectionName[static_cast<uint8_t>(g_gov.culprit())]);
+  if (g_panelFrames) {
+    Serial.printf("PANELS frames=%lu a=%luus/%lu rows b=%luus/%lu rows\n",
+                  static_cast<unsigned long>(g_panelFrames),
+                  static_cast<unsigned long>(g_spiAUs / g_panelFrames),
+                  static_cast<unsigned long>(g_rowsA / g_panelFrames),
+                  static_cast<unsigned long>(g_spiBUs / g_panelFrames),
+                  static_cast<unsigned long>(g_rowsB / g_panelFrames));
+    // The averages are over every frame since boot, so they must be read next
+    // to the governor's p50 rather than against one frame's time: mixing a
+    // lifetime average with one frame's g_lastFrameUs reported a 36 ms "other"
+    // that did not exist.
+    Serial.printf("SPLIT tick=%luus draw=%luus spiA=%luus spiB=%luus p50=%luus\n",
+                  static_cast<unsigned long>(g_tickUs / g_panelFrames),
+                  static_cast<unsigned long>(g_drawUs / g_panelFrames),
+                  static_cast<unsigned long>(g_spiAUs / g_panelFrames),
+                  static_cast<unsigned long>(g_spiBUs / g_panelFrames),
+                  static_cast<unsigned long>(g_gov.p50Us()));
+    Serial.printf("RUNS a=%lu b=%lu per frame\n",
+                  static_cast<unsigned long>(panels.a().writes() / g_panelFrames),
+                  static_cast<unsigned long>(panels.b().writes() / g_panelFrames));
+  }
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u spirit=%u spiritcoins=%u score=%u frame=%luus\n",
                 screenName(app.screen()), tama::stageName(app.pet().stage()),
@@ -913,7 +946,13 @@ bool handleSerial(tama::Input& in) {
       Serial.println("display tuning: left/right picks a panel, up cycles the row "
                      "offset, down flips it 180. Stops after 45 s idle.");
       return false;
-    case 'z': g_diag = !g_diag; Serial.printf("diagnostic %s\n", g_diag ? "on" : "off"); return false;
+    case 'z':
+      g_diag = !g_diag;
+      // The pattern is drawn straight onto the panel B canvas, behind the shell's
+      // back, so the HUD cache has to be told its pixels are gone.
+      app.forceRedraw();
+      Serial.printf("diagnostic %s\n", g_diag ? "on" : "off");
+      return false;
     case 'y': cycleRowOffset(); return false;   // whole-row corrections
     case 'x': cycleColOffset(); return false;
     case '[': nudge(0, -1); return false;
@@ -1124,7 +1163,9 @@ void loop() {
   float dt = lastTickUs == 0 ? 1.0f / 15.0f : (nowUs - lastTickUs) / 1e6f;
   lastTickUs = nowUs;
   if (dt > 0.25f) dt = 0.25f;   // a stall must not fast-forward the pet
+  const uint32_t tick0 = micros();
   app.tick(dt, in);
+  g_tickUs += micros() - tick0;
 
   // The app only names a sound; this is the only place that touches the pin.
   const tama::Sfx wanted = app.takeSfx();
@@ -1154,6 +1195,7 @@ void loop() {
   buzzer.setVoice(2, wish.hz[2], wish.volume[2], wish.wave[2]);
   buzzer.tick(nowUs);
 
+  const uint32_t draw0 = micros();
   if (g_diag) {
     drawDiagnostic(g_canvasA, "A");
     drawDiagnostic(g_canvasB, "B");
@@ -1161,10 +1203,18 @@ void loop() {
     app.drawTop(g_canvasA);
     app.drawMain(g_canvasB);
   }
+  g_drawUs += micros() - draw0;
   g_gov.markSection(tama::Section::SpiA);
-  panels.a().presentChanged(g_canvasA, tama::kRowsPerFrame);
+  const uint32_t spiA0 = micros();
+  const uint16_t rowsA = panels.a().presentChanged(g_canvasA, tama::kRowsPerFrame);
+  g_spiAUs += micros() - spiA0;
+  g_rowsA += rowsA;
   g_gov.markSection(tama::Section::SpiB);
-  panels.b().presentChanged(g_canvasB, tama::kRowsPerFrame);
+  const uint32_t spiB0 = micros();
+  const uint16_t rowsB = panels.b().presentChanged(g_canvasB, tama::kRowsPerFrame);
+  g_spiBUs += micros() - spiB0;
+  g_rowsB += rowsB;
+  ++g_panelFrames;
   app.setAnimating(g_gov.animate());
 
   // Coalesce saves: a run finishing and a purchase both set the dirty flag, but

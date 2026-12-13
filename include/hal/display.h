@@ -85,6 +85,7 @@ class Panel {
 
   // Microseconds spent in the last present(), for the frame-budget readout.
   uint32_t lastBlitMicros() const { return lastBlitUs_; }
+  uint32_t writes() const { return writes_; }
 
  private:
   void writeRows(const gfx::Canvas& canvas, int16_t y, int16_t rows);
@@ -96,6 +97,10 @@ class Panel {
   int16_t dy_ = 0;
   uint16_t line_[gfx::kPanelWidth];   // reused row buffer, no allocation
   uint32_t lastBlitUs_ = 0;
+  // How many separate address-window writes the panel has been given. The same
+  // row count costs more when those rows arrive in many small runs than in one,
+  // because each run pays for its own address window.
+  uint32_t writes_ = 0;
   // One checksum per row: 640 bytes instead of a second 40 kB framebuffer.
   uint32_t rowHash_[gfx::kPanelHeight];
   bool valid_ = false;

@@ -106,7 +106,14 @@ void FrameGovernor::addFrame(uint32_t us) {
     slowForUs_ += us > kFrameBudgetUs ? us - kFrameBudgetUs : 0;
     fastForUs_ = 0;
   } else if (p99 < kComfortableUs) {
-    fastForUs_ += us;
+    // Charge the frame's *slot*, not the work it took. A frame occupies one
+    // targetFrameUs() of wall time however little work it does, so this is what
+    // makes kStepUpAfterUs mean the ten seconds it says. Charging the work made
+    // recovery three times slower at the bottom of the ladder - the device sat at
+    // 15 fps for half a minute after a burst, which is exactly the "it got stuck
+    // slow" a player notices. Measured on the board: level 2 to 0 took 60 s with
+    // the old arithmetic and no over-budget frames at all.
+    fastForUs_ += targetFrameUs();
     slowForUs_ = 0;
   } else {
     // In between: neither better nor worse, so hold.

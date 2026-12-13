@@ -70,6 +70,10 @@ class App {
   void tick(float dt, const Input& in);
 
   // Panel A is the rat, panel B is the interface. Two calls, two canvases.
+  // Forget the panel B cache, so the next drawMain draws even if nothing it
+  // shows has changed. For anything that writes panel B behind the shell's back.
+  void forceRedraw() const { hudValid_ = false; }
+
   void drawTop(gfx::Canvas& c) const;
   void drawMain(gfx::Canvas& c) const;
 
@@ -215,6 +219,14 @@ class App {
 
   Screen screen_ = Screen::Home;
   uint8_t sel_ = 0;
+
+  // Panel B is not redrawn when the fight HUD would come out identical - see
+  // Fight::hudSignature. The screen and the buffer are part of the match so a
+  // different canvas, or coming back to the fight from elsewhere, always draws.
+  mutable uint32_t hudSig_ = 0;
+  mutable const uint16_t* hudBuf_ = nullptr;
+  mutable Screen hudScreen_ = Screen::Home;
+  mutable bool hudValid_ = false;
   uint32_t seed_ = 1;
 
   RunAward award_;

@@ -936,10 +936,29 @@ void testGovernorLadder() {
   for (int i = 0; i < 200; ++i) r.addFrame(40000);
   const uint8_t after = r.level();
   check(after > 0, "the ladder is down before the recovery test starts");
-  for (int i = 0; i < 300; ++i) r.addFrame(8000);
-  check(r.level() == after, "2.4 s of good frames is not enough to step back up");
-  for (int i = 0; i < 2000; ++i) r.addFrame(8000);
-  check(r.level() < after, "but sixteen seconds is");
+  // Recovery is measured in wall time, not in work. A frame occupies a whole
+  // targetFrameUs() slot however cheap it is, so forty good frames are a couple
+  // of seconds and are not enough.
+  for (int i = 0; i < 40; ++i) r.addFrame(8000);
+  check(r.level() == after, "a couple of seconds of good frames is not enough");
+  // Ten seconds of slots is. Charging the work instead of the slot made this
+  // take three times as long at the bottom of the ladder.
+  // Counted in frames, because that is the difference that matters: charging the
+  // work made this take 1250 frames at the bottom of the ladder - over a minute
+  // of wall time at 15 fps - and charging the slot takes a few hundred.
+  uint32_t wallUs = 0;
+  int framesToClimb = 0;
+  while (r.level() >= after && framesToClimb < 4000) {
+    wallUs += r.targetFrameUs();
+    r.addFrame(8000);
+    ++framesToClimb;
+  }
+  char rmsg[128];
+  std::snprintf(rmsg, sizeof rmsg,
+                "and it steps back up in %d frames (%.1f s of slots, was level %u)",
+                framesToClimb, static_cast<double>(wallUs) / 1e6,
+                static_cast<unsigned>(after));
+  check(r.level() < after && framesToClimb <= 420, rmsg);
 }
 
 // The board is not the host: its steady state is a 15 ms median with a 24-25 ms
@@ -2368,6 +2387,80 @@ void testTheFightIgnoresUpAndDown() {
 // back to the background. When that wipe is missing the shoulders run down over
 // the health numbers, which is how this was found: the contrast guard measured 29
 // on white text. This test is the guard for the guard.
+// Panel B is not redrawn when the fight HUD would come out identical, which is
+// most frames - and that is the whole point, because drawing it was half the
+// cost of a fight frame. The danger is a stale panel: a change that the
+// signature does not cover would never reach the screen. So the rule under test
+// is "skipping is invisible": a canvas drawn every frame must be pixel for pixel
+// what a canvas that was cleared and drawn once holds.
+void testTheHudSkipIsInvisible() {
+  section("fight: not redrawing the HUD cannot leave a stale panel");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  static uint16_t live[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  static uint16_t fresh[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+
+  Fight fight;
+  fight.begin(11);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+
+  int worstFrame = -1;
+  int worstDiff = 0;
+  uint32_t lastSig = 0xFFFFFFFFu;
+  static tama::gfx::Canvas liveCanvas(live, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  tama::gfx::Canvas freshCanvas(fresh, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  for (int i = 0; i < 30 * 40; ++i) {
+    Input in;
+    in.x = 100;
+    in.pressed = i % 9 == 0;
+    fight.update(in, 1.0f / 30.0f);
+
+    // The live panel: the same buffer every frame, drawn only when it must be.
+    // drawHud paints its own background, so a skipped frame leaves the last one
+    // intact - which is exactly the bet being tested.
+    const uint32_t sig = fight.hudSignature();
+    if (sig != lastSig) {
+      lastSig = sig;
+      fight.drawHud(liveCanvas);
+    }
+
+    // The reference: drawn from scratch, every frame.
+    fight.drawHud(freshCanvas);
+
+    int diff = 0;
+    for (int p = 0; p < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++p) {
+      if (live[p] != fresh[p]) ++diff;
+    }
+    if (diff > worstDiff) {
+      worstDiff = diff;
+      worstFrame = i;
+    }
+  }
+  char msg[112];
+  std::snprintf(msg, sizeof msg,
+                "a skipped panel matches a full redraw (worst %d px, frame %d)", worstDiff,
+                worstFrame);
+  check(worstDiff == 0, msg);
+
+  // And the signature has to move whenever what the HUD shows moves.
+  Fight a;
+  a.begin(5);
+  Input go;
+  go.pressed = true;
+  a.update(go, 1.0f / 30.0f);
+  const uint32_t atStart = a.hudSignature();
+  for (int i = 0; i < 90 && a.hudSignature() == atStart; ++i) {
+    a.update(go, 1.0f / 30.0f);
+  }
+  check(a.hudSignature() != atStart, "the clock ticking changes the HUD signature");
+}
+
 void testThePortraitsStayInTheirBoxes() {
   section("fight: a portrait cannot spill out of its box");
 
@@ -3850,6 +3943,7 @@ int main() {
   testTheFight();
   testTheFightIgnoresUpAndDown();
   testThePortraitsStayInTheirBoxes();
+  testTheHudSkipIsInvisible();
   testARoundIsARound();
   testTheFightRestarts();
   testGraveArtStaysOnThePanel();
