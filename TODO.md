@@ -53,6 +53,41 @@ Two constraints the code imposes, found before planning rather than during:
 Order matters: 2 before 3, because the payout follows the difficulty; 4 before
 5, because the scoring is meaningless until there is a machine to hit.
 
+### Done (13 Dec, third session)
+
+All seven steps, in order. Measured where it matters:
+
+- **The clock** is 60 s, drawn on the *arena* panel in the well between the health
+  bars (46 px bars either side leave 28 px, which is what two digits at scale 2
+  need). A timeout says `time up!` rather than pretending it was a knockout.
+- **Calvin** went from 37 of her 170 a round to **81**, and her rounds are still
+  all wins in 36–41 s. The lesson is in `docs/fight.md`: a frame trace showed him
+  bolting 43% of the round, stunned 25%, out of puff 14%, and **able to act only
+  13.6%** — so his damage had to come from the bolt's swipe, not from standing and
+  trading. Halving his cooldown had moved his swing count by 0.1 a round.
+- **The payout** is hits × 4 + 30 through `Session::award`, measured at 28 coins
+  first thing and 19 after. The fight still has no best-score slot (8 saved slots,
+  8 minigames), so it never claims one.
+- **The machine** is 90 px tall against her 62, in bright colours because dark
+  glass measured 37% of its area below luma 60. Survival pays; breaking it costs
+  the coins *and* the sweets. Candy is catalogue id 17 in inventory slot 7, the
+  only free byte there was.
+- **Verified on the board**: a round won on time, a press into the bonus, and the
+  result screen showing 106 coins from 88 — score 102 = 18 hits × 4 + 30, paid at
+  ten a hundred with the rat's 20% and the first-of-the-day 50%.
+
+Two bugs only the board found, both now tested:
+
+- the debug dump's phase-name table had four entries for five phases, so the bonus
+  stage printed `phase=none` by reading past the end of the array;
+- the attack cooldown stopped counting at zero, and the "he attacks a player who
+  never punches" rule was `cool < -0.8`, so it could never fire: an idle round ran
+  a full minute with **zero swings**.
+
+Still open, deliberately: **save v3** for a ninth best-score slot and three
+separately tracked candies. Neither is needed for the game to work, and both
+rewrite the 128-byte record.
+
 ## Paused here (12 Dec)
 
 Where things stand, so tomorrow does not start by guessing.
