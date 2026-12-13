@@ -216,6 +216,7 @@ void Fight::hitFoe(uint8_t damage, float push) {
   }
   damage_ = static_cast<uint16_t>(damage_ + damage);
   ++hits_;
+  lastHitSide_ = foeX_ >= sisX_ ? 1 : -1;
 
   // Combo: every hit inside a short window adds one. The window is generous
   // because the point is to be told you are doing well, not to gate anything.

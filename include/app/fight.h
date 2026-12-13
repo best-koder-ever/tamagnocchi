@@ -90,6 +90,10 @@ class Fight {
   uint8_t meter() const { return meter_; }
   uint8_t combo() const { return combo_; }
   uint16_t hits() const { return hits_; }
+  // Which side of her the last landed punch came from: +1 he was to her right,
+  // -1 to her left, 0 nothing has landed. She turns to face him, so both must
+  // happen in a round - that is the whole point of the symmetric reach test.
+  int8_t lastHitSide() const { return lastHitSide_; }
   float roundLeft() const { return roundLeft_; }
 
   // One line telling the player what to press, for the title and for the first
@@ -144,6 +148,7 @@ class Fight {
   uint8_t combo_ = 0;
   float comboTime_ = 0.0f;
   uint16_t hits_ = 0;
+  int8_t lastHitSide_ = 0;
   uint16_t damage_ = 0;
 
   float punchCooldown_ = 0.0f;

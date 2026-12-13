@@ -2536,6 +2536,30 @@ void testARoundIsARound() {
   std::snprintf(msg, sizeof msg, "the same player gets the same round (%.1f s spread)",
                 worst - best);
   check(worst - best < 6.0f, msg);
+
+  // ... and every one of those punches landed on whichever side he happened to
+  // be, because she turns. The old reach test only looked right: a punch at a
+  // brother standing to her left hit the air on screen while still counting.
+  bool hitRight = false;
+  bool hitLeft = false;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    int frames = 0;
+    while (fight.phase() == FightPhase::Fight && frames < 30 * 120) {
+      Input in;
+      if (!fight.demoInput(in)) break;
+      fight.update(in, 1.0f / 30.0f);
+      if (fight.lastHitSide() > 0) hitRight = true;
+      if (fight.lastHitSide() < 0) hitLeft = true;
+      ++frames;
+    }
+  }
+  check(hitRight, "she lands punches on a brother to her right");
+  check(hitLeft, "and on a brother to her left, because she turns to face him");
 }
 
 void testTheFightRestarts() {
