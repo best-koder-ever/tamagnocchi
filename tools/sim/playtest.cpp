@@ -11,6 +11,7 @@
 //   build/playtest                 # play: arrows/WASD, space, 1-8, r, q
 //   build/playtest --dump cheese   # one frame of a game, as text
 //   build/playtest --script cheese "r:60 u:8 r:8"   # drive it, then dump
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -455,6 +456,201 @@ Feel measureFeel(uint8_t g) {
   return feel;
 }
 
+// --- the fight's bonus stage, which is not a Minigame ----------------------
+// The fight is an App screen rather than a Minigame, so neither probe above can
+// see it: the gate has been running over eight games with the newest one unseen.
+// It needs its own because a timing gate raises a different question from the
+// others - not "does the button do anything" but "can a hand hit this" - and the
+// answer is a distribution over seeds, not one run.
+//
+// The models are the review's own, and they are the same shape as Beat Drop's
+// autopilot, which is what makes the two comparable: Beat Drop pays 720 to a
+// player who never misses, 648 (90%) to one whose stick weighs two frames, and
+// 72 (10%) to 300 ms of reaction with no anticipation.
+enum class BonusHand {
+  OnGreen,    // presses while the marker is on the green
+  OffGreen,   // presses while the marker is clearly away from it
+  Mash,       // presses every other frame, timed or not
+  Hold,       // holds the button down for the whole ten seconds
+};
+
+struct BonusPlay {
+  int hits = 0;
+  int misses = 0;
+  int presses = 0;
+  bool broke = false;
+  uint8_t candy = 0;
+};
+
+// Walks the real app from the menu to the machine: the fight, the autopilot
+// winning it, and the press that opens the bonus stage.
+bool reachTheBonus(App& app) {
+  using tama::app::FightPhase;
+  auto press = [&]() {
+    tama::Input in;
+    in.pressed = true;
+    app.tick(kDt, in);
+  };
+  press();   // home -> menu
+  for (int i = 0; i < 10; ++i) {
+    tama::Input in;
+    in.y = -100;
+    app.tick(kDt, in);
+    app.tick(kDt, tama::Input{});
+  }
+  press();   // open the fight
+  if (app.screen() != Screen::Fight) return false;
+  press();   // start the round
+  for (int i = 0; i < 30 * 70 && app.fight().phase() == FightPhase::Fight; ++i) {
+    tama::Input in;
+    if (!app.fight().demoInput(in)) break;
+    app.tick(kDt, in);
+  }
+  if (app.fight().phase() != FightPhase::Won) return false;
+  press();   // the win -> the machine
+  return app.fight().phase() == FightPhase::Bonus;
+}
+
+BonusPlay playBonus(uint32_t seed, int reaction, int hold, BonusHand hand) {
+  BonusPlay r;
+  static App app;
+  app.begin(seed);
+  if (!reachTheBonus(app)) {
+    r.hits = -1;
+    return r;
+  }
+  std::vector<float> seen;   // the marker as it was `reaction` frames ago
+  bool latched = false;
+  bool prevPress = false;
+  for (int f = 0; f < 30 * 14 && app.screen() == Screen::Fight; ++f) {
+    seen.push_back(app.fight().bonusMarker());
+    const size_t back = static_cast<size_t>(reaction);
+    const float m = seen.size() > back ? seen[seen.size() - 1 - back] : seen.front();
+    if (hand == BonusHand::OnGreen) {
+      if (hold <= 0 || f % hold == 0) latched = std::fabs(m - 0.5f) < tama::app::kBonusGreen;
+    } else if (hand == BonusHand::OffGreen) {
+      if (hold <= 0 || f % hold == 0) latched = std::fabs(m - 0.5f) > 0.30f;
+    } else if (hand == BonusHand::Mash) {
+      latched = (f % 2) == 0;          // down, up, down: a fresh edge every other frame
+    } else {
+      latched = true;                  // held from the first frame, never let go
+    }
+    // The button is a level and `pressed` is its edge, which is how the stick
+    // driver and the serial console both report it. Setting only `pressed` and
+    // dropping `button` modelled a tap and not a hold: "hold" scored one hit
+    // because the probe let go, not because the game ignored a held button.
+    tama::Input in;
+    in.button = latched;
+    in.pressed = latched && !prevPress;
+    if (in.pressed) ++r.presses;
+    prevPress = latched;
+    app.tick(kDt, in);
+    if (app.screen() != Screen::Fight || app.fight().bonusFinished()) break;
+  }
+  r.hits = app.fight().bonusHits();
+  r.misses = app.fight().bonusMisses();
+  r.broke = app.fight().machineBroke();
+  r.candy = app.fight().candyWon();
+  return r;
+}
+
+// What each hand must be able to do. These are the floor, not the design: a
+// perfect player must reach the top tier on every seed, a hand with weight must
+// reach it on average, a slow-eyed player must lose sweets and not the payout,
+// and mashing or holding must not be a way to win.
+struct BonusVerdict {
+  bool instantTopTier = true;
+  bool handsTopTier = true;
+  bool eyesSurvive = true;
+  bool mashWrecks = true;
+  bool holdIsOneHit = true;
+  bool offGreenPaysNothing = true;
+  bool reached = true;
+};
+
+int bonusProbe() {
+  constexpr uint32_t kSeeds = 8;
+  BonusVerdict v;
+  struct Row {
+    const char* name;
+    const char* what;
+    int lo, hi, presses, broke, candy;
+    double mean;
+  };
+  Row rows[6] = {{"instant", "sees the frame, presses the green", 999, -1, 0, 0, 0, 0.0},
+                 {"2f hand", "66 ms of stick weight", 999, -1, 0, 0, 0, 0.0},
+                 {"9f eyes", "300 ms reaction, no anticipation", 999, -1, 0, 0, 0, 0.0},
+                 {"off-green", "presses away from the green", 999, -1, 0, 0, 0, 0.0},
+                 {"mash", "presses every other frame", 999, -1, 0, 0, 0, 0.0},
+                 {"hold", "button held down all ten seconds", 999, -1, 0, 0, 0, 0.0}};
+  const BonusHand hands[6] = {BonusHand::OnGreen, BonusHand::OnGreen, BonusHand::OnGreen,
+                              BonusHand::OffGreen, BonusHand::Mash, BonusHand::Hold};
+  const int reactions[6] = {0, 2, 9, 0, 0, 0};
+
+  for (int k = 0; k < 6; ++k) {
+    Row& row = rows[k];
+    int sum = 0;
+    for (uint32_t i = 0; i < kSeeds; ++i) {
+      const BonusPlay r = playBonus(3 + i, reactions[k], 2, hands[k]);
+      if (r.hits < 0) {
+        v.reached = false;
+        continue;
+      }
+      if (r.hits < row.lo) row.lo = r.hits;
+      if (r.hits > row.hi) row.hi = r.hits;
+      row.presses += r.presses;
+      row.broke += r.broke ? 1 : 0;
+      row.candy += r.candy;
+      sum += r.hits;
+    }
+    row.mean = static_cast<double>(sum) / kSeeds;
+    // The top tier only means anything if the cabinet is still standing: a run
+    // that broke it earned three green hits and went home with nothing.
+    if (k == 0 && (row.lo < tama::app::kSweetsForThree || row.broke > 0)) v.instantTopTier = false;
+    if (k == 1 && (row.mean < tama::app::kSweetsForThree || row.broke > 0)) v.handsTopTier = false;
+    if (k == 2 && row.broke > 0) v.eyesSurvive = false;
+    if (k == 3 && row.hi != 0) v.offGreenPaysNothing = false;
+    if (k == 4 && row.broke < static_cast<int>(kSeeds)) v.mashWrecks = false;
+    if (k == 5 && (row.hi != 1 || row.broke > 0)) v.holdIsOneHit = false;
+  }
+
+  std::printf("%-10s %-35s %9s %8s %6s %6s  %s\n", "hand", "what it is", "green hits",
+              "press/sd", "broke", "candy", "verdict");
+  for (int k = 0; k < 6; ++k) {
+    const Row& row = rows[k];
+    bool ok = true;
+    if (k == 0) ok = v.instantTopTier;
+    if (k == 1) ok = v.handsTopTier;
+    if (k == 2) ok = v.eyesSurvive;
+    if (k == 3) ok = v.offGreenPaysNothing;
+    if (k == 4) ok = v.mashWrecks;
+    if (k == 5) ok = v.holdIsOneHit;
+    char hits[24];
+    std::snprintf(hits, sizeof hits, "%d-%d (%.1f)", row.lo, row.hi, row.mean);
+    char broke[12];
+    std::snprintf(broke, sizeof broke, "%d/%u", row.broke, static_cast<unsigned>(kSeeds));
+    char candy[12];
+    std::snprintf(candy, sizeof candy, "%.1f", static_cast<double>(row.candy) / kSeeds);
+    std::printf("%-10s %-35s %9s %8.0f %6s %6s  %s\n", row.name, row.what, hits,
+                static_cast<double>(row.presses) / kSeeds, broke, candy, ok ? "ok" : "FAIL");
+  }
+  std::printf(
+      "\nA perfect player must reach the top tier (%u green hits) on every seed and a hand with\n"
+      "66 ms of weight on average; 300 ms of reaction with no anticipation should lose sweets but\n"
+      "keep the payout (it is the diagnostic, not the gate - it scores 10%% on Beat Drop too); and\n"
+      "mashing or holding the button must not be a way to win, and a press away from the\n"
+      "green must earn no sweet at all - it only dents the cabinet.\n",
+      static_cast<unsigned>(tama::app::kSweetsForThree));
+  if (!v.reached) {
+    std::printf("FAIL: the autopilot never reached the bonus stage\n");
+    return 1;
+  }
+  const bool ok = v.instantTopTier && v.handsTopTier && v.eyesSurvive && v.offGreenPaysNothing &&
+                  v.mashWrecks && v.holdIsOneHit;
+  std::printf("%s\n", ok ? "bonus stage: PASS" : "bonus stage: FAIL");
+  return ok ? 0 : 1;
+}
+
 int indexOfGame(const char* name) {
   if (name == nullptr) return -1;
   for (uint8_t i = 0; i < kShortCount; ++i) {
@@ -486,6 +682,7 @@ int main(int argc, char** argv) {
   const char* script = nullptr;
   bool both = false;
   bool probe = false;
+  bool bonus = false;
   bool review = false;
   int atFrame = -1;
   for (int i = 1; i < argc; ++i) {
@@ -493,6 +690,7 @@ int main(int argc, char** argv) {
     else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];
     else if (std::strcmp(argv[i], "--both") == 0) both = true;
     else if (std::strcmp(argv[i], "--probe") == 0) probe = true;
+    else if (std::strcmp(argv[i], "--bonus") == 0) bonus = true;
     else if (std::strcmp(argv[i], "--review") == 0) review = true;
     else if (std::strcmp(argv[i], "--at") == 0 && i + 1 < argc) atFrame = std::atoi(argv[++i]);
     else if (std::strcmp(argv[i], "--list") == 0) {
@@ -530,6 +728,8 @@ int main(int argc, char** argv) {
                 "not playing with.\n");
     return 0;
   }
+
+  if (bonus) return bonusProbe();
 
   if (probe) {
     std::printf("%-14s %-32s %5s %6s %6s\n", "game",

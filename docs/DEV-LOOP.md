@@ -58,6 +58,7 @@ tools/play.sh --script cheese "r:60 u:8 r:8"   # drive it, then dump
 tools/play.sh --probe          # three player models, see below
 tools/play.sh --list
 tools/play.sh --review   # how it feels: input latency, dead air, feedback
+tools/play.sh --bonus    # the fight's candy machine: six player models, gated
 ```
 
 This exists because the host tests played the games with a perfect autopilot and
@@ -81,6 +82,17 @@ three-quarters of its run. The thresholds and the changes they produced are in
 
 The probe measures after the instruction card clears, because the game is paused
 while it is up: measuring before that reports that a push moves nothing.
+
+`--bonus` exists because the fight is an `App` screen and not a `Minigame`, so
+neither probe above can see it - the gate was running over eight games with the
+newest one unseen. It walks the real app through a won fight to the candy machine
+and measures the timing gate with the same hands: `instant` and `2f hand` must
+reach the top tier (9 green hits) and leave the cabinet standing, `9f eyes` is
+the diagnostic, and three rules are asserted rather than tuned - a press away
+from the green earns no sweet, mashing wrecks the cabinet, and a held button is
+one punch. It exits non-zero, so `check.sh` gates on it. Measured: 9-11 green
+hits for a hand, 1 for 300 ms of reaction (Beat Drop scores 10% on that model
+too), 0 hits off the green, wreck on every seed when mashing.
 
 ## T1 — Emulated device: the whole rig, no soldering
 

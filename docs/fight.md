@@ -248,12 +248,31 @@ most eleven hits in ten seconds and could never break.
 | 9+ | 3 | kept |
 | wrecked (15 punches) | **none** | **none** |
 
-Measured on the sim: a player who never misses lands **9 to 11** green hits
-(three sweets), and a mashed button wrecks the cabinet in a little over a second.
 Panel B says it in words - "N sweets if you stop", "N hit M miss", "break it and
 lose it" - because a health bar on its own does not say what it is for. The
 counter and the "if you stop" promise come from the same `sweetsFor()` table the
 payout uses, so the screen cannot promise a tier the payout will not pay.
+
+### Can a hand actually hit it?
+
+`tools/play.sh --bonus` asks that, with six player models over eight seeds - and
+`check.sh` fails if any of them goes wrong. Measured:
+
+| Hand | Green hits in 10 s | Broke | Candy | What it proves |
+| --- | --- | --- | --- | --- |
+| instant (presses the frame it sees the green) | 9–11 | 0/8 | 3.0 | the top tier is reachable without being free |
+| 2-frame hand (66 ms of stick weight) | 9–11 | 0/8 | 3.0 | a real thumb still gets three sweets |
+| 9-frame eyes (300 ms reaction, no anticipation) | 1 | 0/8 | 0.0 | sluggish loses sweets, **not** the payout |
+| off-green (presses away from the green) | 0 | 0/8 | 0.0 | the green is the gate, not the cabinet |
+| mash (every other frame) | 2–3 | 8/8 | 0.0 | the wreck is always reachable with the button, and pays nothing |
+| hold (button down all ten seconds) | 1 | 0/8 | 0.0 | holding is one punch |
+
+The `9f eyes` row is the diagnostic, not the gate: it is the same model that
+scores 10% of a perfect run on **Beat Drop** (72 against 720), so the timing gate
+has the same difficulty profile as the game it was copied from. The other five
+rows are assertions; two mutations confirm they bite - making `edge = down`
+(holding repeats) fails `hold` and breaks the cabinet for a slow hand, and
+removing the green test fails `off-green` with 8–10 hits.
 
 Two details that were wrong the first time and are now tests
 (`testTheBonusStageIsTimed`):
@@ -317,6 +336,7 @@ Two honest wrinkles:
 ./build/sim /tmp/b.ppm fightround   # mid-fight, driven by demoInput
 ./build/sim /tmp/c.ppm fightwon     # the victory pose
 ./build/sim /tmp/d.ppm fightbonus   # the machine, seven seconds into timed play
+tools/play.sh --bonus               # six hands through the timing gate, gated
 ```
 
 `Fight::demoInput()` is also what the host tests use to measure round length, so

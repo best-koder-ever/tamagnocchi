@@ -30,6 +30,10 @@ g++ -std=c++17 -Wall -Wextra -Iinclude \
     src/core/graveyard.cpp src/core/comic.cpp tools/sim/playtest.cpp -o build/playtest
 ./build/playtest --probe
 ./build/playtest --review
+# The fight is an App screen, not a Minigame, so the two probes above cannot see
+# it - this one walks the real app to the candy machine and measures the timing
+# gate with the same hands the review models. It exits non-zero on a failure.
+./build/playtest --bonus
 
 echo
 echo "== palette lint =="
