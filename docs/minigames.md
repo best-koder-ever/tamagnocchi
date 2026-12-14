@@ -162,33 +162,43 @@ for `kGameIntro` (2.5 s):
 `testEveryGameExplainsItself` holds both ends of it: a hint exists, it fits, and
 it goes away. It also checks that the control hint exists and fits.
 
-## Cheese Rush: the cat chases, and charges once per bump
+## Cheese Rush: the cat hunts, and charges once per bump
 
 The cat used to move right until it hit the screen edge and then stay there, and
 touching it subtracted five points on every frame - one 0.3 s collision drained
-about 45 points. It then patrolled a fixed wave (`64 + 48 cos 1.4t`), which the
-player could stand next to and read. **It now chases the rat's column**: 42 px/s
-against the rat's 90 px/s, along its own row (y 118, `kCatSpeed`), so a rat that
-stands still or hovers on the floor is caught in about a second and the way out
-is to keep moving or step off the cat's row.
+about 45 points. It then patrolled a fixed wave (`64 + 48 cos 1.4t`), then only
+slid along one row, which player testing called out as "it just moves side to
+side". **It now hunts the rat in two dimensions**:
+
+- it steers straight at where the rat is **heading**, not where it is: the aim
+  point is the rat's position plus its stick velocity times `kCatLead = 0.16 s`,
+  clamped to the field, so it cuts the corner on a rat that is running;
+- it gets faster as the clock runs down, `kCatSpeedStart = 46 px/s` to
+  `kCatSpeedEnd = 88 px/s` against the rat's 90 px/s at full deflection, so the
+  first half is a chase the rat can win and the last five seconds are a scramble;
+- it stays on the panel (`kCatMin..kCatMax` = 15..113, `kCatTop..kCatBottom` =
+  27..140 - the drawn body is 9 px either side of its centre and 9 px above it
+  at the ears) and starts in the far corner (113, 27), so the run opens on
+  cheese and not on the cat.
+
+Measured on the host: a rat that stands still is caught at **2.0 s**; one that
+goes up for half a second and then stops is caught at **1.25 s** (the row-only
+cat never would have caught that rat at all); holding up-and-right into the
+corner is a bump at **0.75 s**. The greedy autopilot, which walks to the nearest
+cheese and ignores the cat, still finishes a run on about **1200** and takes
+~20 bumps; the review model ("hands") lands 1065 of 1260 perfect, 85 per cent,
+against the 80 per cent floor.
 
 A continuous contact costs five points once; the rat has to separate before a
-new bump can count. `testCheeseRush` covers the repeated-contact case, the
-chasing cat reaching a rat that stands still (the red flash is the witness, since
-the score clamps at zero), and the run opening on cheese rather than on the cat.
+new bump can count. `testCheeseRush` covers the repeated contact, both chase
+directions (still rat, and a rat that went up first), the run opening on cheese,
+and the ±1 vs ±100 input scale.
 
-The cat also used to **start at x = 64**, the rat's own column on the cat's row,
-so every run opened in contact: a red flash and a charge on the first frame,
-before the player had touched the stick. It starts at the far end of the field
-now (`kCatMax`, x = 113 - the drawn body is 9 px either side of its centre, so
-the chase stops short of the panel edge rather than hanging off it).
-
-A chasing cat is why two test drivers changed with it: the "rolling diagonal"
-used to prove that full stick deflection reaches cheese and that a game pays
-coins, and a diagonal that oscillates around one column is exactly the rat a
-chasing cat catches - it finished on 0, which is the game working. The
-full-deflection check now sweeps along the top of the field, and the app and
-`result` golden drive with the game's own autopilot.
+Two test drivers were rewritten as the cat got smarter, both because the old
+driver was a rat a hunting cat is bound to catch: the rolling diagonal finished
+on 0, and a top-of-field sweep did too once the cat left its row. The
+full-deflection check now drives with the game's own autopilot, and the app and
+`result` golden do the same.
 
 ## Two player models, and what each one is for
 

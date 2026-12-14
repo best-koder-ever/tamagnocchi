@@ -594,27 +594,25 @@ void testMinigames() {
 
     rush->reset(7);
     tama::Input full;
-    // Along the top of the field, sweeping the stick at full deflection. The
-    // old rolling diagonal was a rat oscillating on the floor - exactly the rat
-    // the chasing cat now catches - and after the cat learned to chase it
-    // scored zero, which is the game working and the driver being wrong.
+    // Full stick deflection, driven by the game's own autopilot - it only ever
+    // asks for +-100. The scripted sweep this used to be belonged to a cat that
+    // only moved along one row: the cat hunts in two dimensions now, so any
+    // scripted pattern is eventually caught and the sweep finished on zero.
     for (int i = 0; i < 31 * 60; ++i) {
-      const float t = i / 60.0f;
-      full.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
-      full.y = 100;
+      if (!rush->demoInput(full)) break;
       rush->update(full, 1.0f / 60.0f);
+      if (rush->finished()) break;
     }
     check(rush->score() > 0, "full deflection actually reaches cheese");
 
-    // The cat chases the rat's column now. A rat that stands still on the cat's
-    // row is caught: at 42 px/s against the rat's 90 px/s the cat closes the 48
-    // px from its start to the rat in a little over a second. The score clamps
-    // at zero so it cannot witness the bump - the red flash can.
+    // The cat hunts. A rat that stands still is caught - the score clamps at
+    // zero so the red flash is the witness, not the score.
     {
       rush->reset(11);
       tama::Input idle;
       const uint16_t red = tama::gfx::rgb565(255, 120, 120);
       bool caught = false;
+      int caughtAt = -1;
       for (int i = 0; i < 3 * 60 && !caught; ++i) {
         rush->update(idle, 1.0f / 60.0f);
         static uint16_t idleBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
@@ -623,11 +621,36 @@ void testMinigames() {
         for (int px = 0; px < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++px) {
           if (idleBuf[px] == red) {
             caught = true;
+            caughtAt = i;
             break;
           }
         }
       }
-      check(caught, "the cat comes to a rat that stands still");
+      char msg[128];
+      std::snprintf(msg, sizeof msg, "the cat comes to a rat that stands still (%d frames)",
+                    caughtAt);
+      check(caught, msg);
+
+      // And it follows the rat off the floor: the first cat only slid along its
+      // own row, so a rat that went up was safe for ever. Half a second up, then
+      // still - caught in about a second and a quarter.
+      rush->reset(11);
+      tama::Input upward;
+      upward.y = 100;
+      bool caughtUp = false;
+      for (int i = 0; i < 3 * 60 && !caughtUp; ++i) {
+        rush->update(i < 30 ? upward : idle, 1.0f / 60.0f);
+        static uint16_t upBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+        tama::gfx::Canvas upCanvas(upBuf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+        rush->draw(upCanvas);
+        for (int px = 0; px < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++px) {
+          if (upBuf[px] == red) {
+            caughtUp = true;
+            break;
+          }
+        }
+      }
+      check(caughtUp, "and it follows the rat off its row too");
     }
     check(rush->score() <= 100000, "score is a sane value");
 
@@ -644,23 +667,25 @@ void testMinigames() {
     // flash and a charge before the player had touched the stick.
     rush->reset(3);
     tama::Input still;
-    rush->update(still, 1.0f / 30.0f);
+    rush->update(still, 1.0f / 60.0f);
     check(rush->score() == 10, "the run opens on a cheese, not on the cat");
 
-    // Driven into the cat instead: contact lands around the tenth frame, and
-    // the flash is checked on the frame the score moves because it only lasts
-    // 0.22 s. One bump is a single event - staying in contact must not drain
-    // five points every frame.
-    tama::Input right;
-    right.x = 100;
+    // Driven into the cat instead: it starts in the far corner, so up-and-right
+    // walks the rat into it. Contact lands at frame 45 (0.75 s), and the flash
+    // is checked on the frame the score moves because it only lasts 0.22 s. One
+    // bump is a single event - staying in contact must not drain five points
+    // every frame.
+    tama::Input corner;
+    corner.x = 100;
+    corner.y = 100;
     bool bumped = false;
-    for (int i = 0; i < 20 && !bumped; ++i) {
+    for (int i = 0; i < 60 && !bumped; ++i) {
       const uint32_t before = rush->score();
-      rush->update(right, 1.0f / 30.0f);
+      rush->update(corner, 1.0f / 60.0f);
       if (rush->score() < before) bumped = true;
     }
     check(bumped, "driving into the cat costs points");
-    check(rush->score() == 5, "the cat charges once for one continuous bump");
+    check(rush->score() == 15, "the cat charges once for one continuous bump");
 
     {
       static uint16_t bumpBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
@@ -674,8 +699,8 @@ void testMinigames() {
       check(redPixels > 0, "and the rat flashes red on the bump");
     }
 
-    for (int i = 0; i < 5; ++i) rush->update(right, 1.0f / 30.0f);
-    check(rush->score() == 5, "still in contact is not charged again");
+    for (int i = 0; i < 5; ++i) rush->update(corner, 1.0f / 60.0f);
+    check(rush->score() == 15, "still in contact is not charged again");
 
     // Drawing must not crash or run off the panel.
     uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
