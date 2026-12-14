@@ -337,3 +337,25 @@ oscillates around one column, i.e. exactly what a chasing cat catches:
 
 New check: a rat that stands still is caught inside 3 s (the red flash is the
 witness - the score clamps at zero). Goldens refreshed: `game`, `result`.
+
+### Save throttle dropped the dirty flag (found while checking persistence)
+
+After reflashing the chase build the board came back on `coins=80 earned=290
+hunger=5` where the screen had said `coins=283 earned=283 hunger=78` - the card
+held an older record. Saves themselves work (Feed, then a quick reboot, kept
+`hunger 6 -> 0`; a Cheese Rush run kept `coins 80 -> 81`).
+
+The cause found by reading the frame loop: `app.consumeDirty()` **clears** the
+flag and returns whether it was set, and main.cpp tested it *before* the
+3-second throttle:
+
+```cpp
+if (app.consumeDirty() && nowMs - g_lastSaveMs >= kSaveIntervalMs) writeSave();
+```
+
+so any change that landed inside the interval had its flag eaten and no write -
+lost until something else set the flag again. Fixed by testing the throttle
+first (short-circuit means the flag is only consumed when a write is allowed,
+and otherwise waits for the next frame). Not reproduced on the bench by hand -
+it needs a change within 3 s of a write, which is awkward to time over serial -
+but the old order cannot be right.

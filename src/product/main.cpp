@@ -1259,7 +1259,13 @@ void loop() {
     g_gov.markSection(tama::Section::SpiB);
   }
 
-  if (app.consumeDirty() && nowMs - g_lastSaveMs >= kSaveIntervalMs) {
+  // Test the throttle first: consumeDirty() clears the flag, so asking it first
+  // threw the flag away whenever a change landed inside the save interval - the
+  // change was then never written until something else set the flag again. The
+  // order is the whole fix: short-circuit means consumeDirty() is only called
+  // when a write is actually allowed, and the flag waits for the next frame if
+  // it is not.
+  if (nowMs - g_lastSaveMs >= kSaveIntervalMs && app.consumeDirty()) {
     g_gov.markSection(tama::Section::Sd);
     writeSave();
     g_gov.markSection(tama::Section::SpiB);
