@@ -164,7 +164,7 @@ confirms, and **holding left goes back**.
 | Screen | Up / down | Button | Hold left |
 | --- | --- | --- | --- |
 | Home | — | open the menu | — |
-| Menu | pick Feed, Play, Clean, Nuzzle, Shop, Stats, Heal | do it | back |
+| Menu | pick Feed, Play, Clean, Pet, Shop, Stats, Heal | do it | back |
 | Games | pick one of the four minigames | start it | back |
 | Shop | pick an item | buy it | back |
 | Game | steer the rat | — | — |

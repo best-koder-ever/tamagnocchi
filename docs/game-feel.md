@@ -34,6 +34,20 @@ is not actionable and "17% of frames changed" is.
 
 ## What the review changed
 
+- **The opening instructions named an action but not the control.** The intro
+  card now names the game, states a concrete goal, and says how to act (stick or
+  button). Every minigame must provide both strings, and host checks enforce
+  their rendered widths.
+- **Cheese Rush's cat punished one collision repeatedly.** A contact could
+  remove five points per frame, and the cat stopped at the right edge. It now
+  patrols continuously, flashes the rat red on contact, and charges only once
+  until the rat gets clear.
+- **Tail Chase looked like two unrelated dots.** A dotted tail now joins the rat
+  to the glowing tip, so the target has a visible reason to be chased.
+- **Maze Runner hid where the player had already been.** A quiet breadcrumb now
+  marks visited cells, making it easier to recognize backtracking without
+  changing the maze, scoring, or steering.
+
 - **Whisker Reflex was a dead picture: 17% alive.** Between cues the screen was
   completely still, and the player had no way to know how long was left to
   answer. It now has a shrinking bar for the deadline (green, amber, red) and a
@@ -43,7 +57,10 @@ is not actionable and "17% of frames changed" is.
 - **Simon Squeak spent 77% of its frames still.** While the phrase plays and
   while the player thinks, nothing moved, and "N notes" said nothing about whose
   turn it was. It now says **listen** or **your turn**, with a pulse under it.
-  Measured after: **65% alive**, still 6 frames at worst.
+  Measured after: **65% alive**, still 6 frames at worst. A wrong answer also
+  holds the selected arrow in red with a `wrong!` cue before the result, so the
+  player can connect the miss to the end of the run. Each light now holds for
+  0.62 s, with a 0.18 s gap: the opening two-note phrase takes 1.6 s to read.
 - **The tool itself was wrong twice**, and both were worth catching before it
   judged a game:
   - it asked only about pushing right, and Maze Runner's start cell can have no

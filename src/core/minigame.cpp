@@ -56,7 +56,8 @@ int8_t stickDirection(const Input& in) {
 class CheeseRush final : public Minigame {
  public:
   const char* name() const override { return "Cheese Rush"; }
-  const char* hint() const override { return "eat the cheese"; }
+  const char* hint() const override { return "collect cheese"; }
+  const char* controlHint() const override { return "avoid cat; move with stick"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -67,6 +68,8 @@ class CheeseRush final : public Minigame {
     py_ = 120;
     catX_ = 20;
     catT_ = 0.0f;
+    catContact_ = false;
+    bumpFlash_ = 0.0f;
     for (int i = 0; i < kCheeses; ++i) placeCheese(i, rng);
   }
 
@@ -74,6 +77,7 @@ class CheeseRush final : public Minigame {
     if (finished_) return;
 
     timeLeft_ -= dt;
+    if (bumpFlash_ > 0.0f) bumpFlash_ -= dt;
     if (timeLeft_ <= 0.0f) {
       timeLeft_ = 0.0f;
       finished_ = true;
@@ -88,10 +92,9 @@ class CheeseRush final : public Minigame {
     if (py_ < kFieldTop) py_ = kFieldTop;
     if (py_ > kFieldBottom) py_ = kFieldBottom;
 
-    // The cat patrols horizontally and drifts toward the player slowly.
+    // The cat patrols instead of stopping at an edge.
     catT_ += dt;
-    catX_ = 64.0f + 50.0f * (catT_ * 0.9f);
-    if (catX_ > gfx::kPanelWidth - 10) catX_ = gfx::kPanelWidth - 10;
+    catX_ = 64.0f + 48.0f * sinf(catT_ * 1.4f);
 
     for (int i = 0; i < kCheeses; ++i) {
       if (!cheese_[i].alive) continue;
@@ -107,9 +110,12 @@ class CheeseRush final : public Minigame {
 
     const float cdx = px_ - catX_;
     const float cdy = py_ - 118.0f;
-    if (cdx * cdx + cdy * cdy < 10.0f * 10.0f) {
+    const bool touchingCat = cdx * cdx + cdy * cdy < 10.0f * 10.0f;
+    if (touchingCat && !catContact_) {
       score_ = score_ > 5 ? score_ - 5 : 0;   // bumped: lose a little
+      bumpFlash_ = 0.22f;
     }
+    catContact_ = touchingCat;
   }
 
   void draw(gfx::Canvas& c) const override {
@@ -138,20 +144,21 @@ class CheeseRush final : public Minigame {
     c.circle(static_cast<int16_t>(catX_ + 3), 114, 1, gfx::rgb565(230, 200, 90));
 
     // the player rat
-    c.ellipse(static_cast<int16_t>(px_), static_cast<int16_t>(py_), 7, 5,
-              gfx::rgb565(178, 150, 132));
+    const uint16_t ratInk = bumpFlash_ > 0.0f ? gfx::rgb565(255, 120, 120)
+                                               : gfx::rgb565(178, 150, 132);
+    c.ellipse(static_cast<int16_t>(px_), static_cast<int16_t>(py_), 7, 5, ratInk);
     c.circle(static_cast<int16_t>(px_), static_cast<int16_t>(py_ - 6), 4,
-             gfx::rgb565(178, 150, 132));
+             ratInk);
     c.pixel(static_cast<int16_t>(px_ - 1), static_cast<int16_t>(py_ - 7), gfx::rgb565(30, 26, 26));
     c.pixel(static_cast<int16_t>(px_ + 1), static_cast<int16_t>(py_ - 7), gfx::rgb565(30, 26, 26));
 
     // hud: score and time
     char buf[16];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 4, gfx::rgb565(240, 210, 100));
+    gfx::drawText(c, buf, 4, 4, gfx::rgb565(240, 210, 100), 2);
     const int secs = static_cast<int>(timeLeft_ + 0.999f);
     snprintf(buf, sizeof buf, "%d", secs);
-    gfx::drawText(c, buf, gfx::kPanelWidth - 12, 4, gfx::kWhite);
+    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::kWhite);
   }
 
   bool finished() const override { return finished_; }
@@ -196,6 +203,8 @@ class CheeseRush final : public Minigame {
   Cheese cheese_[kCheeses] = {};
   float px_ = 64, py_ = 120;
   float catX_ = 20, catT_ = 0.0f;
+  bool catContact_ = false;
+  float bumpFlash_ = 0.0f;
   float timeLeft_ = kSeconds;
   uint32_t score_ = 0;
   bool finished_ = false;
@@ -208,6 +217,7 @@ class Nuzzle final : public Minigame {
  public:
   const char* name() const override { return "Nuzzle"; }
   const char* hint() const override { return "stroke the rat"; }
+  const char* controlHint() const override { return "sweep stick back and forth"; }
 
   void reset(uint32_t) override {
     score_ = 0;
@@ -215,6 +225,7 @@ class Nuzzle final : public Minigame {
     timeLeft_ = kSeconds;
     lastX_ = lastY_ = 0;
     hasLast_ = false;
+    pushing_ = false;
     leanX_ = leanY_ = 0.0f;
     flash_ = 0.0f;
   }
@@ -227,8 +238,10 @@ class Nuzzle final : public Minigame {
       finished_ = true;
       return;
     }
-    // Reward a direction change while the stick is pushed out: that is a
-    // stroke. Jiggling the same direction does not score.
+    // Reward a reversal between two pushes. Keep the last direction through
+    // the stick's spring-centre return: clearing it there made a real KY-023
+    // sweep score only if the player somehow reversed without crossing centre.
+    // Jiggling the same direction still does not score.
     // Smooth the stick into a position offset, so the rat visibly follows your
     // hand. Without this the only thing that changed on screen was the heart
     // counter, and the game looked like it had frozen.
@@ -238,7 +251,8 @@ class Nuzzle final : public Minigame {
     if (flash_ > 0.0f) flash_ -= dt;
 
     const int mag = (in.x * in.x + in.y * in.y);
-    if (mag > 2500) {
+    pushing_ = mag > 2500;
+    if (pushing_) {
       if (hasLast_) {
         const int dot = static_cast<int>(lastX_) * in.x + static_cast<int>(lastY_) * in.y;
         if (dot < 0) {                          // reversed direction: a stroke
@@ -249,8 +263,6 @@ class Nuzzle final : public Minigame {
       lastX_ = in.x;
       lastY_ = in.y;
       hasLast_ = true;
-    } else {
-      hasLast_ = false;
     }
   }
 
@@ -263,7 +275,7 @@ class Nuzzle final : public Minigame {
     const int16_t cy = static_cast<int16_t>(88 - leanY_ * 26.0f);
 
     // the stroke trail, showing which way you last pushed
-    if (hasLast_) {
+    if (pushing_) {
       const int16_t tx = static_cast<int16_t>(cx - lastX_ * 0.42f);
       const int16_t ty = static_cast<int16_t>(cy + lastY_ * 0.42f);
       c.hLine(tx < cx ? tx : cx, ty, static_cast<int16_t>(tx < cx ? cx - tx : tx - cx),
@@ -321,7 +333,8 @@ class Nuzzle final : public Minigame {
   uint32_t score_ = 0;
   bool finished_ = false;
   int8_t lastX_ = 0, lastY_ = 0;
-  bool hasLast_ = false;
+  bool hasLast_ = false;  // last non-centred push, retained across centre
+  bool pushing_ = false;  // current deflection, only used for the visible trail
   float leanX_ = 0.0f, leanY_ = 0.0f;   // smoothed stick, drawn as an offset
   float flash_ = 0.0f;                  // decays after a scored stroke
   mutable uint32_t demoPhase_ = 0;   // only the demo autopilot touches this
@@ -337,7 +350,8 @@ class Nuzzle final : public Minigame {
 class TailChase final : public Minigame {
  public:
   const char* name() const override { return "Tail Chase"; }
-  const char* hint() const override { return "chase the tail"; }
+  const char* hint() const override { return "catch tail tip"; }
+  const char* controlHint() const override { return "steer toward the glow"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -394,6 +408,24 @@ class TailChase final : public Minigame {
 
     const int16_t tx = static_cast<int16_t>(tipDrawX_);
     const int16_t ty = static_cast<int16_t>(tipDrawY_);
+    // The target is the rat's tail tip. Dotted, slightly curved tail segments
+    // make that relationship visible; before this, it looked like two random
+    // beads and the player had no visual clue why they should chase one.
+    const float dx = tipDrawX_ - px_;
+    const float dy = tipDrawY_ - py_;
+    const float length = sqrtf(dx * dx + dy * dy);
+    if (length > 0.0f) {
+      const float bendX = -dy / length * 9.0f;
+      const float bendY = dx / length * 9.0f;
+      const uint16_t tailInk = gfx::rgb565(122, 102, 88);
+      for (int i = 1; i < 12; i += 2) {
+        const float u = static_cast<float>(i) / 12.0f;
+        const float curve = 4.0f * u * (1.0f - u);
+        const int16_t x = static_cast<int16_t>(px_ + dx * u + bendX * curve);
+        const int16_t y = static_cast<int16_t>(py_ + dy * u + bendY * curve);
+        c.circle(x, y, 1, tailInk);
+      }
+    }
     c.circle(tx, ty, 11, gfx::rgb565(88, 68, 58));
     c.circle(tx, ty, 5, gfx::rgb565(240, 176, 96));
 
@@ -403,7 +435,7 @@ class TailChase final : public Minigame {
 
     char buf[16];
     snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 4, kHudInk, 1);
+    gfx::drawText(c, buf, 4, 4, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
     gfx::drawText(c, buf, 104, 4, kHudDim, 1);
   }
@@ -464,7 +496,8 @@ class TailChase final : public Minigame {
 class BeatDrop final : public Minigame {
  public:
   const char* name() const override { return "Beat Drop"; }
-  const char* hint() const override { return "press on green"; }
+  const char* hint() const override { return "hit the green"; }
+  const char* controlHint() const override { return "tap center with button"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -582,7 +615,8 @@ BeatDrop g_beatDrop;
 class SimonSqueak final : public Minigame {
  public:
   const char* name() const override { return "Simon Squeak"; }
-  const char* hint() const override { return "copy the squeak"; }
+  const char* hint() const override { return "copy the lights"; }
+  const char* controlHint() const override { return "push each direction"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -599,6 +633,8 @@ class SimonSqueak final : public Minigame {
     score_ = 0;
     streak_ = 0;
     finished_ = false;
+    wrongDir_ = 0xFF;
+    mistakeLeft_ = 0.0f;
     lastDir_ = 0;
     note_ = 0;
     demoOdd_ = false;
@@ -612,6 +648,18 @@ class SimonSqueak final : public Minigame {
       timeLeft_ = 0.0f;
       finished_ = true;
       note_ = 0;
+      return;
+    }
+
+    // Keep a wrong answer on screen briefly before handing off to Results. The
+    // old version disappeared on the same frame the player missed, so the
+    // only feedback was a score that stopped increasing.
+    if (mistakeLeft_ > 0.0f) {
+      mistakeLeft_ -= dt;
+      if (mistakeLeft_ <= 0.0f) {
+        mistakeLeft_ = 0.0f;
+        finished_ = true;
+      }
       return;
     }
 
@@ -669,9 +717,11 @@ class SimonSqueak final : public Minigame {
       }
     } else {
       // A wrong note ends the run, which is what makes the phrase worth holding
-      // in your head.
+      // in your head. Hold the selected quadrant and a clear prompt for a beat
+      // so the player sees why the run ended.
+      wrongDir_ = static_cast<uint8_t>(dir - 1);
+      mistakeLeft_ = kMistakeCue;
       note_ = 0;
-      finished_ = true;
     }
   }
 
@@ -685,11 +735,12 @@ class SimonSqueak final : public Minigame {
       const int16_t qx = static_cast<int16_t>(x0 + (i % 2) * (w + gap));
       const int16_t qy = static_cast<int16_t>(y0 + (i / 2) * (h + gap));
       const bool lit = litIndex() == i;
+      const bool wrong = mistakeLeft_ > 0.0f && wrongDir_ == i;
       const uint16_t base[4] = {gfx::rgb565(70, 96, 120), gfx::rgb565(120, 84, 96),
                                 gfx::rgb565(96, 116, 76), gfx::rgb565(110, 96, 132)};
       const uint16_t bright[4] = {gfx::rgb565(150, 210, 240), gfx::rgb565(240, 180, 190),
                                   gfx::rgb565(190, 230, 150), gfx::rgb565(210, 190, 250)};
-      c.rect(qx, qy, w, h, lit ? bright[i] : base[i]);
+      c.rect(qx, qy, w, h, wrong ? kMistakeColour : (lit ? bright[i] : base[i]));
       c.frameRect(qx, qy, w, h, gfx::rgb565(20, 18, 28));
     }
 
@@ -718,10 +769,13 @@ class SimonSqueak final : public Minigame {
     const float beat = 0.5f + 0.5f * sinf(t_ * 6.0f);
     // Both states are bright: "listen" was a mid grey, which is the one thing
     // that vanishes on this panel when the toy is held slightly off-axis.
-    const uint16_t turnColour = myTurn
-                                    ? gfx::rgb565(170, static_cast<uint8_t>(235 + 20 * beat), 180)
-                                    : kHudDim;
-    gfx::drawTextCentred(c, myTurn ? "your turn" : "listen", 64, 146, turnColour, 1);
+    const uint16_t turnColour = mistakeLeft_ > 0.0f
+                                    ? kMistakeColour
+                                    : (myTurn
+                                           ? gfx::rgb565(170, static_cast<uint8_t>(235 + 20 * beat), 180)
+                                           : kHudDim);
+    const char* status = mistakeLeft_ > 0.0f ? "wrong!" : (myTurn ? "your turn" : "listen");
+    gfx::drawTextCentred(c, status, 64, 146, turnColour, 1);
     const int16_t pulse = static_cast<int16_t>(4 + 10 * beat);
     c.rect(static_cast<int16_t>(64 - pulse), 142, static_cast<int16_t>(2 * pulse), 2, turnColour);
     snprintf(buf, sizeof buf, "%u notes", static_cast<unsigned>(length_));
@@ -761,13 +815,15 @@ class SimonSqueak final : public Minigame {
  private:
   enum class Phase : uint8_t { Show, Wait };
 
-  // Eight notes is a real memory challenge and, at 0.44 s a note, the whole
-  // growing phrase (2+3+...+8 = 35 notes) is shown in about 15 s - short enough
-  // to finish inside a test's patience and inside one sit-down.
+  // Eight notes is a real memory challenge. At 0.8 s per note, the whole
+  // growing phrase (2+3+...+8 = 35 notes) is shown in about 28 s: long enough
+  // to read each light, but still short enough to finish in one sitting.
   static constexpr uint8_t kMaxLength = 8;
-  static constexpr float kFlash = 0.34f;
-  static constexpr float kGap = 0.10f;
-  static constexpr float kSeconds = 45.0f;
+  static constexpr float kFlash = 0.62f;
+  static constexpr float kGap = 0.18f;
+  static constexpr float kSeconds = 60.0f;
+  static constexpr float kMistakeCue = 0.85f;
+  static constexpr uint16_t kMistakeColour = gfx::rgb565(255, 96, 96);
 
   static uint16_t noteOf(uint8_t quadrant) {
     static const uint16_t kNotes[4] = {523, 659, 784, 1047};   // C5 E5 G5 C6
@@ -792,6 +848,8 @@ class SimonSqueak final : public Minigame {
   uint32_t score_ = 0;
   uint8_t streak_ = 0;
   bool finished_ = false;
+  uint8_t wrongDir_ = 0xFF;
+  float mistakeLeft_ = 0.0f;
   int8_t lastDir_ = 0;
   uint16_t note_ = 0;
   mutable bool demoOdd_ = false;
@@ -810,6 +868,7 @@ class WhiskerReflex final : public Minigame {
  public:
   const char* name() const override { return "Whisker Reflex"; }
   const char* hint() const override { return "push the glow"; }
+  const char* controlHint() const override { return "before the bar runs out"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -1014,6 +1073,7 @@ class MazeRunner final : public Minigame {
  public:
   const char* name() const override { return "Maze Runner"; }
   const char* hint() const override { return "find the cheese"; }
+  const char* controlHint() const override { return "hold stick through gaps"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -1073,6 +1133,17 @@ class MazeRunner final : public Minigame {
       if (colOf(cell) == kCols - 1 && hasWall(cell, 2)) c.rect(x + kCell - kWall, y, kWall, kCell, wall);
     }
 
+    // A soft breadcrumb makes backtracking legible in a hand-carved maze. A
+    // visited cell is already tracked for scoring, so this adds no new maze
+    // state; keep the rat's current cell clear for a crisp silhouette.
+    const uint16_t trail = gfx::rgb565(92, 130, 128);
+    for (uint8_t cell = 0; cell < kCells; ++cell) {
+      if (seen_[cell] && cell != at_) {
+        c.circle(static_cast<int16_t>(cellX(cell) + kCell / 2),
+                 static_cast<int16_t>(cellY(cell) + kCell / 2), 2, trail);
+      }
+    }
+
     // The goal: a cheese wedge, so the target is never a guess.
     const int16_t gx = cellX(kGoal);
     const int16_t gy = cellY(kGoal);
@@ -1094,6 +1165,7 @@ class MazeRunner final : public Minigame {
     gfx::drawText(c, buf, 4, 2, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
     gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
+    if (flash_ > 0.0f) gfx::drawTextCentred(c, "wall!", 64, 10, kHudBad, 1);
     snprintf(buf, sizeof buf, "maze %u", static_cast<unsigned>(mazes_ + 1));
     gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10, kHudDim, 1);
   }
@@ -1165,7 +1237,7 @@ class MazeRunner final : public Minigame {
 
   void step(int8_t dir) {
     if (!canStep(at_, dir)) {
-      flash_ = 0.15f;   // a wall, and the player should feel it
+      flash_ = 0.45f;   // hold the red rat and "wall!" long enough to notice
       return;
     }
     at_ = stepCell(at_, dir);
@@ -1279,7 +1351,8 @@ MazeRunner g_mazeRunner;
 class CheeseSnake final : public Minigame {
  public:
   const char* name() const override { return "Cheese Snake"; }
-  const char* hint() const override { return "eat and grow"; }
+  const char* hint() const override { return "eat the cheese"; }
+  const char* controlHint() const override { return "turn stick; wrap around"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -1373,6 +1446,12 @@ class CheeseSnake final : public Minigame {
     gfx::drawText(c, buf, 4, 2, kHudInk, 2);
     snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
     gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
+    // Pink alone was easy to miss on the moving field. Put a short, high
+    // contrast cue between the HUD and grid when a bite cuts the tail, so the
+    // player can connect the flash to the lost length.
+    if (nipped_ > 0.0f) {
+      gfx::drawTextCentred(c, "NIP!", 64, 10, kHudBad, 1);
+    }
     snprintf(buf, sizeof buf, "length %u", static_cast<unsigned>(length_));
     gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, kHudDim, 1);
   }
@@ -1434,8 +1513,8 @@ class CheeseSnake final : public Minigame {
     const uint8_t next = nextCell(body_[head_], heading_);
     const int bite = owns(next);
     if (bite > 0) {
-      // Into yourself: lose the back half rather than the run. It still hurts -
-      // the snake is shorter, so the next cheese is worth less time.
+      // Into yourself: the body behind the bite is cut away rather than ending
+      // the run. It still hurts - the snake is shorter and needs to regrow.
       length_ = static_cast<uint16_t>(bite);
       nipped_ = 0.4f;
     }

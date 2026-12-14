@@ -54,6 +54,11 @@ class Minigame {
   // how "the games do not work" happens even when the code is perfect.
   virtual const char* hint() const { return ""; }
 
+  // The concrete control for that objective. The short objective alone often
+  // reads like a title ("copy the squeak", "eat and grow") and leaves the
+  // player guessing whether to use the stick or button.
+  virtual const char* controlHint() const { return ""; }
+
   // The pitch the game wants sounded right now, or 0 for silence. A game should
   // not know that a pin exists, so it names a frequency and the app hands it to
   // the mixer - which is how Simon Squeak can squeak at you.

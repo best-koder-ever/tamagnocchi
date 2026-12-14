@@ -611,6 +611,13 @@ void testMinigames() {
     for (int i = 0; i < 600; ++i) rush->update(in, 1.0f / 60.0f);
     check(a == rush->score(), "the same seed replays identically");
 
+    // At seed 3 the rat begins on cheese and beside the cat. One bump is a
+    // single event: staying in contact must not drain five points every frame.
+    rush->reset(3);
+    tama::Input still;
+    for (int i = 0; i < 10; ++i) rush->update(still, 1.0f / 30.0f);
+    check(rush->score() == 5, "the cat charges once for one continuous bump");
+
     // Drawing must not crash or run off the panel.
     uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
     tama::gfx::Canvas canvas(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
@@ -628,9 +635,11 @@ void testMinigames() {
     in.y = 0;
     for (int i = 0; i < 30; ++i) nuzzle->update(in, 1.0f / 60.0f);
     check(nuzzle->score() == 0, "holding one direction does not score");
+    in = {};  // the KY-023 stick returns through centre between real strokes.
+    nuzzle->update(in, 1.0f / 60.0f);
     in.x = -90;
     nuzzle->update(in, 1.0f / 60.0f);
-    check(nuzzle->score() == 8, "reversing direction scores a stroke");
+    check(nuzzle->score() == 8, "reversing through centre scores a stroke");
   }
 }
 
@@ -1443,6 +1452,42 @@ void testEveryMazeCanBeFinished() {
   snprintf(msg, sizeof msg, "the worst of eight seeds still scores %u",
            static_cast<unsigned>(worst));
   check(worst > 120, msg);
+}
+
+void testMazeLeavesBreadcrumbs() {
+  section("maze: the cells you crossed stay marked for backtracking");
+
+  tama::Minigame* maze = tama::makeMinigame(tama::minigameIndexOf("Maze Runner"));
+  maze->reset(1);
+  tama::Input in;
+  check(maze->demoInput(in), "the test can take the first open path from the start");
+  maze->update(in, 1.0f / 60.0f);
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  maze->draw(c);
+  const uint16_t trail = tama::gfx::rgb565(92, 130, 128);
+  // The start cell is (0,0): its centre is 16,26. The rat has moved away,
+  // leaving the breadcrumb visible at that centre pixel.
+  check(buf[26 * tama::gfx::kPanelWidth + 16] == trail,
+        "a cell remains visibly marked after the rat leaves it");
+}
+
+void testMazeWallBumpFeedback() {
+  section("maze: a blocked direction gets visible feedback");
+
+  tama::Minigame* maze = tama::makeMinigame(tama::minigameIndexOf("Maze Runner"));
+  maze->reset(1);
+  tama::Input up;
+  up.y = 100;  // the top edge of the start cell is always a wall
+  maze->update(up, 1.0f / 60.0f);
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  maze->draw(c);
+  const uint16_t blockedRat = tama::gfx::rgb565(240, 120, 120);
+  check(buf[26 * tama::gfx::kPanelWidth + 16] == blockedRat,
+        "the rat flashes red after a wall bump");
 }
 
 // The panels are TN, and on a TN panel a mid-grey glyph is legible straight-on
@@ -3870,6 +3915,8 @@ void testSimonSqueak() {
   const uint16_t kAllowed[4] = {523, 659, 784, 1047};
   bool sawOn = false, sawOff = false, allAllowed = true;
   std::vector<uint16_t> heard;
+  bool sawFirstNote = false, firstNoteEnded = false;
+  int firstNoteFrames = 0;
   int frames = 0;
   while (!m->finished() && frames < 50 * 60) {
     tama::Input demo;
@@ -3879,9 +3926,12 @@ void testSimonSqueak() {
     const uint16_t hz = m->toneHz();
     if (hz == 0) {
       sawOff = true;
+      if (sawFirstNote) firstNoteEnded = true;
       continue;
     }
     sawOn = true;
+    sawFirstNote = true;
+    if (!firstNoteEnded) ++firstNoteFrames;
     bool ok = false;
     for (uint16_t a : kAllowed) ok = ok || (a == hz);
     if (!ok) allAllowed = false;
@@ -3891,21 +3941,26 @@ void testSimonSqueak() {
   }
   check(allAllowed, "every pitch is one of the four notes");
   check(sawOn && sawOff, "the game alternates between sounding and silence");
+  check(firstNoteFrames >= 35, "each light stays visible long enough to read");
   check(heard.size() >= 3, "and a whole run uses most of the four pitches");
 
-  // A wrong note ends the run. Push right when it wants something else.
+  // A wrong note is shown clearly before the game hands off to Results.
   tama::Minigame* bad = tama::makeMinigame(tama::minigameIndexOf("Simon Squeak"));
   bad->reset(7);
-  tama::Input in;
-  int guard = 0;
-  while (!bad->finished() && guard < 600) {
-    ++guard;
-    bad->update(in, 1.0f / 60.0f);
-    // Hold a direction for a while; whatever the game wants, this will be wrong
-    // for at least one of its notes.
-    in.x = (guard % 20 == 0) ? 0 : 100;
-  }
-  check(bad->finished(), "pushing the wrong way ends the run");
+  tama::Input idle;
+  for (int i = 0; i < 115; ++i) bad->update(idle, 1.0f / 60.0f);
+  tama::Input wrong;
+  wrong.x = 100;  // seed 7 starts left, so this first answer is deliberately wrong.
+  bad->update(wrong, 1.0f / 60.0f);
+  check(!bad->finished(), "a wrong answer stays visible briefly before results");
+  uint16_t wrongPixels[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight] = {};
+  tama::gfx::Canvas wrongCanvas(wrongPixels, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  bad->draw(wrongCanvas);
+  const uint16_t kWrongColour = tama::gfx::rgb565(255, 96, 96);
+  check(wrongPixels[60 * tama::gfx::kPanelWidth + 70] == kWrongColour,
+        "the selected wrong direction flashes red before the result screen");
+  for (int i = 0; i < 60 && !bad->finished(); ++i) bad->update(idle, 1.0f / 60.0f);
+  check(bad->finished(), "the wrong-note cue then ends the run");
 
   // Holding a direction counts once: the note has to be released before it will
   // count again, so a stuck stick cannot answer a whole phrase.
@@ -4169,6 +4224,14 @@ void testEveryGameExplainsItself() {
     snprintf(msg, sizeof msg, "%s's instruction fits the panel (%d px)", tama::minigameName(g),
              width);
     check(width > 0 && width <= 118, msg);
+
+    const char* control = m->controlHint();
+    snprintf(msg, sizeof msg, "%s explains its control", tama::minigameName(g));
+    check(control != nullptr && control[0] != '\0', msg);
+    const int controlWidth = tama::gfx::textWidth(control, 1);
+    snprintf(msg, sizeof msg, "%s's control hint fits the panel (%d px)",
+             tama::minigameName(g), controlWidth);
+    check(controlWidth > 0 && controlWidth <= 118, msg);
   }
 
   // And the app shows it only at the start of a run, not for ever.
@@ -4181,6 +4244,37 @@ void testEveryGameExplainsItself() {
     app.tick(kFrame, in);
   }
   check(app.gameHint()[0] == '\0', "and gets out of the way afterwards");
+}
+
+void testCheeseSnakeBiteCue() {
+  section("Cheese Snake: a self-bite explains the lost length");
+
+  const uint8_t index = tama::minigameIndexOf("Cheese Snake");
+  tama::Minigame* game = tama::makeMinigame(index);
+  game->reset(1);
+
+  // From its starting heading, this U-L-D loop returns into the snake's tail.
+  tama::Input up;
+  up.y = 100;
+  game->update(up, 0.17f);
+  tama::Input left;
+  left.x = -100;
+  game->update(left, 0.17f);
+  tama::Input down;
+  down.y = -100;
+  game->update(down, 0.17f);
+
+  uint16_t pixels[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight] = {};
+  tama::gfx::Canvas canvas(pixels, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  game->draw(canvas);
+  const uint16_t coral = tama::gfx::rgb565(255, 200, 175);
+  uint16_t cuePixels = 0;
+  for (int16_t y = 10; y < 18; ++y) {
+    for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+      if (canvas.pixelAt(x, y) == coral) ++cuePixels;
+    }
+  }
+  check(cuePixels > 0, "NIP appears above the grid after a self-bite");
 }
 
 // A game that takes input and cannot be won by a hand is broken, and the perfect
@@ -4259,6 +4353,8 @@ void testAppNavigation() {
 
   tama::app::App app;
   app.begin(1);
+  check(std::strcmp(app.menuLabel(3), "Pet") == 0,
+        "petting is distinct from the Nuzzle minigame");
   check(app.screen() == tama::app::Screen::Home, "it starts at home");
 
   press(app);
@@ -4479,7 +4575,7 @@ void testAppShop() {
   app.fromRecord(seed);
 
   press(app);           // home -> menu
-  moveDown(app, 4);     // Feed, Play, Clean, Nuzzle -> Shop
+  moveDown(app, 4);     // Feed, Play, Clean, Pet -> Shop
   press(app);
   check(app.screen() == tama::app::Screen::Shop, "the shop opens from the menu");
 
@@ -4867,6 +4963,7 @@ int main() {
   testGamesAnimateAcrossThePanel();
   testGamesAreWinnable();
   testEveryGameExplainsItself();
+  testCheeseSnakeBiteCue();
   testGamesArePlayableByAHand();
   testAppMusic();
   testSongParsing();
@@ -4876,6 +4973,8 @@ int main() {
   testTextFitsEveryScreen();
   testEveryGameDrawsItsTextOnThePanel();
   testEveryMazeCanBeFinished();
+  testMazeLeavesBreadcrumbs();
+  testMazeWallBumpFeedback();
   testComicFormat();
   testAppComic();
   testBestScores();

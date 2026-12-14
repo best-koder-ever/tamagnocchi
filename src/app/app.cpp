@@ -109,7 +109,7 @@ void arrow(gfx::Canvas& c, int16_t x, int16_t y, uint16_t colour) {
 // ---------------------------------------------------------------------------
 
 const char* App::menuLabel(uint8_t i) const {
-  static const char* const kLabels[kMenuItems] = {"Feed",  "Play",   "Clean", "Nuzzle", "Shop",
+  static const char* const kLabels[kMenuItems] = {"Feed",  "Play",   "Clean", "Pet",    "Shop",
                                                   "Stats", "Heal",   "Music", "Comics", "Graves",
                                                   "Fight!"};
   return i < kMenuItems ? kLabels[i] : "";
@@ -1182,16 +1182,19 @@ void App::drawMain(gfx::Canvas& c) const {
 
     case Screen::Game: {
       if (game_ != nullptr) game_->draw(c);
-      // The instruction, over a strip of its own so it reads against anything.
+      // The instruction card names the game, states the goal and gives the
+      // control. A short objective by itself reads like a title, not a lesson.
       const char* hint = gameHint();
       if (hint[0] != '\0') {
         // A card across the middle, not a strip over the bottom: the field is
         // frozen while this is up, so the player is reading an instruction and
         // not playing past it.
-        c.rect(0, 64, gfx::kPanelWidth, 32, gfx::rgb565(18, 16, 26));
-        c.rect(0, 64, gfx::kPanelWidth, 1, kAccent);
-        c.rect(0, 95, gfx::kPanelWidth, 1, kAccent);
-        gfx::drawTextCentred(c, hint, 64, 73, kAccent, 2);
+        c.rect(0, 54, gfx::kPanelWidth, 52, gfx::rgb565(18, 16, 26));
+        c.rect(0, 54, gfx::kPanelWidth, 1, kAccent);
+        c.rect(0, 105, gfx::kPanelWidth, 1, kAccent);
+        gfx::drawTextCentred(c, game_->name(), 64, 58, kDim, 1);
+        gfx::drawTextCentred(c, hint, 64, 70, kAccent, 2);
+        gfx::drawTextCentred(c, game_->controlHint(), 64, 88, kInk, 1);
       }
       break;
     }

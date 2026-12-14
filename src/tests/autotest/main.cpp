@@ -45,7 +45,7 @@ struct Result {
   char status[8];
   char detail[52];
 };
-constexpr int kMaxResults = 20;
+constexpr int kMaxResults = 24;
 Result g_results[kMaxResults];
 int g_resultCount = 0;
 
@@ -522,6 +522,42 @@ void tGameAutoplay() {
   report("game_autoplay", won == n, buf);
 }
 
+// Run every minigame through the product App on the Pico, not only through its
+// core class. This catches handoff bugs between game completion, results and
+// coin awards that the lower-level autoplay cannot see.
+void tAppAllGames() {
+  tama::app::App app;
+  const uint8_t n = tama::minigameCount();
+  uint8_t resultMask = 0;
+  uint8_t scoreMask = 0;
+  uint8_t paidMask = 0;
+  for (uint8_t g = 0; g < n; ++g) {
+    app.begin(static_cast<uint32_t>(900 + g));
+    // Each run is a fresh scenario. Advancing the day clears the prior run's
+    // daily cap, while begin() intentionally preserves the live session.
+    app.setDay(static_cast<uint32_t>(g) + 1u);
+    app.playGame(g);
+    int frames = 0;
+    while (app.screen() == tama::app::Screen::Game && frames < 60 * 60) {
+      tama::Input in;
+      if (!app.gameInputForTest(in)) break;
+      app.tick(1.0f / 30.0f, in);
+      ++frames;
+    }
+    if (app.screen() == tama::app::Screen::Result) {
+      resultMask |= static_cast<uint8_t>(1u << g);
+      if (app.lastScore() > 0) scoreMask |= static_cast<uint8_t>(1u << g);
+      if (app.wallet().coins > 0) paidMask |= static_cast<uint8_t>(1u << g);
+    }
+  }
+
+  const uint8_t all = static_cast<uint8_t>((1u << n) - 1u);
+  char buf[64];
+  snprintf(buf, sizeof buf, "results=%02x scores=%02x paid=%02x", resultMask, scoreMask,
+           paidMask);
+  report("app_all_games", resultMask == all && scoreMask == all && paidMask == all, buf);
+}
+
 void tSfx() {
   static tama::hal::AudioEngine bz;
   bz.begin(6);
@@ -841,6 +877,7 @@ void setup() {
   tPetFuzz();
   tSimDays(sd, mounted);
   tGameAutoplay();
+  tAppAllGames();
   tSfx();
   tApp();
   tSession();

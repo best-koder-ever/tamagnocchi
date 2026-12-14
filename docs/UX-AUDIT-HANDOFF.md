@@ -1,0 +1,219 @@
+# Gameplay UX audit handoff
+
+This is the working handoff for the minigame and virtual-pet UX review. Read it
+before taking the next pass. The user asked for incremental work, real Pico
+testing, and notes another AI can continue from. The target board is the single
+RP2040 Pico build; the ESP32-S3 is retired.
+
+## First pass completed
+
+- Read `README.md`, `docs/minigames.md`, `docs/game-feel.md`, `TODO.md`, the
+  minigame implementation, app screens, simulator, host tests, and hardware
+  autotest.
+- Ran the desktop game probes across all eight minigames. They all respond and
+  finish under their test autopilots. `--review` reports no dead-picture or
+  input-response failures. The `eyes` scores are a deliberately unrealistic
+  steering diagnostic for most games; do not treat them as normal-player scores.
+- Ran the Pico autotest before code changes: **19 PASS, 0 FAIL, 1 MANUAL**. It
+  played all eight minigame cores on the board. The manual check is the actual
+  display card, which needs a person to look at the TFTs.
+- Inspected simulator renders for all eight games plus home, menu, games list,
+  stats, shop, Fight, and the candy-machine bonus. This found that the opening
+  game hints named goals but did not say how to act, and Tail Chase showed two
+  disconnected dots.
+- Changed the intro card to show game name, goal, and a concise control/action.
+  Each game must now supply both goal and control text; host checks enforce that
+  both fit the panel.
+- Renamed the main-menu petting action from `Nuzzle` to `Pet`. The old label was
+  also a minigame name, so one menu choice referred to two different activities.
+- Fixed Cheese Rush: the cat now patrols rather than stopping at the right
+  edge, repeated contact only costs five points once until the rat separates,
+  and the rat flashes red on a bump. Added a fixed-seed regression check.
+- Added a dotted curved tail between the rat and target in Tail Chase and made
+  its score larger. Cheese Rush score is also larger for consistency.
+- Extended the simulator/golden scenes to render each of the eight minigames
+  individually. `test/golden/*.md5` is intentionally updated for the changed
+  UI/art.
+- Added an on-board App-level autoplay over all eight games, checking that each
+  reaches its result screen and earns coins; this complements the existing
+  core-only `game_autoplay` check.
+
+## Validation status
+
+Validated on 2026-12-14:
+
+- `bash tools/check.sh`: **1048 host checks passed**, all **24 golden scenes
+  passed**, simulator probe/review/bonus passed, palette and pin lint passed,
+  Pico product firmware built.
+- Updated Pico autotest: **20 passed, 0 failed, 1 manual**. The new
+  `app_all_games` reports `results=ff scores=ff paid=ff`, so all eight games
+  reached results, scored, and paid coins through the product App on hardware.
+  The manual item is `display_visual`, the physical A/B color card.
+- Flashed the product firmware back to the Pico after testing. Serial output
+  confirmed it is running on `/dev/ttyACM0`, `screen=home`, and the display/audio
+  loop is active (`p99=24000us`, `over=0`).
+- Used the product firmware's serial input path to open the menu, move to and
+  activate `Pet`, and return home. The serial state confirmed each screen
+  transition. This exercises the real App loop, though the physical panel still
+  needs an eye check.
+- PlatformIO's picotool upload could not access the board in BOOTSEL mode on
+  this machine. Resetting the Pico with a 1200-baud touch, then copying the
+  built UF2 to `/media/m/RPI-RP2/firmware.uf2`, worked. The path may need a
+  second copy attempt while the drive remounts.
+
+## Next pass
+
+1. The user confirmed the panel alignment looks correct. Preserve 12 MHz SPI,
+   both offsets `(0,0)`, and both portrait rotations; no more display tuning.
+2. Latest code and build are complete: `bash tools/check.sh` passed 1049 host
+   checks, 24 golden scenes, simulator probes/review/bonus, palette and pin lint,
+   and the Pico build. The built UF2 was copied over USB with a matching SHA-256.
+   Serial confirms `screen=home`, `sd=yes`, and the product loop is running.
+3. The host regression now creates a Cheese Snake self-bite with U-L-D and checks
+   for the coral `NIP!` pixels. If possible, confirm the cue on the physical TFT
+   during a bite; the display stream is not captured in software.
+4. Continue hardware play with Simon Squeak's listen/repeat cycle and Maze
+   Runner's held directions; check whether the screen says whose turn it is and
+   makes a wrong move or wall bump clear. Follow with the pet-care loop and
+   separate `Fight!` activity.
+5. After each play session, update this handoff with the input pattern, result,
+   score and any user observation. Simulator autoplay proves reachability, not
+   that the mechanics feel intuitive.
+
+## 2026-12-14 live-play follow-up
+
+- A mistaken serial `x` command cycled panel B's saved column offset. The earlier
+  claim that `(2,0)` was original was wrong: it was printed after `x` changed
+  it. B was nudged back to `(0,0)`; A stayed `(0,0)`, both rotations are 0, and
+  the diagnostic pattern is off. The user now confirms the picture looks good.
+  Keep the known 12 MHz bus and do not touch either panel's offsets or rotation.
+- The 6 MHz bus trial was global and did not fix the panel-specific shift; it
+  also had a slower `p99=46 ms` diagnostic sample, so the known 12 MHz build was
+  restored. The product firmware was left running on the Pico.
+- Exploratory product-path results: Cheese Rush 5, Nuzzle 0 on two direction
+  sweeps, Tail Chase 0 with a short cardinal sweep, Beat Drop 147 from taps
+  about 0.48 s apart, Simon Squeak ended at 0 after guessed directions, and
+  Whisker Reflex 312 with a random direction about every 0.42 s. Maze Runner
+  ended at 4 after a U/R/D/L cycle. These scores are not calibrated difficulty
+  measurements: the operator could not see the TFT, and USB direction commands
+  inject one frame each rather than holding an analog stick. The display is now
+  readable, but these earlier scores still are not calibrated results.
+- Manual Cheese Snake run on the product firmware: restarted from its result
+  screen, then sent `up, left, down, right` turns in a repeating square pattern
+  about every 2.7 s. It reached the normal result after 30 s with one cheese,
+  score 60, and +7 coins. This confirms the live timer, turns, cheese scoring,
+  result and payout path; the square pattern was exploratory, not a measure of
+  expected skill score.
+- After adding `NIP!`, replayed a short up-left-down loop after the instruction
+  card, then let the run finish. It reached the normal result with score 0. This
+  was intended to bite the tail; no UART field reports the bite, and I cannot
+  capture the TFT output here, so the visual cue still needs the user's eye.
+- A self-bite previously only flashed the snake's head pink. Added a visible
+  coral `NIP!` cue while the flash is active to explain why its length drops. This
+  still needs a hardware visual check during a bite.
+- Manual Nuzzle run with serial-generated held stick input: held right/left for
+  alternating 2 s spans over the 20 s run. It scored 64 and paid 7 coins. The
+  held-left tail of the script backed through the result and game list to home;
+  neutral input itself does not trigger back. Reworded the intro control to
+  `sweep stick back and forth` so the motion is less ambiguous.
+- The high-rate serial drive briefly increased the live governor to `p99=28ms`
+  and 32 over-budget frames; this was caused by the scripted USB input stream,
+  not observed with ordinary stick input. The product firmware was reflashed
+  after the wording change and is currently at `screen=home`, SD mounted.
+
+## Current diagnostic baselines
+
+Run `tools/play.sh --review`, `tools/play.sh --probe`, and `tools/play.sh --bonus`
+for the current numbers. The review tool's thresholds are minimum indicators,
+not proof that a game is fun. Keep notes about which actions a new player tried
+and where they hesitated; do not infer fun from a high autopilot score.
+
+## 2026-12-14 continuation
+
+- **Maze Runner breadcrumb:** already-visited cells now keep a small muted
+  blue-green dot so a player can recognize backtracking. It reuses the scoring
+  `seen_` state. Added a host pixel regression and updated the Maze Runner
+  write-up and golden frame.
+- **Validation:** `bash tools/check.sh` passed **1051 host checks**, all **24
+  golden scenes**, simulator probes/review/bonus, palette and pin lint, and the
+  Pico build. The generated `firmware.uf2` was copied over USB with matching
+  SHA-256 `45b528a10e339c2d16cbdaa021f13f5668f44fb150bc61338b5a4786702d5909`.
+  The re-enumerated app reported `screen=home`, `p50=15000us`, `p99=24000us`,
+  `over=0` at boot. No panel offsets, rotations or SPI settings were changed.
+- **Maze Runner on the updated Pico:** after the intro, sent one-frame taps
+  `up,right,right,down,right,up`; result was `score=2`, coins rose 274→275.
+  This verifies the live input/result path, not route-finding or fun: the agent
+  cannot read the TFT pixels from USB serial. The earlier unmodified build with
+  `up,up,right,right,down,left` ended at score 4.
+- **Fight:** opened through `Menu → Fight!`, started a round, chased right and
+  tapped punch. A real match status showed both health bars moving and a meter
+  building. The user watched and said the Fight game is good. Stop tuning it.
+- **Still open:** manually play Simon Squeak while someone can read the two
+  lights from the TFT; serial status does not expose the sequence. Then review
+  pet care on the actual home/menu screens. Do not repeat display-offset work.
+
+## 2026-12-14 Simon and Nuzzle follow-up
+
+- **Simon Squeak was too quick to read.** The opening two lights used to take
+  about 0.88 s; they now take 1.6 s total (0.62 s lit, 0.18 s between lights),
+  and a run gets 60 s. The red wrong-direction cue remains visible for 0.85 s.
+  The host suite checks that the first light remains on for at least 35 frames.
+- Updated the simulator error scene to wait long enough for the slower first
+  phrase, then deliberately answer incorrectly. Inspected its rendered frame:
+  the selected `left` tile is red and `wrong!` is visible. Golden scene updated.
+- **Nuzzle spring-centre bug:** a real joystick sweep crosses centre between
+  deflections. The game used to forget the previous direction there, so normal
+  back-and-forth strokes did not score. It now remembers the last pushed
+  direction through centre while hiding the movement trail when the stick is
+  centred. Host regression covers right → centre → left.
+- `bash tools/check.sh` passed **1054 host checks**, **25 golden scenes**,
+  simulator probes/review/bonus, palette and pin lint, and the Pico build.
+- Flashed `.pio/build/pico/firmware.uf2` through BOOTSEL. Source and copied UF2
+  SHA-256 both equal
+  `ad5c3d21b920b5cc5cb7b588d25d7af4c411e66a4f9a3e2e24b5b3fc1893d6f6`.
+  The product app restarted on `/dev/ttyACM0`, `screen=home`, with `p50=15ms`,
+  `p99=24ms`, and `over=0` at boot. No panel offset, rotation, or SPI settings
+  changed.
+- Started a fresh Simon run through the product menu; USB reports `screen=game`.
+  The serial path cannot reveal the random arrows and there is no TFT screenshot
+  capture here. **Do not record the Simon sequence as manually verified until a
+  person confirms what they saw on the panel.** Latest user feedback was that
+  the previous attempt was missed; the new slower opening was started for a
+  second visual attempt.
+- **Next:** obtain the user's visual read of Simon's first two arrows if they
+  are still watching; otherwise restart once and coordinate before the first
+  phrase. Then exercise Maze wall/backtrack feedback and inspect care actions
+  from the home/menu. Preserve the now-confirmed display alignment and stop
+  around 90% usage at a clean checkpoint with this handoff updated.
+
+## 2026-12-14 checkpoint near the requested usage limit
+
+- **Maze wall feedback:** an attempted move into a wall now flashes the rat red
+  and shows `wall!` for 0.45 s above the grid. The simulator frame is clear and
+  unclipped. Added a host pixel check and a dedicated `mazewall` golden scene.
+- Final `bash tools/check.sh` after these edits: **1055 host checks passed, 0
+  failed; 26 golden scenes; simulator probes/review/bonus passed; palette and
+  pin lint passed; Pico build OK.** `git diff --check` was clean.
+- Latest product UF2 SHA-256: `6d4f45d37712aa3dc1d1cd2662c3a5a6e4973d7410335e5eed59d8ff0844c687`.
+  Copied through BOOTSEL with an identical destination hash. App restarted on
+  `/dev/ttyACM0`, `screen=home`, `p50=15ms`, `p99=24ms`, `over=0` at boot.
+- On the latest build, navigated to Maze and sent `up` at its start cell's outer
+  wall; serial reported `screen=game`, then the normal timer reached
+  `screen=result` with score 0. This verifies the live Maze timer/result path;
+  the visual cue itself cannot be read over USB, so wait for the user to confirm
+  what appeared on the TFT.
+- Nuzzle hardware probe: a right-to-left sweep produced result `score=8`, `+1`
+  coin. Multiple later sweeps were attempted, but the eventual status had
+  returned to `home`; do not claim every stroke was counted or use this as a
+  normal-player score. The host test covers right → centre → left directly.
+- The slower Simon run was started, then ended at score 0 without a confirmed
+  arrow sequence. Do not mark the manual sequence test complete. Its game
+  timings, simulator error frame, and wrong-answer cue are checked in code.
+- Pet action was reached from the product menu via serial; the app remained on
+  the menu and the wallet stayed at 276 coins. Serial does not report the
+  happiness delta, so this is navigation evidence only.
+- Usage at checkpoint: **88%**. The user asked to stop near 90% at a clean point.
+  Keep the TFT offsets/rotation/SPI untouched. Next pass should first collect a
+  human visual confirmation of Maze `wall!` and Simon's opening lights, then
+  verify the pet-care stat change through a visible state or suitable serial
+  diagnostic before adding more changes.

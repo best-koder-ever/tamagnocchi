@@ -124,6 +124,11 @@ The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
 counter.
 
+The desktop golden renderer now captures a live frame for each of the eight
+games, not just Cheese Rush and Simon Squeak. `python3 tools/sim/golden.py`
+compares those frames along with the shell screens, so a rendering regression in
+one individual game is visible in review.
+
 ## Planned games, judged against portrait
 
 | Game | Genre | Verdict |
@@ -140,22 +145,30 @@ its expected animation coverage in `test/host/main.cpp`, so a game that ends up
 squeezed into a band — or one that looks frozen — fails the build instead of
 looking wrong on the device.
 
-## Every game says what to do when it starts
+## Every game explains its goal and control when it starts
 
-Five games appeared with no words, and the honest report was "they didn't seem
-to really work". A game the player cannot understand is a game that does not
-work, so each one carries a one-line `hint()` and the app shows it for
-`kGameIntro` (2.5 s):
+A short phrase like "eat and grow" can sound like a title and does not tell the
+player whether to move the stick or press the button. The intro card now shows
+the game name, a concrete goal (`hint()`), and an input/action (`controlHint()`)
+for `kGameIntro` (2.5 s):
 
 - it is a card across the middle of the panel, not a strip over the bottom,
   because a strip drew over the bottom 14 px of a field that was already moving;
 - **the game does not run while it is up.** Whatever the card hid would be
   something the player never saw, and the clock starting late is invisible;
-- the hint must fit 118 px at scale 2, which is asserted: "waggle the stick"
-  (126 px) became "stroke the rat".
+- the objective must fit 118 px at scale 2 and the control at scale 1; host
+  checks enforce both widths for every registered game.
 
 `testEveryGameExplainsItself` holds both ends of it: a hint exists, it fits, and
-it goes away.
+it goes away. It also checks that the control hint exists and fits.
+
+## Cheese Rush: the cat charges once per bump
+
+The cat used to move right until it hit the screen edge and then stay there.
+Touching it also subtracted five points on every frame, so one collision lasting
+0.3 seconds could drain roughly 45 points. It now patrols back and forth and a
+continuous contact costs five points once; the rat has to separate before a new
+bump can count. A fixed-seed host check covers the repeated-contact case.
 
 ## Two player models, and what each one is for
 
@@ -187,6 +200,11 @@ Two things had to change once the probe could measure it.
   in this maze plus 120 for arriving: the number moves as you go, a maze you did
   not finish still pays for the part you walked, and walking back and forth pays
   nothing the second time.
+- **Backtracking used to leave no visual trace.** Cells already crossed now keep
+  a small muted breadcrumb. It uses the same visited-cell state as scoring, so
+  it helps the player see where they have been without adding another rule.
+- **A wall bump was easy to miss.** The rat now flashes red and `wall!` stays in
+  the strip above the grid for 0.45 s. A dedicated golden frame covers the bump.
 
 The floor for this game is 70% rather than 80%, and that is a property of the
 game rather than a concession: the autopilot turns on the frame it arrives at a
@@ -215,6 +233,17 @@ tests:
 The lesson is the general one: an animation assertion on *a game* is not enough,
 because a frozen picture still has a moving clock in the HUD. Compare two frames
 of the same game and look at the field.
+
+A self-bite cuts away the body behind the contact point instead of ending the
+run. The head already flashes pink; a short coral `NIP!` cue now appears between
+the HUD and grid so the player can tell why its length dropped.
+
+## Tail Chase: make the target read as a tail
+
+The old frame showed a rat and an isolated glowing bead. The game called the
+bead a tail tip, but nothing in the picture connected the two. A dotted curved
+tail now leads from the rat to the glowing target, and the intro says to steer
+toward that glow. Its golden frame is part of the per-game screenshot set.
 
 ## What "field pixels moved by a push" means now
 
@@ -251,7 +280,12 @@ Two rules the test holds it to, both learned the hard way:
 - **A push counts once.** The direction must return near centre before the next
   note counts, so a stuck stick cannot answer a whole phrase - and the demo input
   pushes and releases on alternate frames to match.
-- **The phrase has to fit a sitting.** Eight notes, 0.44 s each, means the whole
-  growing phrase (35 notes across 2..8) is shown in about fifteen seconds. The
-  first version ran to twenty notes, which took 108 seconds to show and could not
-  be finished inside a test's patience - the test caught it, not the player.
+- **The lights have to be readable.** Each quadrant stays lit for 0.62 s with a
+  0.18 s gap, so the first two-note phrase is visible for about 1.6 s. The full
+  growing phrase (35 notes across 2..8) takes about 28 s to show; the 60 s run
+  leaves room to answer it at a human pace. The first version ran to twenty
+  notes, which took 108 seconds to show and could not be finished in one sitting.
+
+A wrong answer still ends the run, as in the Simon memory game, but now the
+selected direction flashes red with a short `wrong!` cue before the result card.
+That makes a missed note legible instead of looking like the game simply stopped.

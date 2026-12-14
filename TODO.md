@@ -323,6 +323,9 @@ Ordered by fun per hour of work. Costs are rough and all small.
 
 ## Gameplay and software
 
+- [ ] Continue the minigame and pet UX review from
+      [docs/UX-AUDIT-HANDOFF.md](docs/UX-AUDIT-HANDOFF.md).
+
 - [ ] Two pets notice each other over BLE and swap a mood byte - no hardware.
 - [ ] Seven-day mood sparkline in `Screen::Stats`, from the stored history.
 - [ ] Web dashboard with a "feed" button (phase P2).

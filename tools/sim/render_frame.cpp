@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 #include "app/app.h"
@@ -100,6 +101,21 @@ bool driveTo(App& app, const char* screen) {
     in.y = 40;
     for (int i = 0; i < 240; ++i) app.tick(kDt, in);
     return true;
+  }
+  if (std::strncmp(screen, "minigame-", 9) == 0) {
+    char* end = nullptr;
+    const long index = std::strtol(screen + 9, &end, 10);
+    if (end == screen + 9 || *end != '\0' || index < 0 ||
+        index >= tama::minigameCount()) return false;
+    app.playGame(static_cast<uint8_t>(index));
+    // Let the real instruction card finish, then render a short autopilot run
+    // so the golden contains live gameplay rather than an empty first frame.
+    for (int i = 0; i < 180 && app.screen() == Screen::Game; ++i) {
+      tama::Input in;
+      if (app.gameInputForTest(in)) app.tick(kDt, in);
+      else app.tick(kDt, tama::Input{});
+    }
+    return app.screen() == Screen::Game;
   }
   if (std::strcmp(screen, "funeral") == 0) {
     // Die on the real clock path, then let a frame run so the app notices.
@@ -280,6 +296,35 @@ bool driveTo(App& app, const char* screen) {
     tama::Input in;
     for (int i = 0; i < 30; ++i) app.tick(kDt, in);   // let the phrase start
     return true;
+  }
+  if (std::strcmp(screen, "simonerror") == 0) {
+    app.playGame(4);
+    // Let the instruction and the first phrase play. Ask the game's own demo
+    // helper for the expected arrow, then deliberately push its opposite so the
+    // review frame shows the same wrong-answer cue that a player sees.
+    for (int i = 0; i < 360 && app.screen() == Screen::Game; ++i) {
+      tama::Input expected;
+      app.gameInputForTest(expected);
+      if (expected.x != 0 || expected.y != 0) {
+        tama::Input wrong;
+        wrong.x = static_cast<int8_t>(-expected.x);
+        wrong.y = static_cast<int8_t>(-expected.y);
+        app.tick(kDt, wrong);
+        settle(app, 3);
+        return app.screen() == Screen::Game;
+      }
+      app.tick(kDt, tama::Input{});
+    }
+    return false;
+  }
+  if (std::strcmp(screen, "mazewall") == 0) {
+    app.playGame(6);
+    for (int i = 0; i < 160; ++i) app.tick(kDt, tama::Input{});  // past the instruction card
+    tama::Input bump;
+    bump.y = 100;  // the start cell's outer north wall
+    app.tick(kDt, bump);
+    settle(app, 1);
+    return app.screen() == Screen::Game;
   }
   if (std::strcmp(screen, "result") == 0) {
     press(app);
