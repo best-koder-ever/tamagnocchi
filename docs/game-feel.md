@@ -9,11 +9,11 @@ assertion in the suite would notice.
 ```
 game              in  alive  still  first    hud  verdict
                  frm      %    frm    frm      %
-Cheese Rush        1   100%      0      5    18%  fine
+Cheese Rush        1   100%      0      5    20%  fine
 Nuzzle             1    75%      4     30     4%  fine
 Tail Chase         1   100%      0     11    11%  fine
 Beat Drop          1   100%      0     25     1%  fine
-Simon Squeak      14    65%      6     30     6%  fine
+Simon Squeak      34    63%      6     50     3%  fine
 Whisker Reflex     1    39%      8      8    11%  fine
 Maze Runner        1    39%      4      1    41%  fine
 Cheese Snake       5    20%      4     16     5%  fine
@@ -21,7 +21,13 @@ Cheese Snake       5    20%      4     16     5%  fine
 
 - **in** — frames from a push (or a press, for a button game) until the picture
   differs from a run that did nothing. The floor is 6 frames (200 ms): past that
-  an input feels swallowed.
+  an input feels swallowed. **One game is allowed more and says so**: Simon
+  Squeak spends its opening 1.6 s phrase listening and ignores input until it is
+  the player's turn, which the review measures as 34 frames. It used to be 14,
+  before the lights were slowed down on purpose to make them readable. The
+  verdict enforces the floor with a per-game allowance (6 by default, 48 for
+  Simon) rather than only failing on "ignores every input" — for a while the
+  table printed a 6-frame promise that no line of code checked.
 - **alive** — the percentage of playing frames where the field changed at all.
 - **still** — the longest run of frames with nothing changing. Over 12 frames
   (0.4 s) reads as a stutter or a freeze.
@@ -37,7 +43,10 @@ is not actionable and "17% of frames changed" is.
 - **The opening instructions named an action but not the control.** The intro
   card now names the game, states a concrete goal, and says how to act (stick or
   button). Every minigame must provide both strings, and host checks enforce
-  their rendered widths.
+  their rendered widths. Three of the eight control lines still did not name a
+  control - Tail Chase and Simon Squeak said what a goal could have said, and
+  Whisker Reflex named its timer ("before the bar runs out") where the control
+  belongs; the host check now requires the word **stick** or **button**.
 - **Cheese Rush's cat punished one collision repeatedly.** A contact could
   remove five points per frame, and the cat stopped at the right edge. It now
   patrols continuously, flashes the rat red on contact, and charges only once

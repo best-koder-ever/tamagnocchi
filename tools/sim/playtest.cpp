@@ -290,6 +290,20 @@ int humanHoldFrames(uint8_t game) {
   }
 }
 
+// How long a game may take to show a push, in frames. Six is the rule (200 ms).
+// The one exception is Simon Squeak: it deliberately spends its opening phrase
+// listening (two lights at 0.62 s with a 0.18 s gap, 1.6 s in all) and ignores
+// input until it is the player's turn. The review pushed at half a second in and
+// saw nothing for 34 frames - which is the game working, not the game ignoring
+// the stick. An exception in a table is honest; "fine" under a 6-frame promise
+// was not.
+int responseAllowance(uint8_t game) {
+  switch (game) {
+    case 4: return 48;  // Simon Squeak: the opening 1.6 s listen phrase
+    default: return 6;
+  }
+}
+
 // A person's reaction, in frames at 30 fps. The latch below models how long a
 // decision is *held*; this models how long it takes to make the first one, and
 // they are different mistakes. Without it a reflex game is measured with a
@@ -713,6 +727,7 @@ int main(int argc, char** argv) {
       if (feel.alivePercent < 20) verdict += "dead picture; ";
       if (feel.longestStill > 12) verdict += "long still stretch; ";
       if (feel.responseFrames < 0) verdict += "ignores every input; ";
+      else if (feel.responseFrames > responseAllowance(g)) verdict += "slow to answer input; ";
       if (feel.firstScoreFrames < 0 || feel.firstScoreFrames > 4 * 30) verdict += "no feedback early; ";
       if (verdict.empty()) verdict = "fine";
       std::printf("%-14s %5d %5d%% %6d %6d %5d%% %4d%%  %s\n", tama::minigameName(g),
@@ -720,12 +735,13 @@ int main(int argc, char** argv) {
                   feel.firstScoreFrames, feel.feedbackPercent, feel.petPercent,
                   verdict.c_str());
     }
-    std::printf("\nThresholds: a push shows within 6 frames (200 ms), the picture changes on at\n"
-                "least 20%% of frames, never for more than 12 frames at once (0.4 s), and the\n"
-                "score moves within 4 s. These are not fun - they are the floor below which a\n"
-                "game looks broken even when it works. 'pet' is panel A: the rat should be\n"
-                "moving while the game runs, because a pet that sits still is a pet you are\n"
-                "not playing with.\n");
+    std::printf("\nThresholds: a push shows within 6 frames (200 ms) - except while a game is\n"
+                "deliberately listening, which is Simon Squeak's opening 1.6 s phrase (48\n"
+                "frames; it measures 34). The picture changes on at least 20%% of frames,\n"
+                "never for more than 12 frames at once (0.4 s), and the score moves within\n"
+                "4 s. These are not fun - they are the floor below which a game looks broken\n"
+                "even when it works. 'pet' is panel A: the rat should be moving while the\n"
+                "game runs, because a pet that sits still is a pet you are not playing with.\n");
     return 0;
   }
 

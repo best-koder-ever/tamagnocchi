@@ -4232,6 +4232,17 @@ void testEveryGameExplainsItself() {
     snprintf(msg, sizeof msg, "%s's control hint fits the panel (%d px)",
              tama::minigameName(g), controlWidth);
     check(controlWidth > 0 && controlWidth <= 118, msg);
+
+    // The third line of the card exists to answer "stick or button?". Three of
+    // the eight did not: Tail Chase and Simon Squeak said something a goal could
+    // have said, and Whisker Reflex named its timer instead. Check the word.
+    const bool namesControl =
+        (control != nullptr) &&
+        (std::strstr(control, "stick") != nullptr || std::strstr(control, "button") != nullptr);
+    snprintf(msg, sizeof msg, "%s's control hint names the stick or the button: \"%s\"%s",
+             tama::minigameName(g), control == nullptr ? "" : control,
+             namesControl ? "" : " - no control named");
+    check(namesControl, msg);
   }
 
   // And the app shows it only at the start of a run, not for ever.
@@ -4433,6 +4444,30 @@ void testBackReachesHomeFromEveryScreen() {
     // The second press of back is the one that used to fail.
     backTo(app, names[i], tama::app::Screen::Home);
   }
+}
+
+// The board cannot show "Pet" changing anything unless it is below the ceiling:
+// on the bench the rat was at happy=100 and the STATE line read the same before
+// and after. That is the clamp, not a missing effect - so the effect is asserted
+// here, on the host, where the meter can be below 100.
+void testPettingRaisesHappiness() {
+  section("app: Pet raises happiness, by eight or to the ceiling");
+
+  tama::app::App app;
+  app.begin(1);
+  settle(app, 2);
+  press(app);           // home -> menu, cursor on Feed
+  moveDown(app, 3);     // Feed, Play, Clean -> Pet
+  check(app.selection() == 3, "the cursor is on Pet");
+  const float before = app.pet().happiness();
+  press(app);
+  const float want = before + 8.0f > 100.0f ? 100.0f : before + 8.0f;
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "Pet raises happiness by eight (%.0f -> %.0f, want %.0f)",
+                static_cast<double>(before), static_cast<double>(app.pet().happiness()),
+                static_cast<double>(want));
+  check(near(app.pet().happiness(), want), msg);
+  check(app.screen() == tama::app::Screen::Menu, "and leaves the menu where it was");
 }
 
 void testAppActions() {
@@ -4981,6 +5016,7 @@ int main() {
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();
   testAppActions();
+  testPettingRaisesHappiness();
   testItemsActuallyWork();
   testAppUsesItems();
   testAppShop();

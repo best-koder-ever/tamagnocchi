@@ -297,6 +297,16 @@ bool driveTo(App& app, const char* screen) {
     for (int i = 0; i < 30; ++i) app.tick(kDt, in);   // let the phrase start
     return true;
   }
+  if (std::strcmp(screen, "intro") == 0) {
+    // The instruction card is up for kGameIntro (2.5 s) and no other scene stops
+    // inside it - minigame-N ticks 180 frames and is well past it. This freezes
+    // the three-line card (name / goal / control) so its layout and wording are a
+    // golden, not only a string-width assertion. Whisker Reflex, because its
+    // control line was the one that named its timer instead of the stick.
+    app.playGame(5);
+    for (int i = 0; i < 40; ++i) app.tick(kDt, tama::Input{});
+    return app.screen() == Screen::Game;
+  }
   if (std::strcmp(screen, "simonerror") == 0) {
     app.playGame(4);
     // Let the instruction and the first phrase play. Ask the game's own demo

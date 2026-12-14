@@ -749,8 +749,17 @@ void printState() {
                   static_cast<unsigned long>(panels.a().writes() / g_panelFrames),
                   static_cast<unsigned long>(panels.b().writes() / g_panelFrames));
   }
+  // The four care meters, whole percent (this printf has no %f). Without them
+  // the one thing a press of "Pet" changes - happiness, by eight - was invisible
+  // on this console, and "did the care action do anything?" could only be answered
+  // with eyes on the TFT.
+  const unsigned hunger = static_cast<unsigned>(app.pet().hunger() + 0.5f);
+  const unsigned happy = static_cast<unsigned>(app.pet().happiness() + 0.5f);
+  const unsigned energy = static_cast<unsigned>(app.pet().energy() + 0.5f);
+  const unsigned clean = static_cast<unsigned>(app.pet().hygiene() + 0.5f);
   Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
-                "earned=%u spirit=%u spiritcoins=%u score=%u frame=%luus\n",
+                "earned=%u spirit=%u spiritcoins=%u score=%u hunger=%u happy=%u energy=%u "
+                "clean=%u frame=%luus\n",
                 screenName(app.screen()), tama::stageName(app.pet().stage()),
                 tama::stateName(app.pet().state()), tama::moodName(app.pet().mood()),
                 static_cast<unsigned>(app.pet().hearts()),
@@ -758,7 +767,7 @@ void printState() {
                 static_cast<unsigned>(app.session().earnedToday()),
                 static_cast<unsigned>(app.pet().spiritPercent()),
                 static_cast<unsigned>(app.award().spiritCoins),
-                static_cast<unsigned>(app.lastScore()),
+                static_cast<unsigned>(app.lastScore()), hunger, happy, energy, clean,
                 static_cast<unsigned long>(g_lastFrameUs));
   if (app.screen() == tama::app::Screen::Fight) {
     const tama::app::Fight& f = app.fight();

@@ -235,3 +235,50 @@ until the visible gameplay checks below reveal a concrete issue.
 5. Before ending, add a dated note with the observed input/result and any
    verified build or hardware evidence. Do not mark visual checks complete
    without a human confirmation.
+
+## 2026-12-14 follow-up pass (second AI, after the overnight pass)
+
+Read `c64753d` and `fc31976`, then re-ran the gate on the same tree before
+changing anything: **1055 host checks, 26 goldens, `--bonus` PASS**, and
+`.pio/build/pico/firmware.uf2` sha256 `6d4f45d3…` matched the hash in the note
+above, so the board was already running the pass under review.
+
+### The three things that pass left open
+
+1. **Three control lines did not name the control.** Tail Chase said "steer
+   toward the glow", Simon Squeak "push each direction", and Whisker Reflex
+   "before the bar runs out" (a timer, where the card's third line should say
+   how to act). Reworded to `steer stick to the glow` (99 px), `push stick each
+   direction` (103 px), `push stick before bar ends` (107 px). The host test now
+   requires every `controlHint()` to contain **stick** or **button**; reverting
+   one of the old strings fails it.
+2. **`--review` printed a 6-frame response threshold it did not enforce**, and
+   Simon Squeak had moved from 14 to 34 frames when its lights were slowed on
+   purpose. The verdict now fails a value over the allowance: 6 frames by
+   default, **48 for Simon Squeak** (its 1.6 s opening listen phrase is measured
+   at 34), and the printed threshold names that exception.
+3. **The pet-care loop could not be checked over serial**, which was the open
+   item in the previous handoff. `STATE` now prints
+   `hunger= happy= energy= clean=` (whole percent - the product printf has no
+   `%f`).
+
+Also added: an `intro` golden (scene plays Whisker Reflex and stops at frame 40,
+inside the 2.5 s card) so the three-line card layout and its wording are a
+pixel test. It is now **27 golden scenes**. Before this the card only appeared
+incidentally in the `simon` scene, which is also why the Simon control rewording
+changed `simon.md5`.
+
+### On the board, after reflashing (UF2 sha256 `804981e0…`)
+
+- `STATE` after boot: `hunger=87 happy=100 energy=0 clean=0 mood=HUNGRY`.
+- **Feed** (menu, first item): `hunger 87 -> 72`. **Clean** (third item):
+  `clean 0 -> 100`. Both are now numbers on the console rather than a claim.
+- **Pet**: `happy 100 -> 100` - the meter is at its ceiling, so nothing can move.
+  That is the clamp, not a missing effect; `testPettingRaisesHappiness` asserts
+  the host path (80 -> 88). **Play** was not pressed: `energy=0` and play refuses
+  below 10.
+
+### Still open (needs a person at the TFT)
+
+- Maze Runner `wall!` + red rat, Simon's first two lights at the new speed,
+  Cheese Snake `NIP!`, Cheese Rush red rat on the cat. Serial has no pixels.

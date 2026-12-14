@@ -351,7 +351,7 @@ class TailChase final : public Minigame {
  public:
   const char* name() const override { return "Tail Chase"; }
   const char* hint() const override { return "catch tail tip"; }
-  const char* controlHint() const override { return "steer toward the glow"; }
+  const char* controlHint() const override { return "steer stick to the glow"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);
@@ -616,7 +616,7 @@ class SimonSqueak final : public Minigame {
  public:
   const char* name() const override { return "Simon Squeak"; }
   const char* hint() const override { return "copy the lights"; }
-  const char* controlHint() const override { return "push each direction"; }
+  const char* controlHint() const override { return "push stick each direction"; }
 
   void reset(uint32_t seed) override {
     Rng rng(seed);
@@ -868,7 +868,7 @@ class WhiskerReflex final : public Minigame {
  public:
   const char* name() const override { return "Whisker Reflex"; }
   const char* hint() const override { return "push the glow"; }
-  const char* controlHint() const override { return "before the bar runs out"; }
+  const char* controlHint() const override { return "push stick before bar ends"; }
 
   void reset(uint32_t seed) override {
     rng_ = Rng(seed | 1u);

@@ -33,6 +33,7 @@ SCENES = {
     "beat": "minigame-3",
     "simon": "simon",
     "simonerror": "simonerror",
+    "intro": "intro",
     "reflex": "minigame-5",
     "maze": "minigame-6",
     "mazewall": "mazewall",
