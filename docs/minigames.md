@@ -170,6 +170,12 @@ Touching it also subtracted five points on every frame, so one collision lasting
 continuous contact costs five points once; the rat has to separate before a new
 bump can count. A fixed-seed host check covers the repeated-contact case.
 
+The patrol also used to **start at x = 64**, the rat's own column on the cat's
+row, so every run opened with the rat already in contact: a red flash and a
+charge on the very first frame, before the player had touched the stick. The
+patrol now starts at the far end of its sweep (x = 112, `cos` instead of `sin`
+about 64) and the host test asserts the run opens on cheese, not on the cat.
+
 ## Two player models, and what each one is for
 
 `tools/sim/playtest --probe` plays every game with three models and prints the

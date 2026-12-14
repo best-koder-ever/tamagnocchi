@@ -66,7 +66,11 @@ class CheeseRush final : public Minigame {
     timeLeft_ = kSeconds;
     px_ = 64;
     py_ = 120;
-    catX_ = 20;
+    // The patrol starts at the far end, not over the middle: the rat starts at
+    // (64, 120) and the cat's row is 118, so a patrol that began at x = 64 had
+    // the rat in contact on the very first frame of every run - a red flash and
+    // a charge before the player had touched anything.
+    catX_ = 112.0f;
     catT_ = 0.0f;
     catContact_ = false;
     bumpFlash_ = 0.0f;
@@ -94,7 +98,7 @@ class CheeseRush final : public Minigame {
 
     // The cat patrols instead of stopping at an edge.
     catT_ += dt;
-    catX_ = 64.0f + 48.0f * sinf(catT_ * 1.4f);
+    catX_ = 64.0f + 48.0f * cosf(catT_ * 1.4f);
 
     for (int i = 0; i < kCheeses; ++i) {
       if (!cheese_[i].alive) continue;

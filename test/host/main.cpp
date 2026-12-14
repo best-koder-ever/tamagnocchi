@@ -611,12 +611,43 @@ void testMinigames() {
     for (int i = 0; i < 600; ++i) rush->update(in, 1.0f / 60.0f);
     check(a == rush->score(), "the same seed replays identically");
 
-    // At seed 3 the rat begins on cheese and beside the cat. One bump is a
-    // single event: staying in contact must not drain five points every frame.
+    // The rat must not begin on the cat. The patrol used to start at x = 64,
+    // the rat's own column on the cat's row, so every run opened with a red
+    // flash and a charge before the player had touched the stick.
     rush->reset(3);
     tama::Input still;
-    for (int i = 0; i < 10; ++i) rush->update(still, 1.0f / 30.0f);
+    rush->update(still, 1.0f / 30.0f);
+    check(rush->score() == 10, "the run opens on a cheese, not on the cat");
+
+    // Driven into the cat instead: contact lands around the tenth frame, and
+    // the flash is checked on the frame the score moves because it only lasts
+    // 0.22 s. One bump is a single event - staying in contact must not drain
+    // five points every frame.
+    tama::Input right;
+    right.x = 100;
+    bool bumped = false;
+    for (int i = 0; i < 20 && !bumped; ++i) {
+      const uint32_t before = rush->score();
+      rush->update(right, 1.0f / 30.0f);
+      if (rush->score() < before) bumped = true;
+    }
+    check(bumped, "driving into the cat costs points");
     check(rush->score() == 5, "the cat charges once for one continuous bump");
+
+    {
+      static uint16_t bumpBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+      tama::gfx::Canvas bumpCanvas(bumpBuf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+      rush->draw(bumpCanvas);
+      const uint16_t red = tama::gfx::rgb565(255, 120, 120);
+      int redPixels = 0;
+      for (int i = 0; i < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++i) {
+        if (bumpBuf[i] == red) ++redPixels;
+      }
+      check(redPixels > 0, "and the rat flashes red on the bump");
+    }
+
+    for (int i = 0; i < 5; ++i) rush->update(right, 1.0f / 30.0f);
+    check(rush->score() == 5, "still in contact is not charged again");
 
     // Drawing must not crash or run off the panel.
     uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];

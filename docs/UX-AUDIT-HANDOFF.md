@@ -282,3 +282,33 @@ changed `simon.md5`.
 
 - Maze Runner `wall!` + red rat, Simon's first two lights at the new speed,
   Cheese Snake `NIP!`, Cheese Rush red rat on the cat. Serial has no pixels.
+
+### Cheese Rush started on top of the cat (found during the visual checks)
+
+While setting up the bump-flash check, the host harness showed the rat flashing
+red on the **first frame of every run, on every seed**: the cat's patrol began at
+`x = 64`, exactly the rat's column on the cat's row (`y 118` vs the rat's 120).
+Nothing was charged at score 0, but the player saw a red rat the moment the
+instruction card cleared and had not touched the stick.
+
+Fixed: the patrol now starts at the far end of its sweep (`x = 112`, `cos`
+instead of `sin` about 64). `testCheeseRush` now asserts the run opens on cheese
+(score 10 at seed 3) and only then drives the rat into the cat for the single
+five-point charge, the red flash and the no-second-charge rule. The `game` and
+`result` goldens were refreshed for the cat's new start position; `docs/minigames.md`
+records it.
+
+### Confirmed on the real TFT by the user (2026-12-14, this pass)
+
+- **Maze Runner**: the rat turned red and the word `wall!` appeared above the
+  maze when held into the top wall. (Sustained while held: the 0.45 s cue is
+  refreshed every 0.16 s repeat.)
+- **Simon Squeak**: the opening two lights could be read clearly at the new
+  speed - "slow enough", which was the reason 14 frames became 34.
+- **Cheese Snake**: `NIP!` appeared at the top and the head flashed after a
+  U-L-D self-bite.
+- **Cheese Rush**: the rat flashed red on contact with the cat, more than once
+  across a left-right sweep.
+
+All four are now human-confirmed rather than autopilot-confirmed. The board was
+reflashed for the Cheese Rush fix (UF2 sha256 `0d2987e3…`) and left on `home`.
