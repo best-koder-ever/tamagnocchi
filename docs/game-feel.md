@@ -9,7 +9,7 @@ assertion in the suite would notice.
 ```
 game              in  alive  still  first    hud  verdict
                  frm      %    frm    frm      %
-Cheese Rush        1   100%      0      5    20%  fine
+Cheese Rush        1   100%      0      5    19%  fine
 Nuzzle             1    75%      4     30     4%  fine
 Tail Chase         1   100%      0     11    11%  fine
 Beat Drop          1   100%      0     25     1%  fine

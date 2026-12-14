@@ -594,13 +594,41 @@ void testMinigames() {
 
     rush->reset(7);
     tama::Input full;
+    // Along the top of the field, sweeping the stick at full deflection. The
+    // old rolling diagonal was a rat oscillating on the floor - exactly the rat
+    // the chasing cat now catches - and after the cat learned to chase it
+    // scored zero, which is the game working and the driver being wrong.
     for (int i = 0; i < 31 * 60; ++i) {
       const float t = i / 60.0f;
       full.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
-      full.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+      full.y = 100;
       rush->update(full, 1.0f / 60.0f);
     }
     check(rush->score() > 0, "full deflection actually reaches cheese");
+
+    // The cat chases the rat's column now. A rat that stands still on the cat's
+    // row is caught: at 42 px/s against the rat's 90 px/s the cat closes the 48
+    // px from its start to the rat in a little over a second. The score clamps
+    // at zero so it cannot witness the bump - the red flash can.
+    {
+      rush->reset(11);
+      tama::Input idle;
+      const uint16_t red = tama::gfx::rgb565(255, 120, 120);
+      bool caught = false;
+      for (int i = 0; i < 3 * 60 && !caught; ++i) {
+        rush->update(idle, 1.0f / 60.0f);
+        static uint16_t idleBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+        tama::gfx::Canvas idleCanvas(idleBuf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+        rush->draw(idleCanvas);
+        for (int px = 0; px < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++px) {
+          if (idleBuf[px] == red) {
+            caught = true;
+            break;
+          }
+        }
+      }
+      check(caught, "the cat comes to a rat that stands still");
+    }
     check(rush->score() <= 100000, "score is a sane value");
 
     // Two identical seeds must produce identical scores with identical input.
@@ -4525,12 +4553,12 @@ void testAppActions() {
   press(app);
   check(app.screen() == tama::app::Screen::Game, "choosing a game starts it");
 
-  // Run it to the buzzer with a rolling diagonal, exactly as the simulator does.
+  // Run it to the buzzer with the game's own autopilot. The rolling diagonal
+  // that used to drive this is not a player: it hovers on the cat's row, and a
+  // cat that chases catches it, so the run scored nothing and paid nothing.
   tama::Input in;
   for (int i = 0; i < 33 * 15 && app.screen() == tama::app::Screen::Game; ++i) {
-    const float t = i * kFrame;
-    in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
-    in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+    if (!app.gameInputForTest(in)) break;
     app.tick(kFrame, in);
   }
   check(app.screen() == tama::app::Screen::Result, "the run ends on the result screen");

@@ -162,19 +162,33 @@ for `kGameIntro` (2.5 s):
 `testEveryGameExplainsItself` holds both ends of it: a hint exists, it fits, and
 it goes away. It also checks that the control hint exists and fits.
 
-## Cheese Rush: the cat charges once per bump
+## Cheese Rush: the cat chases, and charges once per bump
 
-The cat used to move right until it hit the screen edge and then stay there.
-Touching it also subtracted five points on every frame, so one collision lasting
-0.3 seconds could drain roughly 45 points. It now patrols back and forth and a
-continuous contact costs five points once; the rat has to separate before a new
-bump can count. A fixed-seed host check covers the repeated-contact case.
+The cat used to move right until it hit the screen edge and then stay there, and
+touching it subtracted five points on every frame - one 0.3 s collision drained
+about 45 points. It then patrolled a fixed wave (`64 + 48 cos 1.4t`), which the
+player could stand next to and read. **It now chases the rat's column**: 42 px/s
+against the rat's 90 px/s, along its own row (y 118, `kCatSpeed`), so a rat that
+stands still or hovers on the floor is caught in about a second and the way out
+is to keep moving or step off the cat's row.
 
-The patrol also used to **start at x = 64**, the rat's own column on the cat's
-row, so every run opened with the rat already in contact: a red flash and a
-charge on the very first frame, before the player had touched the stick. The
-patrol now starts at the far end of its sweep (x = 112, `cos` instead of `sin`
-about 64) and the host test asserts the run opens on cheese, not on the cat.
+A continuous contact costs five points once; the rat has to separate before a
+new bump can count. `testCheeseRush` covers the repeated-contact case, the
+chasing cat reaching a rat that stands still (the red flash is the witness, since
+the score clamps at zero), and the run opening on cheese rather than on the cat.
+
+The cat also used to **start at x = 64**, the rat's own column on the cat's row,
+so every run opened in contact: a red flash and a charge on the first frame,
+before the player had touched the stick. It starts at the far end of the field
+now (`kCatMax`, x = 113 - the drawn body is 9 px either side of its centre, so
+the chase stops short of the panel edge rather than hanging off it).
+
+A chasing cat is why two test drivers changed with it: the "rolling diagonal"
+used to prove that full stick deflection reaches cheese and that a game pays
+coins, and a diagonal that oscillates around one column is exactly the rat a
+chasing cat catches - it finished on 0, which is the game working. The
+full-deflection check now sweeps along the top of the field, and the app and
+`result` golden drive with the game's own autopilot.
 
 ## Two player models, and what each one is for
 

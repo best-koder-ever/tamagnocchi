@@ -66,12 +66,11 @@ class CheeseRush final : public Minigame {
     timeLeft_ = kSeconds;
     px_ = 64;
     py_ = 120;
-    // The patrol starts at the far end, not over the middle: the rat starts at
-    // (64, 120) and the cat's row is 118, so a patrol that began at x = 64 had
-    // the rat in contact on the very first frame of every run - a red flash and
-    // a charge before the player had touched anything.
-    catX_ = 112.0f;
-    catT_ = 0.0f;
+    // The cat starts at the far end, not over the middle: the rat starts at
+    // (64, 120) and the cat's row is 118, so a cat that began at x = 64 had the
+    // rat in contact on the very first frame of every run - a red flash and a
+    // charge before the player had touched anything.
+    catX_ = kCatMax;
     catContact_ = false;
     bumpFlash_ = 0.0f;
     for (int i = 0; i < kCheeses; ++i) placeCheese(i, rng);
@@ -96,9 +95,18 @@ class CheeseRush final : public Minigame {
     if (py_ < kFieldTop) py_ = kFieldTop;
     if (py_ > kFieldBottom) py_ = kFieldBottom;
 
-    // The cat patrols instead of stopping at an edge.
-    catT_ += dt;
-    catX_ = 64.0f + 48.0f * cosf(catT_ * 1.4f);
+    // The cat chases the rat along its row, at a little under half the rat's
+    // speed. A patrol on a fixed wave was something the player could stand next
+    // to and read; this one turns towards where the rat is, so sitting on the
+    // floor is no longer safe and the way out is the one the game already
+    // teaches - leave the cat's row, or keep moving.
+    const float toRat = px_ - catX_;
+    const float step = kCatSpeed * dt;
+    if (toRat > step) catX_ += step;
+    else if (toRat < -step) catX_ -= step;
+    else catX_ = px_;   // close enough: settle on the rat rather than jitter
+    if (catX_ < kCatMin) catX_ = kCatMin;
+    if (catX_ > kCatMax) catX_ = kCatMax;
 
     for (int i = 0; i < kCheeses; ++i) {
       if (!cheese_[i].alive) continue;
@@ -193,6 +201,14 @@ class CheeseRush final : public Minigame {
  private:
   static constexpr int kCheeses = 6;
   static constexpr float kSeconds = 30.0f;
+  // 90 px/s is the rat at full deflection, so the cat is a little under half
+  // that: it closes on a rat that stands still or hovers on the floor, and a
+  // rat that keeps moving or steps off the cat's row (y 118) is safe.
+  static constexpr float kCatSpeed = 42.0f;
+  // The drawn cat is 9 px either side of its centre (ellipse radius 9), so the
+  // chase stops short of the field edge rather than hanging off the panel.
+  static constexpr float kCatMin = kFieldLeft + 9;
+  static constexpr float kCatMax = kFieldRight - 9;
 
   struct Cheese { float x, y; bool alive; };
 
@@ -206,7 +222,7 @@ class CheeseRush final : public Minigame {
 
   Cheese cheese_[kCheeses] = {};
   float px_ = 64, py_ = 120;
-  float catX_ = 20, catT_ = 0.0f;
+  float catX_ = kCatMax;
   bool catContact_ = false;
   float bumpFlash_ = 0.0f;
   float timeLeft_ = kSeconds;

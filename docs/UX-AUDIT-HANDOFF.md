@@ -312,3 +312,28 @@ records it.
 
 All four are now human-confirmed rather than autopilot-confirmed. The board was
 reflashed for the Cheese Rush fix (UF2 sha256 `0d2987e3…`) and left on `home`.
+
+## 2026-12-14 the cat chases the rat (user request)
+
+"In cheese rush the cat chase the mouse, so that needs to be fixed."
+
+The cat used to patrol a fixed wave (`64 + 48 cos 1.4t`) - something the player
+could stand next to and read, and the game never punished a rat that hovered on
+the floor. It now **chases the rat's column** at `kCatSpeed = 42 px/s` (the rat
+is 90 px/s at full deflection) along its own row, clamped to `kCatMin..kCatMax`
+= 15..113 so the 9 px body stays on the panel. Start position is the far end
+(x = 113), so the run still opens on cheese, not on the cat.
+
+Measured: the probe still puts `hands` at **1105 of 1305 perfect (85%)** - above
+the 80% floor - and `--review` stays at 100% alive, 1 frame to answer.
+
+Two test drivers changed with it, and both because the old driver was a rat that
+oscillates around one column, i.e. exactly what a chasing cat catches:
+
+- `testCheeseRush`'s "full deflection reaches cheese" now sweeps along the top
+  of the field (score 20 over 30 s where the diagonal was 0);
+- `testAppActions` and the `result` golden scene drive with the game's own
+  autopilot (`gameInputForTest`) instead of the rolling diagonal.
+
+New check: a rat that stands still is caught inside 3 s (the red flash is the
+witness - the score clamps at zero). Goldens refreshed: `game`, `result`.

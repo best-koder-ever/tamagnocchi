@@ -341,14 +341,14 @@ bool driveTo(App& app, const char* screen) {
     move(app, 1);
     press(app);          // game list
     press(app);          // start
-    tama::Input in;
-    // Play the run out with a rolling diagonal, stopping the moment the result
-    // screen appears: left deflection is "back", so carrying on would walk off
-    // the screen we came for.
+    // Play the run out with the game's own autopilot, stopping the moment the
+    // result screen appears: left deflection is "back", so carrying on would
+    // walk off the screen we came for. The rolling diagonal this used to use
+    // hovered on the cat's row, which the chasing cat now catches - it came out
+    // as a zero-coin result screen.
     for (int i = 0; i < 33 * 60 && app.screen() == Screen::Game; ++i) {
-      const float t = i * kDt;
-      in.x = static_cast<int8_t>((static_cast<int>(t * 2.5f) % 2) ? -100 : 100);
-      in.y = static_cast<int8_t>((static_cast<int>(t * 0.5f) % 2) ? 100 : -100);
+      tama::Input in;
+      if (!app.gameInputForTest(in)) break;
       app.tick(kDt, in);
     }
     settle(app, 3);
