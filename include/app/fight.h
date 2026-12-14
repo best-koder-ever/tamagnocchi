@@ -102,14 +102,23 @@ constexpr float kBonusHold = 1.1f;
 constexpr int16_t kGroundY = 140;      // the floor both stages happen on
 constexpr float kFighterScale = 1.3f;  // the arena's size; a portrait uses 1.7-1.9
 constexpr uint8_t kMachineHealth = 100;
-constexpr uint8_t kMachineHitDamage = 7;   // fourteen punches breaks it
+constexpr uint8_t kMachineHitDamage = 7;   // every punch, hit or miss: the 15th breaks it
 constexpr float kFoeBonusPunch = 0.95f;    // his own cadence, for show
+// The timing gate, the same shape as Beat Drop: a marker sweeps the length of a
+// track and only a press while it is in the green half of the middle counts as a
+// hit. A press anywhere else is a punch on the steel: it dents the cabinet like
+// any other, but it earns no sweet, so mashing the button wrecks it for nothing.
+constexpr float kBonusSweepFast = 0.80f;   // sweeps per second
+constexpr float kBonusSweepSlow = 1.05f;
+constexpr float kBonusGreen = 0.09f;       // half-width of the green, 0..1 of the track
 constexpr int16_t kMachineW = 34;
 constexpr int16_t kMachineH = 90;
-// Her punches stop counting when the machine is this far gone: the last sliver is
-// the player's to lose, and a hit that lands on 3 health finishing it is the joke.
-constexpr uint8_t kMachineSweetsAt = 70;   // one sweet below this
-constexpr uint8_t kMachineSweetsMore = 40; // two below this, three below 20
+// Sweets come from timed hits, not from what is left of the cabinet. Measured on
+// the sim, a player who never misses gets 9 to 11 of them, so these are a sloppy,
+// a steady and a sharp player. A wreck pays nothing at all.
+constexpr uint8_t kSweetsForOne = 3;
+constexpr uint8_t kSweetsForTwo = 6;
+constexpr uint8_t kSweetsForThree = 9;
 
 class Fight {
  public:
@@ -163,6 +172,9 @@ class Fight {
   bool endedOnClock() const { return endedOnClock_; }
   void startBonus();
   uint8_t machineHealth() const { return machineHealth_; }
+  float bonusMarker() const { return mark_; }
+  uint8_t bonusHits() const { return bonusHits_; }
+  uint8_t bonusMisses() const { return bonusMisses_; }
   uint8_t candyWon() const { return candy_; }
   bool machineBroke() const { return machineBroke_; }
   // True once the ten seconds and the hold have run: the app pays out then.
@@ -258,6 +270,13 @@ class Fight {
   float machineShake_ = 0.0f;
   uint8_t candy_ = 0;
   bool machineBroke_ = false;
+  // The timing gate.
+  float mark_ = 0.5f;        // 0..1 along the track
+  float markDir_ = 1.0f;
+  float sweep_ = 0.9f;       // sweeps per second
+  bool lastDown_ = false;    // the button a frame ago, so only a fresh press counts
+  uint8_t bonusHits_ = 0;
+  uint8_t bonusMisses_ = 0;
   uint8_t foeHealth_ = 240;
   Foe foeMood_ = Foe::Smirk;
 

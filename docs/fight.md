@@ -217,21 +217,60 @@ machine in the middle of the alley, Aurora on its left, Calvin on its right, bot
 hitting it. **Only her punches take its health down** - his are drawn, sounded and
 comic-lettered and do nothing at all, which is the joke and the rule.
 
-It has 100 health and her punch is worth 7, so fourteen punches ends it. What is
-left when the ten seconds are up decides the loot, and the loot is *everything*:
+It has 100 health and a punch is worth 7, so the fifteenth punch wrecks it.
 
-| Health left | Sweets | Coins |
+### The timing gate
+
+A press is not a hit by itself. A marker sweeps a track along the top of the
+arena (panel A, 88 px wide at x = 20, y = 32) and only a press while it is over
+the **green** counts - the mechanic from Beat Drop, in the bonus stage. The green
+is the middle 18% of the track (`kBonusGreen` = ±0.09) and the sweep is 0.80 to
+1.05 sweeps a second, re-rolled each stage, so the marker crosses the cabinet
+about nine times in the ten seconds.
+
+| Press | Hit? | Health | Sweets |
+| --- | --- | --- | --- |
+| marker on the green | yes, +1 | −7 | +1 credit |
+| marker off the green | no, `miss!` | −7 | none |
+| button held down | no - one edge only | −7 once | none |
+
+So mashing is not a shortcut, it is the danger: every press dents the cabinet
+whether it was timed or not, and the fifteenth wreck costs **everything**. A
+punch that misses earns nothing but still cracks the steel, which is the rule
+that makes the wreck reachable at all - with green-only damage the cabinet took at
+most eleven hits in ten seconds and could never break.
+
+| Timed hits | Sweets | Coins |
 | --- | --- | --- |
-| 71–100 | 0 | kept |
-| 41–70 | 1 | kept |
-| 21–40 | 2 | kept |
-| 1–20 | 3 | kept |
-| 0 | **none** | **none** |
+| 0–2 | 0 | kept |
+| 3–5 | 1 | kept |
+| 6–8 | 2 | kept |
+| 9+ | 3 | kept |
+| wrecked (15 punches) | **none** | **none** |
 
-Breaking it costs the fight's whole payout. That is the decision the stage exists
-for: hit it enough to earn three sweets and stop, and a mash-happy player walks
-away with nothing. Panel B says it in words - "N sweets if you stop", "break it
-and lose it" - because a health bar on its own does not say what it is for.
+Measured on the sim: a player who never misses lands **9 to 11** green hits
+(three sweets), and a mashed button wrecks the cabinet in a little over a second.
+Panel B says it in words - "N sweets if you stop", "N hit M miss", "break it and
+lose it" - because a health bar on its own does not say what it is for. The
+counter and the "if you stop" promise come from the same `sweetsFor()` table the
+payout uses, so the screen cannot promise a tier the payout will not pay.
+
+Two details that were wrong the first time and are now tests
+(`testTheBonusStageIsTimed`):
+
+- **The press is judged on the frame the player saw.** The marker used to be
+  advanced before the press was tested, which is a 33 ms bias: at the fast sweep
+  that is 39% of a green half-width, so the green was narrower on the way in and
+  wider on the way out and the game ate presses that were visibly good.
+- **Holding the button is one punch.** Four seconds of a held button is exactly
+  one hit, the same "an edge is consumed" rule Beat Drop has; otherwise resting a
+  thumb on the button would be the best strategy on the stage.
+
+And one the palette forced: the needle is **white with a dark edge, not amber**.
+Amber - the obvious arcade colour - measures 214 luma, which is *exactly* the
+luma of the green band it has to be seen against, so the marker disappeared into
+the band that was scoring. It is also 5 px taller than the track on both sides,
+so its position reads even where the colours do not.
 
 Three things the panels dictated:
 
@@ -277,6 +316,7 @@ Two honest wrinkles:
 ./build/sim /tmp/a.ppm fight        # the title card
 ./build/sim /tmp/b.ppm fightround   # mid-fight, driven by demoInput
 ./build/sim /tmp/c.ppm fightwon     # the victory pose
+./build/sim /tmp/d.ppm fightbonus   # the machine, seven seconds into timed play
 ```
 
 `Fight::demoInput()` is also what the host tests use to measure round length, so

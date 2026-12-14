@@ -25,6 +25,15 @@ constexpr uint16_t kFloor = gfx::rgb565(120, 92, 120);
 constexpr uint16_t kPoster = gfx::rgb565(255, 120, 140);
 constexpr uint16_t kPoster2 = gfx::rgb565(120, 214, 255);
 
+// One table, used both by the payout and by the line that tells the player what
+// stopping now is worth, so the promise on screen cannot drift from the payout.
+uint8_t sweetsFor(uint8_t timedHits) {
+  if (timedHits >= kSweetsForThree) return 3;
+  if (timedHits >= kSweetsForTwo) return 2;
+  if (timedHits >= kSweetsForOne) return 1;
+  return 0;
+}
+
 constexpr int16_t kArenaLeft = 16;     // how far either fighter may walk
 constexpr int16_t kArenaRight = 112;
 constexpr float kGravity = 420.0f;
@@ -665,6 +674,12 @@ void Fight::startBonus() {
   sisBonusPunch_ = 0.0f;
   foeBonusPunch_ = kFoeBonusPunch;
   punchCooldown_ = 0.0f;
+  mark_ = 0.5f;
+  markDir_ = 1.0f;
+  sweep_ = kBonusSweepFast + range01() * (kBonusSweepSlow - kBonusSweepFast);
+  lastDown_ = false;
+  bonusHits_ = 0;
+  bonusMisses_ = 0;
   // Either side of the machine, both facing it. The machine is 34 wide, so its
   // edges are 47 and 81; they stand a body's width clear of those.
   sisX_ = 47.0f - 14.0f;
@@ -692,13 +707,47 @@ void Fight::tickBonus(const Input& in, float dt) {
 
   const bool live = bonusLeft_ > 0.0f && !machineBroke_;
 
-  // Her punches are the only ones that count. That is the whole joke of the
-  // stage: he is hitting it too, with everything he has, and it does nothing.
-  if (live && (in.pressed || in.button) && punchCooldown_ <= 0.0f) {
-    punchCooldown_ = kPunchCooldown;
+  // Where the marker was when the player pressed: the frame on screen, not the
+  // one this tick moves it to. Judging the press against the advanced position
+  // would shrink the green by a frame on the way in and stretch it on the way
+  // out, which reads as the game eating perfectly good presses.
+  const float seen = mark_;
+
+  // The marker. It bounces off both ends, like Beat Drop's, because a marker
+  // that wrapped would be impossible to read at the join.
+  mark_ += markDir_ * sweep_ * dt;
+  if (mark_ > 1.0f) { mark_ = 2.0f - mark_; markDir_ = -1.0f; }
+  if (mark_ < 0.0f) { mark_ = -mark_; markDir_ = 1.0f; }
+
+  // Her punches are the only ones that count, and now only the timed ones do.
+  // Only a fresh press counts, never a held button: holding it is a way to skip
+  // the game, which is the same reason Beat Drop consumes its edge.
+  const bool down = in.pressed || in.button;
+  const bool edge = down && !lastDown_;
+  lastDown_ = down;
+  if (live && edge) {
     sisBonusPunch_ = 0.14f;
     queued_ = Sfx::Punch;
-    machineShake_ = 0.18f;
+    const bool green = fabsf(seen - 0.5f) < kBonusGreen;
+    if (green) {
+      ++bonusHits_;
+      machineShake_ = 0.18f;
+    } else {
+      // A punch that lands on the cabinet instead of the sweet spot: no sweet,
+      // and the word says why, because "nothing happened" reads as a bug. It
+      // still dents the steel - which is what makes mashing end in a wreck.
+      ++bonusMisses_;
+      machineShake_ = machineShake_ > 0.06f ? machineShake_ : 0.06f;
+      if (nextWord_ < kMaxComicWords) {
+        ComicWord& w = words_[nextWord_++];
+        snprintf(w.text, sizeof w.text, "%s", "miss!");
+        w.x = sisX_ + 10.0f;
+        w.y = 78.0f;
+        w.age = 0.0f;
+        w.life = 0.5f;
+      }
+    }
+    // Timed or not, the cabinet takes the punch.
     machineHealth_ =
         machineHealth_ > kMachineHitDamage ? machineHealth_ - kMachineHitDamage : 0;
     if (machineHealth_ == 0) {
@@ -723,20 +772,12 @@ void Fight::tickBonus(const Input& in, float dt) {
     }
   }
 
-  // Sweets, decided once the ten seconds are up: the more of the machine she took
-  // apart, the more falls out - unless she took it apart completely.
+  // Sweets, decided once the ten seconds are up, from the timed hits alone: the
+  // marker crosses the cabinet about ten times in ten seconds, so 3/6/9 is a
+  // sloppy, a steady and a sharp player. A wreck pays nothing whatever was landed
+  // on it.
   if (bonusLeft_ <= 0.0f) {
-    if (machineBroke_) {
-      candy_ = 0;
-    } else if (machineHealth_ <= 20) {
-      candy_ = 3;
-    } else if (machineHealth_ <= kMachineSweetsMore) {
-      candy_ = 2;
-    } else if (machineHealth_ <= kMachineSweetsAt) {
-      candy_ = 1;
-    } else {
-      candy_ = 0;
-    }
+    candy_ = machineBroke_ ? 0 : sweetsFor(bonusHits_);
   }
 }
 
@@ -872,7 +913,7 @@ const char* Fight::hint() const {
     case FightPhase::Lost:
       return "next time!";
     case FightPhase::Bonus:
-      return phaseTime_ < 2.5f ? "smash it, not too much" : "";
+      return phaseTime_ < 4.0f ? "press on green" : "";
   }
   return "";
 }
@@ -1057,6 +1098,29 @@ void Fight::drawBonus(gfx::Canvas& c) const {
         c.rect(static_cast<int16_t>(cx2 - 1), static_cast<int16_t>(cy2 - 1), 2, 1, kInk);
       }
     }
+  }
+
+  // The timing track: the same shape as Beat Drop's, because it is the same
+  // idea and a player who has played that one should not have to learn it twice.
+  // The green is drawn exactly where it scores - kBonusGreen either side of the
+  // middle - rather than as a decoration that pays out for missing it.
+  {
+    const int16_t tx = 20;
+    const int16_t tw = 88;
+    const int16_t ty = 32;
+    const int16_t th = 8;
+    c.rect(tx, ty, tw, th, gfx::rgb565(80, 74, 104));
+    const int16_t gw = static_cast<int16_t>(kBonusGreen * 2.0f * tw);
+    c.rect(static_cast<int16_t>(tx + tw / 2 - gw / 2), ty, gw, th, kGood);
+    // The needle: white with a dark edge either side. White alone is 41 luma
+    // above the green it is meant to be pointing at, and amber - the obvious
+    // arcade colour - is exactly the same luma as that green, so the marker
+    // vanished into the band that was scoring. The edges make it read on the
+    // purple well and on the green alike, and it sticks 5 px out of the track
+    // above and below so it is findable without reading the colours at all.
+    const int16_t mxm = static_cast<int16_t>(tx + mark_ * tw);
+    c.rect(static_cast<int16_t>(mxm - 3), static_cast<int16_t>(ty - 5), 6, th + 10, kBg);
+    c.rect(static_cast<int16_t>(mxm - 1), static_cast<int16_t>(ty - 5), 3, th + 10, kInk);
   }
 
   // Comic words, outlined so they read over anything.
@@ -1277,6 +1341,8 @@ uint32_t Fight::hudSignature() const {
   mix(machineHealth_);
   mix(static_cast<uint32_t>(bonusLeft_ + 0.99f));
   mix(machineBroke_ ? 1u : 0u);
+  mix(bonusHits_);
+  mix(bonusMisses_);
   return h;
 }
 
@@ -1296,20 +1362,19 @@ void Fight::drawHud(gfx::Canvas& c) const {
       centred(c, "no sweets", 64, 66, kDim, 2);
       centred(c, "no coins", 64, 82, kDim, 2);
     } else {
-      const uint8_t tier = candy_ > 0 ? candy_ : 0;
-      (void)tier;
-      // What is still inside, and what stopping now would be worth.
-      const uint8_t onCourse =
-          machineHealth_ <= 20 ? 3 : (machineHealth_ <= 40 ? 2 : (machineHealth_ <= 70 ? 1 : 0));
+      // What stopping now would be worth: the same table the payout uses.
+      const uint8_t onCourse = sweetsFor(bonusHits_);
       snprintf(buf, sizeof buf, "%u sweet%s if you stop",
                static_cast<unsigned>(onCourse), onCourse == 1 ? "" : "s");
       centred(c, buf, 64, 48, onCourse > 0 ? kGood : kDim, 1);
-      centred(c, "break it and lose it", 64, 60, kDim, 1);
+      snprintf(buf, sizeof buf, "%u hit  %u miss", static_cast<unsigned>(bonusHits_),
+               static_cast<unsigned>(bonusMisses_));
+      centred(c, buf, 64, 62, kInk, 1);
+      centred(c, "break it and lose it", 64, 74, kDim, 1);
       snprintf(buf, sizeof buf, "%02u", bonusLeft_ > 0.0f
                                            ? static_cast<unsigned>(bonusLeft_ + 0.99f)
                                            : 0u);
-      centred(c, buf, 64, 76, kInk, 2);
-      centred(c, "go!", 64, 96, kAccent, 2);
+      centred(c, buf, 64, 90, kInk, 2);
     }
     centred(c, hint(), 64, 148, kDim, 1);
     return;

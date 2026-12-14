@@ -7,6 +7,7 @@
 //
 //   ./sim out.ppm            # the home screen
 //   ./sim out.ppm shop       # any of: home menu shop stats game result
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -214,9 +215,12 @@ bool driveTo(App& app, const char* screen) {
     // The press takes the winners to the machine; then hit it a few times so the
     // frame has her arm out and the shelves already thinned.
     app.tick(kDt, start);
-    for (int i = 0; i < 70; ++i) {
+    // Tap on the green, the way a player does: the stage only counts a press
+    // while the marker is in the middle.
+    for (int i = 0; i < 210; ++i) {
       tama::Input in;
-      in.button = true;
+      const float m = app.fight().bonusMarker();
+      in.pressed = fabsf(m - 0.5f) < 0.05f;
       app.tick(kDt, in);
     }
     return true;

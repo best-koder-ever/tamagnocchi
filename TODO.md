@@ -88,6 +88,30 @@ Still open, deliberately: **save v3** for a ninth best-score slot and three
 separately tracked candies. Neither is needed for the game to work, and both
 rewrite the 128-byte record.
 
+### Done (14 Dec, fourth session): the machine is a timing game now
+
+Asked for: take Beat Drop's mechanic into the bonus stage, so a press on the
+green square is the hit and the stage is about timing rather than filling it in.
+
+- **A marker sweeps an 88 px track** along the top of the arena, bouncing off the
+  ends (0.80–1.05 sweeps a second, re-rolled per stage), and only a press while it
+  is over the middle 18% counts as a hit. Only a fresh press: four seconds of a
+  held button is one punch.
+- **The press is judged on the frame the player saw.** Judged after the marker
+  moved, the window was shifted by 33 ms — 39% of a green half-width at the fast
+  sweep — and the game ate presses that were visibly on the green.
+- **A miss still dents the steel.** Green-only damage meant at most eleven hits
+  in ten seconds against a cabinet that took fifteen to break, so the explosion
+  and the top tier were unreachable. Now every press costs 7 health and only
+  timed ones earn a sweet: a mash wrecks it in a second and pays nothing, which
+  is the risk the stage exists for.
+- **Sweets come from timed hits**: 3 / 6 / 9 for one / two / three. Measured on
+  the sim, a player who never misses gets 9–11.
+- One table, `sweetsFor()`, feeds both the payout and panel B's "N sweets if you
+  stop", so the screen cannot promise a tier the payout will not pay.
+- `testTheBonusStageIsTimed` covers the green, the miss, the held button and the
+  mash-to-wreck; `fightbonus` golden refreshed and now played by a timed player.
+
 ## Paused here (12 Dec)
 
 Where things stand, so tomorrow does not start by guessing.

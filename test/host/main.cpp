@@ -2997,6 +2997,26 @@ void testEachHitSoundsLikeItself() {
   check(sawJab, "and a jab plays the jab");
 }
 
+// The bonus stage asks the player to press while the marker is over the green.
+// These helpers do exactly that - or exactly the opposite - so the tests drive the
+// machine the way the game is played rather than in a way it cannot be.
+static bool tapWhile(tama::app::Fight& fight, bool onGreen) {
+  using tama::Input;
+  for (int i = 0; i < 400; ++i) {
+    const float d = std::fabs(fight.bonusMarker() - 0.5f);
+    if (onGreen ? d < tama::app::kBonusGreen : d > 0.3f) {
+      Input in;
+      in.pressed = true;
+      in.button = true;
+      fight.update(in, 1.0f / 30.0f);
+      fight.update(Input{}, 1.0f / 30.0f);   // let go, so the next one is a fresh press
+      return true;
+    }
+    fight.update(Input{}, 1.0f / 30.0f);
+  }
+  return false;
+}
+
 void testTheBonusStage() {
   section("fight: the candy machine takes her punches and nobody else's");
 
@@ -3035,7 +3055,7 @@ void testTheBonusStage() {
     check(fight.machineHealth() == kMachineHealth, msg);
   }
 
-  // She punches. It goes down, by the amount her punches are worth.
+  // She times her punches. It goes down, by the amount a punch is worth.
   {
     Fight fight;
     fight.begin(7);
@@ -3044,15 +3064,15 @@ void testTheBonusStage() {
     fight.update(start, 1.0f / 30.0f);
     fight.startBonus();
     int punches = 0;
-    for (int i = 0; i < 30 * 6; ++i) {
-      Input in;
-      in.button = true;
+    for (int i = 0; i < 6; ++i) {
       const uint8_t before = fight.machineHealth();
-      fight.update(in, 1.0f / 30.0f);
+      if (!tapWhile(fight, true)) break;
       if (fight.machineHealth() < before) ++punches;
     }
-    check(punches >= 8, "her punches land on it");
-    check(fight.machineHealth() < kMachineHealth, "and its health goes down");
+    check(punches == 6, "her timed punches land on it");
+    check(fight.machineHealth() == kMachineHealth - 6 * tama::app::kMachineHitDamage,
+          "and its health goes down by exactly that much");
+    check(fight.bonusHits() == 6, "and all six are counted as hits");
   }
 
   // Ten seconds, then the hold, then the app is told it is finished.
@@ -3067,6 +3087,79 @@ void testTheBonusStage() {
     check(!fight.bonusFinished(), "still going at nine seconds");
     for (int i = 0; i < 30 * 3; ++i) fight.update(Input{}, 1.0f / 30.0f);
     check(fight.bonusFinished(), "and finished by twelve");
+  }
+}
+
+void testTheBonusStageIsTimed() {
+  section("fight: only a punch that lands on the green counts as a hit");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::app::kMachineHealth;
+  using tama::app::kMachineHitDamage;
+  using tama::Input;
+
+  auto fresh = [](Fight& fight) {
+    fight.begin(7);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    fight.startBonus();
+  };
+
+  // --- the sweet spot and the steel around it ---
+  {
+    Fight fight;
+    fresh(fight);
+    check(fight.machineHealth() == kMachineHealth && fight.bonusHits() == 0,
+          "the stage opens on an untouched machine");
+
+    check(tapWhile(fight, false), "there is a spot off the green to punch");
+    check(fight.bonusHits() == 0, "a punch off the green is not a hit");
+    check(fight.bonusMisses() == 1, "and it is counted as a miss");
+    check(fight.machineHealth() == kMachineHealth - kMachineHitDamage,
+          "though it still dents the steel");
+
+    check(tapWhile(fight, true), "the marker comes round to the green");
+    check(fight.bonusHits() == 1, "a punch on the green is a hit");
+    check(fight.bonusMisses() == 1, "and it is not a miss");
+    check(fight.machineHealth() == kMachineHealth - 2 * kMachineHitDamage,
+          "and it dents it the same");
+  }
+
+  // --- holding the button is one punch, never a stream of them ---
+  {
+    Fight fight;
+    fresh(fight);
+    for (int i = 0; i < 30 * 4; ++i) {
+      Input in;
+      in.button = true;      // held down, the way a thumb rests on it
+      fight.update(in, 1.0f / 30.0f);
+    }
+    char msg[128];
+    std::snprintf(msg, sizeof msg, "four seconds of holding is one punch (%u hits)",
+                  static_cast<unsigned>(fight.bonusHits()));
+    check(fight.bonusHits() == 1, msg);
+    check(fight.bonusMisses() == 0, "and it was the opening press, which is on the green");
+  }
+
+  // --- mashing it apart: every press dents it, so it goes in the end ---
+  {
+    Fight fight;
+    fresh(fight);
+    int presses = 0;
+    for (int i = 0; i < 30 * 13 && !fight.machineBroke(); ++i) {
+      Input in;
+      in.pressed = (i % 2) == 0;
+      in.button = in.pressed;
+      if (in.pressed) ++presses;
+      fight.update(in, 1.0f / 30.0f);
+    }
+    char msg[128];
+    std::snprintf(msg, sizeof msg, "mashing wrecks the cabinet in %d punches", presses);
+    check(fight.machineBroke(), msg);
+    check(fight.machineHealth() == 0, "to nothing");
+    check(fight.candyWon() == 0, "and a wreck pays no sweets");
   }
 }
 
@@ -3113,26 +3206,27 @@ void testTheFightPaysCoins() {
   const uint32_t hits = app.fight().hits();
   check(hits > 0, "with hits to score");
 
-  // Nine punches, with the punch cooldown respected between them: 63 damage,
-  // which leaves it on 37 and on course for two sweets. Punching every frame
-  // instead would land two of them and leave it on 86, which is the trap this
-  // loop exists to avoid - the cooldown is 0.36 s, so eleven frames.
+  // Play the machine the way the stage asks: one press for each pass of the
+  // marker over the green, and nothing else. Measured on the sim, a player who
+  // never misses gets nine to eleven of these in the ten seconds.
   char msg[128];
-  for (int i = 0; i < 9; ++i) {
-    Input in;
-    in.button = true;
-    app.tick(1.0f / 30.0f, in);
-    for (int k = 0; k < 12; ++k) app.tick(1.0f / 30.0f, Input{});
-  }
-  const uint8_t left = app.fight().machineHealth();
-  std::snprintf(msg, sizeof msg, "her punches took it down to %u", static_cast<unsigned>(left));
-  check(left < 45 && left > 20, msg);
-
-  // Stop hitting it and let the ten seconds run out.
-  for (int i = 0; i < 30 * 13 && app.fight().phase() == FightPhase::Bonus; ++i) {
-    app.tick(1.0f / 30.0f, Input{});
+  bool wasIn = false;
+  for (int i = 0; i < 30 * 14 && app.screen() == Screen::Fight; ++i) {
+    const bool in = std::fabs(app.fight().bonusMarker() - 0.5f) < tama::app::kBonusGreen;
+    Input in2;
+    if (in && !wasIn) {
+      in2.pressed = true;
+      in2.button = true;
+    }
+    wasIn = in;
+    app.tick(1.0f / 30.0f, in2);
   }
   check(app.screen() == Screen::Result, "the stage hands over to the payout");
+  const unsigned timedHits = app.fight().bonusHits();
+  std::snprintf(msg, sizeof msg, "a timed player landed %u green hits", timedHits);
+  check(timedHits >= tama::app::kSweetsForTwo, msg);
+  check(app.fight().bonusMisses() == 0, "and missed nothing");
+  check(!app.fight().machineBroke(), "and left the machine standing");
   const uint32_t expected = hits * 4u + 30u;
   std::snprintf(msg, sizeof msg, "the score is what she did (%u hits -> %u)", hits,
                 static_cast<unsigned>(expected));
@@ -3143,10 +3237,16 @@ void testTheFightPaysCoins() {
                 static_cast<unsigned>(app.award().coins));
   check(app.award().coins >= 10 && app.award().coins <= 40, msg);
   check(app.wallet().coins == app.award().coins, "the wallet moved by exactly that");
-  // 37 left puts it in the middle tier: two sweets.
-  std::snprintf(msg, sizeof msg, "and the sweets went into the bag (%u)",
+  // Nine or more green hits is the top tier, six or more the middle one.
+  const uint32_t wantSweets = timedHits >= tama::app::kSweetsForThree   ? 3u
+                              : timedHits >= tama::app::kSweetsForTwo ? 2u
+                              : timedHits >= tama::app::kSweetsForOne ? 1u
+                                                                      : 0u;
+  std::snprintf(msg, sizeof msg, "and %u green hits pay %u sweets (%u in the bag)",
+                timedHits, static_cast<unsigned>(wantSweets),
                 static_cast<unsigned>(app.wallet().count(tama::app::App::kCandyItem)));
-  check(app.wallet().count(tama::app::App::kCandyItem) == 2, msg);
+  check(app.wallet().count(tama::app::App::kCandyItem) == wantSweets, msg);
+  check(wantSweets > 0, "which is more than none");
 
   {
     Input in;
@@ -3167,10 +3267,12 @@ void testBreakingTheMachineCostsTheLot() {
   app.begin(3);
   check(reachTheMachine(app), "a won fight leads to the machine");
 
-  // Mash until it gives up. Fourteen punches at seven each.
+  // Mash until it gives up. The button goes down and up, because only a fresh
+  // press is a punch - and every press dents it whether it was timed or not.
   for (int i = 0; i < 30 * 13 && !app.fight().machineBroke(); ++i) {
     Input in;
-    in.button = true;
+    in.pressed = (i % 2) == 0;
+    in.button = in.pressed;
     app.tick(1.0f / 30.0f, in);
   }
   char msg[128];
@@ -4742,6 +4844,7 @@ int main() {
   testCalvinFightsBack();
   testEachHitSoundsLikeItself();
   testTheBonusStage();
+  testTheBonusStageIsTimed();
   testTheFightPaysCoins();
   testBreakingTheMachineCostsTheLot();
   testTheClockIsACountdown();
