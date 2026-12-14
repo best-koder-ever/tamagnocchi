@@ -217,3 +217,21 @@ and where they hesitated; do not infer fun from a high autopilot score.
   human visual confirmation of Maze `wall!` and Simon's opening lights, then
   verify the pet-care stat change through a visible state or suitable serial
   diagnostic before adding more changes.
+
+## Handoff for the next AI — start here
+
+Current usage check on 2026-12-14: **89%**. Keep this pass short and stop at a
+clean checkpoint near the user's requested 90% limit. No code change is needed
+until the visible gameplay checks below reveal a concrete issue.
+
+1. Ask the user what they saw on the real TFT for Maze's `wall!` cue and
+   Simon's first two lights; serial cannot verify either image or sequence.
+2. If not yet seen, arrange one short hardware run at a time so the user can
+   watch. Record only what the user actually reports.
+3. Then inspect Pet/care feedback on the physical home/menu screens. Serial
+   navigation alone does not prove that the stat changed visibly.
+4. Preserve both TFT offsets at `(0,0)`, portrait rotations, and 12 MHz SPI.
+   Fight is already approved by the user; leave it alone.
+5. Before ending, add a dated note with the observed input/result and any
+   verified build or hardware evidence. Do not mark visual checks complete
+   without a human confirmation.
