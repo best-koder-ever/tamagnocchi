@@ -776,7 +776,7 @@ void printState() {
     // easier to prove when both positions are printed ten times a second.
     Serial.printf(
         "FIGHT phase=%s foe=%u/%u sis=%u/%u meter=%u combo=%u hits=%u swings=%u "
-        "at=%u.%u/%u.%u machine=%u candy=%u clock=%u.%us\n",
+        "at=%u.%u/%u.%u machine=%u bh=%u bm=%u candy=%u clock=%u.%us\n",
         kPhase[static_cast<uint8_t>(f.phase())], static_cast<unsigned>(f.foeHealth()),
         static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.sisHealth()),
         static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.meter()),
@@ -786,7 +786,8 @@ void printState() {
         static_cast<unsigned>((f.sisPosition() - static_cast<int>(f.sisPosition())) * 10),
         static_cast<unsigned>(f.foePosition()),
         static_cast<unsigned>((f.foePosition() - static_cast<int>(f.foePosition())) * 10),
-        static_cast<unsigned>(f.machineHealth()), static_cast<unsigned>(f.candyWon()),
+        static_cast<unsigned>(f.machineHealth()), static_cast<unsigned>(f.bonusHits()),
+        static_cast<unsigned>(f.bonusMisses()), static_cast<unsigned>(f.candyWon()),
         static_cast<unsigned>(f.roundLeft()),
         static_cast<unsigned>((f.roundLeft() - static_cast<int>(f.roundLeft())) * 10));
   }
