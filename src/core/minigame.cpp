@@ -223,14 +223,17 @@ class CheeseRush final : public Minigame {
  private:
   static constexpr int kCheeses = 6;
   static constexpr float kSeconds = 30.0f;
-  // The rat is 90 px/s at full deflection. The cat starts at 46 - a rat that
-  // keeps moving is safe - and reaches 88 by the last second, so the end of the
-  // run is a scramble. Measured over the whole run, a hand that plays to the
-  // autopilot's level still lands 80-odd per cent of a perfect score.
-  static constexpr float kCatSpeedStart = 46.0f;
-  static constexpr float kCatSpeedEnd = 88.0f;
+  // The rat is 90 px/s at full deflection. The cat starts at 30 and reaches 54
+  // by the last second: a rat that keeps moving is always faster, and the hunt
+  // is the price of standing still to line up a cheese. The first version ran
+  // 46 -> 88 and the player's verdict was "the cat is too fast, the rat gets
+  // caught all the time almost"; at 30 -> 54 a run of slow square steering is
+  // in contact 1.6% of the time instead of 7, and a rat that does nothing is
+  // still caught inside four seconds.
+  static constexpr float kCatSpeedStart = 30.0f;
+  static constexpr float kCatSpeedEnd = 54.0f;
   // How far ahead of the rat's stick the cat aims, in seconds.
-  static constexpr float kCatLead = 0.16f;
+  static constexpr float kCatLead = 0.10f;
   // The drawn cat is 9 px either side of its centre and 9 px above it at the
   // ears, 6 px below: the hunt stops short of the field edge rather than
   // hanging off the panel.

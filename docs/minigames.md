@@ -173,21 +173,25 @@ side". **It now hunts the rat in two dimensions**:
 - it steers straight at where the rat is **heading**, not where it is: the aim
   point is the rat's position plus its stick velocity times `kCatLead = 0.16 s`,
   clamped to the field, so it cuts the corner on a rat that is running;
-- it gets faster as the clock runs down, `kCatSpeedStart = 46 px/s` to
-  `kCatSpeedEnd = 88 px/s` against the rat's 90 px/s at full deflection, so the
-  first half is a chase the rat can win and the last five seconds are a scramble;
+- it gets faster as the clock runs down, `kCatSpeedStart = 30 px/s` to
+  `kCatSpeedEnd = 54 px/s` against the rat's 90 px/s at full deflection - the rat
+  is always faster, and the hunt is the price of standing still to line up a
+  cheese. (The first cut ran 46 -> 88 and the player said "the cat is too fast,
+  the rat gets caught all the time almost": slow square steering was in contact
+  7% of the run against 1.6% now.);
+- it aims `kCatLead = 0.10 s` ahead of the rat's stick;
 - it stays on the panel (`kCatMin..kCatMax` = 15..113, `kCatTop..kCatBottom` =
   27..140 - the drawn body is 9 px either side of its centre and 9 px above it
   at the ears) and starts in the far corner (113, 27), so the run opens on
   cheese and not on the cat.
 
-Measured on the host: a rat that stands still is caught at **2.0 s**; one that
-goes up for half a second and then stops is caught at **1.25 s** (the row-only
+Measured on the host: a rat that stands still is caught at **3.03 s**; one that
+goes up for half a second and then stops is caught at **1.90 s** (the row-only
 cat never would have caught that rat at all); holding up-and-right into the
-corner is a bump at **0.75 s**. The greedy autopilot, which walks to the nearest
-cheese and ignores the cat, still finishes a run on about **1200** and takes
-~20 bumps; the review model ("hands") lands 1065 of 1260 perfect, 85 per cent,
-against the 80 per cent floor.
+corner is a bump at **0.77 s**. The greedy autopilot, which walks to the nearest
+cheese and ignores the cat, finishes a run on about **1250**; the review model
+("hands") lands **1170 of 1240** perfect, 94 per cent, against the 80 per cent
+floor.
 
 A continuous contact costs five points once; the rat has to separate before a
 new bump can count. `testCheeseRush` covers the repeated contact, both chase

@@ -371,15 +371,19 @@ that row was safe and the cat just shadowed its column. The cat now hunts:
 - **2D**: it steers straight at an aim point = the rat's position + its stick
   velocity times `kCatLead = 0.16 s`, clamped to the field - it cuts the corner
   on a rat that runs rather than following it;
-- **speed ramp**: `kCatSpeedStart 46` to `kCatSpeedEnd 88` px/s over the 30 s
-  (the rat is 90 at full deflection) - winnable early, a scramble at the end;
+- **speed ramp**: `kCatSpeedStart 30` to `kCatSpeedEnd 54` px/s over the 30 s
+  (the rat is 90 at full deflection). The first attempt was 46 -> 88 and the
+  player's verdict on the board was **"it follows well but the cat is too fast,
+  the rat gets caught all the time almost"** - slow square steering was in
+  contact 7% of the run against 1.6% at the slower setting;
 - **bounds and start**: `kCatMin..kCatMax` 15..113, `kCatTop..kCatBottom` 27..140,
   starts in the far corner (113, 27), so the run still opens on cheese.
 
-Measured: a still rat is caught at 2.0 s; a rat that goes up for 0.5 s and then
-stops at 1.25 s (the row-only cat never caught that); up-and-right into the
-corner bumps at 0.75 s. Greedy autopilot ~1200 a run with ~20 bumps; probe
-"hands" 1065 of 1260 perfect (85%, floor 80); review 100% alive.
+Measured at 30 -> 54: a still rat is caught at 3.03 s; a rat that goes up for
+0.5 s and then stops at 1.90 s (the row-only cat never caught that); up-and-right
+into the corner bumps at 0.77 s. Greedy autopilot ~1250 a run; probe "hands"
+1170 of 1240 perfect (94%, floor 80); review 100% alive. The still-rat check
+window had to grow to 4 s for the slower cat.
 
 Tests: the "still rat" check now also checks the vertical chase (up, then stop),
 the contact scenario moved to the corner it starts in (bump at frame 45), and

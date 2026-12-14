@@ -613,7 +613,9 @@ void testMinigames() {
       const uint16_t red = tama::gfx::rgb565(255, 120, 120);
       bool caught = false;
       int caughtAt = -1;
-      for (int i = 0; i < 3 * 60 && !caught; ++i) {
+      // Four seconds: at 30 px/s the cat covers the 105 px from its corner in
+      // just over three, which is the point - it is a hunt, not a pounce.
+      for (int i = 0; i < 4 * 60 && !caught; ++i) {
         rush->update(idle, 1.0f / 60.0f);
         static uint16_t idleBuf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
         tama::gfx::Canvas idleCanvas(idleBuf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
