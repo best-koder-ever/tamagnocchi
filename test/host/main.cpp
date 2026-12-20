@@ -26,6 +26,8 @@
 #include "app/fighters.h"
 #include "app/grave.h"
 #include "app/rat.h"
+#include "gfx/demo_hero.h"
+#include "gfx/demo_tiles.h"
 #include "gfx/font.h"
 #include "gfx/palette.h"
 #include "gfx/sprite.h"
@@ -1852,6 +1854,27 @@ void testColourLayer() {
   // A level above 16 saturates rather than wrapping round to nothing.
   ditherRect(c, 0, 0, 4, 4, a, b, 200);
   check(c.pixelAt(0, 0) == a, "dither: a level past 16 is still all a");
+
+  // The generated art (tools/spritec.py from data/art/*.png) lands in the same
+  // layout: four 8x8 tiles and a 16x16 hero, every pixel a palette index.
+  check(kDemoTilesCount == 4 && kDemoTiles[0].width == 8 && kDemoTiles[0].height == 8,
+        "spritec: the demo tileset is four 8x8 tiles");
+  check(kDemoHeroCount == 1 && kDemoHero[0].width == 16 && kDemoHero[0].height == 16,
+        "spritec: the hero is one 16x16 sprite");
+  bool inRange = true;
+  for (uint8_t v : kDemoTilesPixels) inRange = inRange && v < 16;
+  for (uint8_t v : kDemoHeroPixels) inRange = inRange && v < 16;
+  check(inRange, "spritec: every generated pixel is a palette index 0..15");
+  check(kDemoHeroPixels[0] == 0 && kDemoHeroPixels[255] == 0,
+        "spritec: the hero's corners are holes, not black");
+  // And the tile sheet is not one flat colour: the four tiles differ.
+  int distinct = 0;
+  for (int t = 0; t < 4; ++t) {
+    bool any = false;
+    for (int i = 0; i < 64 && !any; ++i) any = kDemoTilesPixels[t * 64 + i] != kDemoTilesPixels[i];
+    if (any) ++distinct;
+  }
+  check(distinct == 3, "spritec: tiles 1..3 each differ from tile 0");
 }
 
 void testBestScores() {

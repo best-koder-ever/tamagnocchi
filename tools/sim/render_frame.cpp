@@ -20,7 +20,11 @@
 #include "core/graveyard.h"
 #include "core/song.h"
 #include "gfx/canvas.h"
+#include "gfx/demo_hero.h"
+#include "gfx/demo_tiles.h"
+#include "gfx/palette.h"
 #include "gfx/sprite.h"
+#include "gfx/tilemap.h"
 
 using tama::app::App;
 using tama::app::Screen;
@@ -378,6 +382,62 @@ void writePpm(const char* path, const uint16_t* left, const uint16_t* right, int
   std::fclose(f);
 }
 
+// The colour layer's own scene, not an app screen: a swatch sheet for the
+// 16-colour tile/sprite code (gfx/palette.h, gfx/tilemap.h, tools/spritec.py).
+// Panel A is a tilemap from the generated demo sheet with sprites on top -
+// normal, flipped both ways, recoloured - and a dithered shadow band. Panel B
+// is the swatch: every tile, the hero in its four drawings, and a dither ramp
+// from level 0 to 16, so the ordered pattern is pinned too.
+void drawTileScene(Canvas& c) {
+  static uint8_t map[16 * 20];
+  for (int y = 0; y < 20; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      uint8_t t = 0;                       // brick floor
+      if (y >= 12) {
+        t = 3;                             // steel floor
+      } else if (y == 10 || y == 11) {
+        t = 2;                             // a water channel
+      } else if ((x + y) % 5 == 0) {
+        t = 1;                             // grass tufts
+      }
+      if (y < 10 && (x == 4 || x == 11) && (y & 2) != 0) t |= g::kTileFlipX;
+      map[y * 16 + x] = t;
+    }
+  }
+  g::drawTilemap(c, map, 16, 20, g::kDemoTiles, g::kDemoTilesCount, 0, 0);
+
+  const g::Sprite& hero = g::kDemoHero[0];
+  uint16_t lut[16];
+  g::spriteLut(hero, lut);
+  g::blit(c, hero, 16, 44);
+  g::blitLut(c, hero, 48, 44, lut, true, false);
+  g::blitLut(c, hero, 80, 44, lut, false, true);
+  g::solidLut(lut, g::kPico8[8]);
+  g::blitLut(c, hero, 96, 44, lut);
+
+  g::ditherRect(c, 0, 96, 128, 32, g::kPico8[0], g::kPico8[1], 8);
+  g::drawText(c, "TILES 16", 8, 140, 0xFFFF, static_cast<uint8_t>(1));
+}
+
+void drawTileSwatch(Canvas& c) {
+  c.fill(g::kPico8[0]);
+  for (uint8_t i = 0; i < g::kDemoTilesCount; ++i) {
+    g::blit(c, g::kDemoTiles[i], static_cast<int16_t>(8 + i * 10), 8);
+  }
+  const g::Sprite& hero = g::kDemoHero[0];
+  uint16_t lut[16];
+  g::spriteLut(hero, lut);
+  g::blit(c, hero, 8, 24);
+  g::blitLut(c, hero, 32, 24, lut, true, false);
+  g::blitLut(c, hero, 56, 24, lut, false, true);
+  g::solidLut(lut, g::kPico8[8]);
+  g::blitLut(c, hero, 80, 24, lut);
+  for (int level = 0; level <= 16; ++level) {
+    g::ditherRect(c, 8, static_cast<int16_t>(48 + level * 6), 112, 6, g::kPico8[12],
+                  g::kPico8[0], static_cast<uint8_t>(level));
+  }
+}
+
 const char* screenName(Screen s) {
   switch (s) {
     case Screen::Home: return "home";
@@ -407,6 +467,19 @@ int main(int argc, char** argv) {
   std::vector<uint16_t> bBuf(static_cast<size_t>(g::kPanelWidth) * g::kPanelHeight);
   Canvas panelA(aBuf.data(), g::kPanelWidth, g::kPanelHeight);
   Canvas panelB(bBuf.data(), g::kPanelWidth, g::kPanelHeight);
+
+  if (std::strcmp(wanted, "tiles") == 0) {
+    drawTileScene(panelA);
+    drawTileSwatch(panelB);
+    writePpm(out, aBuf.data(), bBuf.data(), g::kPanelWidth, g::kPanelHeight);
+    const g::TextGuard& tg = g::textGuard();
+    std::printf("wrote %s  (%dx%d, both panels) screen=tiles\n", out, g::kPanelWidth * 2,
+                g::kPanelHeight);
+    std::printf("text drawn=%u clipped=%u widest=%u \"%s\"\n", static_cast<unsigned>(tg.drawn),
+                static_cast<unsigned>(tg.clipped), static_cast<unsigned>(tg.widest),
+                tg.widestText);
+    return tg.clipped == 0 ? 0 : 1;
+  }
 
   App app;
   if (!driveTo(app, wanted)) {

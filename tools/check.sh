@@ -36,6 +36,14 @@ g++ -std=c++17 -Wall -Wextra -Iinclude \
 ./build/playtest --bonus
 
 echo
+echo "== generated art =="
+# The generated sprite headers are committed; this fails if the PNG changed and
+# the header did not. Cheap, and it is the only thing that keeps them in step.
+python3 tools/spritec.py data/art/demo-tiles.png --tile 8x8 --name kDemoTiles \
+    --out include/gfx/demo_tiles.h --check
+python3 tools/spritec.py data/art/demo-hero.png --name kDemoHero \
+    --out include/gfx/demo_hero.h --check
+
 echo "== palette lint =="
 # src/product/main.cpp is device-only, so its screens never meet TextGuard.
 tools/lint_palette.py
