@@ -16,6 +16,7 @@
 #include "app/fight.h"
 #include "core/graveyard.h"
 #include "core/minigame.h"
+#include "core/mixer.h"
 #include "core/pet.h"
 #include "core/save.h"
 #include "core/sfx.h"
@@ -96,6 +97,11 @@ class App {
     uint16_t hz[4] = {0, 0, 0, 0};
     uint8_t volume[4] = {0, 0, 0, 0};
     Wave wave[4] = {Wave::Square, Wave::Square, Wave::Square, Wave::Square};
+    // Where each voice is heard: the speaker for a tune, the buzzer for a beep.
+    // A game's own note is a beep (Simon Squeak is four notes and nothing else),
+    // so it is asked for on the buzzer; everything the music player wants stays
+    // on the speaker.
+    Out route[4] = {Out::Speaker, Out::Speaker, Out::Speaker, Out::Speaker};
   };
   const VoiceWish& voiceWish() const { return wish_; }
 

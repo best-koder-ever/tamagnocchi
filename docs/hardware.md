@@ -471,10 +471,10 @@ louder; only a gain stage does.
 ![Buzzer on GP7](wiring/wiring-pico-buzzer.svg)
 
 The passive piezo that used to be on the S3 needs no amplifier and no new timer:
-**GP7 is the other channel of the speaker's own PWM slice**, so the firmware
-drives it with the identical samples in phase - the buzzer plays exactly what
-the speaker plays, at the same volume, with one extra register write per sample
-and nothing else.
+**GP7 is the other channel of the speaker's own PWM slice**, so one DMA write
+carries both duties - with one extra register write per sample and nothing else.
+The two halves are *different mixes*: effects and game notes go to the buzzer,
+the music player goes to the speaker (see "Who plays what" in [audio.md](audio.md)).
 
 | Buzzer leg | Pico pad | Pin number |
 | --- | --- | --- |
@@ -489,12 +489,18 @@ and nothing else.
   this audio pin, and on GP7 it only clicks. The S3 one was passive.
 - **No polarity to get wrong** - swap the two legs and nothing changes. A module
   with three pins (`VCC`/`GND`/`I/O`) uses `I/O` as the signal leg.
-- **It plays alongside the speaker**; nothing to disconnect and no setting to
-  change. Loudness is the master volume: `+` / `-` over serial, 35 at boot, and
-  a piezo is much louder than the speaker at the same swing - start quiet.
+- **What it plays.** A split by voice, not a copy of the speaker: one-shot
+  effects (and a mini-game's own beep, e.g. Simon Squeak's four pitches) go to
+  the buzzer, songs stay on the speaker. The piezo gets a x4 saturating gain,
+  because it has no amplifier behind it. Serial `e` cycles the effects' route
+  (buzzer -> buzzer + speaker -> speaker) to try it out; the music always stays
+  on the speaker. Loudness is still the master volume: `+` / `-` over serial, 35
+  at boot - start quiet.
 - **Check it:** the boot log says `audio: outputs speaker=GP6 buzzer=GP7 (same
-  slice)`. On the board the on-board suite reads both halves of the compare
-  register while a note sounds (`audio_engine ... buzzer=1 a==b:1 moved=114904`).
+  slice); effects -> buzzer, 'e' cycles`. On the board the on-board suite reads
+  both halves of the compare register for each route (`audio_engine ...
+  buzzer=1 both=133122/133351 buzzer_only=0/145375 speaker_only=151131/0`):
+  routed "buzzer" the speaker's half never leaves the centre duty.
 
 Why the pin: GP6/GP7 are slice 3 channels A/B, and GP7 has been free since the
 amplifier took over GP6 alone. Any other free pin would need a second timer and

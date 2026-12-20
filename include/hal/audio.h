@@ -60,6 +60,12 @@ class AudioEngine {
   void setVolume(uint8_t percent);
   uint8_t volume() const { return mixer_.volume(); }
 
+  // Which output(s) a voice goes to: the speaker (the amplifier), the buzzer
+  // (the piezo on the other channel of the same slice), or both. Call after
+  // attachSecondOutput: with no second output every voice is forced back to
+  // the speaker, so a missing pin cannot swallow a sound.
+  void setRoute(uint8_t voice, Out out);
+
   // Diagnostics, for the on-board suite. sampleRate() is derived from the real
   // system clock, so an overclock changes the pitch rather than the timing.
   uint32_t sampleRate() const { return mixer_.rateHz(); }
@@ -100,7 +106,8 @@ class AudioEngine {
   uint32_t startMs_ = 0;
   uint32_t durationMs_ = 0;
   uint16_t hz_ = 0;
-  int16_t samples_[256];
+  int16_t samples_[256];        // the speaker's mix
+  int16_t buzzSamples_[256];    // the buzzer's mix
 };
 
 }  // namespace hal

@@ -113,10 +113,22 @@ int16_t Mixer::sampleAt(Voice& v) {
   }
 }
 
-void Mixer::mix(int16_t* out, uint32_t n) {
+void Mixer::setRoute(uint8_t voice, Out out) {
+  if (voice >= kVoices) return;
+  route_[voice] = static_cast<uint8_t>(out);
+}
+
+Out Mixer::route(uint8_t voice) const {
+  return voice < kVoices ? static_cast<Out>(route_[voice]) : Out::Speaker;
+}
+
+void Mixer::mix(int16_t* out, uint32_t n) { mixTwo(out, nullptr, n); }
+
+void Mixer::mixTwo(int16_t* speaker, int16_t* buzzer, uint32_t n) {
   const int32_t master = master_;
   for (uint32_t i = 0; i < n; ++i) {
-    int32_t acc = 0;
+    int32_t accS = 0;
+    int32_t accB = 0;
     for (uint8_t vi = 0; vi < kVoices; ++vi) {
       Voice& v = voices_[vi];
       if (v.state == kIdle) continue;
@@ -140,7 +152,13 @@ void Mixer::mix(int16_t* out, uint32_t n) {
 
       const int32_t s = sampleAt(v);
       const int32_t amp = ((static_cast<int32_t>(v.gain >> 8) * v.volume) >> 8) * master >> 8;
-      acc += (s * amp) >> 8;
+      const int32_t one = (s * amp) >> 8;
+      // The route is the whole of the split: a voice lands in the speaker sum,
+      // the buzzer sum, or both. A voice routed nowhere is still advanced (its
+      // envelope and phase) so the mute is not a freeze.
+      const uint8_t to = route_[vi];
+      if (to & static_cast<uint8_t>(Out::Speaker)) accS += one;
+      if (to & static_cast<uint8_t>(Out::Buzzer)) accB += one;
       v.phase += v.step;
 
       // Noise is a hit, not a tone: it fades with a 16 ms time constant the way
@@ -158,9 +176,18 @@ void Mixer::mix(int16_t* out, uint32_t n) {
         }
       }
     }
-    if (acc > 32767) acc = 32767;
-    if (acc < -32768) acc = -32768;
-    out[i] = static_cast<int16_t>(acc);
+    if (speaker != nullptr) {
+      int32_t a = accS;
+      if (a > 32767) a = 32767;
+      if (a < -32768) a = -32768;
+      speaker[i] = static_cast<int16_t>(a);
+    }
+    if (buzzer != nullptr) {
+      int32_t b = accB;
+      if (b > 32767) b = 32767;
+      if (b < -32768) b = -32768;
+      buzzer[i] = static_cast<int16_t>(b);
+    }
   }
 }
 

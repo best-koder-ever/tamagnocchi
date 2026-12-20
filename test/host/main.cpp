@@ -1293,6 +1293,78 @@ void testMixerMixesAndClips() {
 // be centred, rounded and clamped, and the 12-bit step must be measurably
 // quieter than the 10-bit one the board used to run - that difference is the
 // hiss the user could hear under the music.
+// Two outputs, two mixes: a beep is not the tune. The speaker's sum and the
+// buzzer's sum are built from the same voices by their routes, so a voice on
+// the buzzer does not have to be heard in the speaker and vice versa.
+void testMixerRouting() {
+  section("mixer: two outputs, two mixes");
+
+  tama::Mixer m;
+  m.begin(32470);
+  m.setVolume(100);
+  for (uint8_t v = 0; v < tama::kVoices; ++v) {
+    check(m.route(v) == tama::Out::Speaker, "every voice starts on the speaker");
+  }
+
+  // Voice 0 is a low tone on the buzzer, voice 1 a high tone on the speaker.
+  m.setRoute(0, tama::Out::Buzzer);
+  m.setRoute(1, tama::Out::Speaker);
+  check(m.route(0) == tama::Out::Buzzer, "a route reads back");
+  m.noteOn(0, 220, 255, tama::Wave::Sine);
+  m.noteOn(1, 1760, 255, tama::Wave::Sine);
+
+  const size_t n = 4000;
+  std::vector<int16_t> sp(n), bz(n);
+  m.mixTwo(sp.data(), bz.data(), static_cast<uint32_t>(n));
+
+  // 220 Hz over 123 ms is about 27 crossings each way; 1760 Hz is eight times
+  // that. If the split leaked, both buffers would show a mixture of the two.
+  const int spCross = crossingCount(sp) / 2;
+  const int bzCross = crossingCount(bz) / 2;
+  char cross[96];
+  snprintf(cross, sizeof cross, "speaker %d cycles, buzzer %d cycles in 123 ms", spCross, bzCross);
+  check(spCross >= 200 && spCross <= 230, cross);
+  check(bzCross >= 24 && bzCross <= 30, cross);
+
+  // mix() is the speaker half of the same split: the buzzer's voice is not in
+  // it, which is what stops an effect doubling on both outputs by accident.
+  tama::Mixer one;
+  one.begin(32470);
+  one.setVolume(100);
+  one.setRoute(0, tama::Out::Buzzer);
+  one.noteOn(0, 440, 255, tama::Wave::Square);
+  std::vector<int16_t> only(n);
+  one.mix(only.data(), static_cast<uint32_t>(n));
+  check(rms(only, 500, 3500) == 0, "a voice routed to the buzzer is silent in the speaker mix");
+
+  // Both: the same voice in both sums, so the two halves of the PWM word agree.
+  tama::Mixer both;
+  both.begin(32470);
+  both.setVolume(100);
+  both.setRoute(0, tama::Out::Both);
+  both.noteOn(0, 440, 255, tama::Wave::Square);
+  std::vector<int16_t> sp2(n), bz2(n);
+  both.mixTwo(sp2.data(), bz2.data(), static_cast<uint32_t>(n));
+  bool identical = true;
+  for (size_t i = 0; i < n; ++i) {
+    if (sp2[i] != bz2[i]) identical = false;
+  }
+  check(identical, "a voice routed to both is the same sample in both mixes");
+
+  // A voice routed nowhere still advances its envelope, so it does not come
+  // back as a stuck note when it is routed again.
+  tama::Mixer none;
+  none.begin(32470);
+  none.setRoute(0, static_cast<tama::Out>(0));
+  none.noteOn(0, 440, 255, tama::Wave::Square);
+  std::vector<int16_t> dead(n);
+  none.mix(dead.data(), static_cast<uint32_t>(n));
+  check(rms(dead, 200, 600) == 0, "a voice routed nowhere is silent");
+  none.noteOff(0);
+  for (int i = 0; i < 200; ++i) none.mix(dead.data(), 10);
+  check(none.soundingVoices() == 0, "and it still releases");
+}
+
 void testPwmDac() {
   section("pwm dac: the duty level, and the hiss the 12th bit removes");
 
@@ -4990,6 +5062,30 @@ void testBuiltinSongs() {
   }
 }
 
+// The split the user asked for: the beeps are the buzzer's job, the tune is the
+// speaker's. A game's note (Simon Squeak is four notes and that is the game) is
+// a beep, so the app asks for it on the buzzer while the speaker stays free for
+// music.
+void testGameToneGoesToTheBuzzer() {
+  section("app: a game's note is asked for on the buzzer");
+
+  const uint8_t simon = tama::minigameIndexOf("Simon Squeak");
+  check(simon != 0xFF, "Simon Squeak exists");
+  tama::app::App app;
+  app.begin(11);
+  app.playGame(simon);
+  bool askedBuzzer = false, neverSpeaker = true;
+  for (int i = 0; i < 90; ++i) {
+    tama::Input in;
+    app.tick(kFrame, in);
+    if (app.screen() != tama::app::Screen::Game) break;
+    if (app.voiceWish().route[1] == tama::Out::Buzzer) askedBuzzer = true;
+    if (app.voiceWish().route[1] != tama::Out::Buzzer) neverSpeaker = false;
+  }
+  check(askedBuzzer, "the game voice is routed to the buzzer");
+  check(neverSpeaker, "and never to the speaker during the game");
+}
+
 // The music player: selection, play/pause, and what it asks the mixer to sound.
 
 // The card is not the app's business, so a test can hand it a parsed song the
@@ -5045,6 +5141,7 @@ void testAppMusic() {
   }
   check(heardSomething, "a playing song reaches the mixer");
   check(app.songPlaying(), "and it reports as playing");
+  check(app.voiceWish().route[1] == tama::Out::Speaker, "and the tune is asked for on the speaker");
 
   // A song's third voice - the noise hit - goes to mixer voice 3. It used to be
   // parsed, played and then dropped, so a track could only ever be melody plus
@@ -5935,6 +6032,7 @@ int main() {
   testMixerBasics();
   testMixerNoClick();
   testMixerMixesAndClips();
+  testMixerRouting();
   testPwmDac();
   testSfx();
   testGovernorPercentiles();
@@ -5948,6 +6046,7 @@ int main() {
   testCheeseSnakeBiteCue();
   testGamesArePlayableByAHand();
   testAppMusic();
+  testGameToneGoesToTheBuzzer();
   testSongParsing();
   testSongPlayback();
   testBuiltinSongs();

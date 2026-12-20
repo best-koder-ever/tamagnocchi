@@ -711,3 +711,78 @@ Volume is 0–100 in app terms (`+` and `-` over serial step it by ten, starting
 at 35); the mixer scales the samples, so the PWM stays a full 12 bits at every
 volume. That is exactly why the hiss at low volume is a resolution problem: the
 signal sits in the bottom of the range and only the converter's steps are left.
+
+## Who plays what: one PWM word, two mixes
+
+The speaker (GP6, slice 3 channel A) and the piezo on GP7 (channel B) were first
+driven with the *same* samples. That is not what the two outputs are good at: the
+speaker through its amplifier is the one that can play a melody properly, and the
+piezo is a loud, thin thing that makes a beep or a game's four pitches cut
+through. Since the user asked for the split - "some sounds are better for buzzer
+maybe some system sounds and speaker is more for other types of music" - each
+voice carries a **route**:
+
+| `Out` | Where the voice goes |
+| --- | --- |
+| `Speaker` | the speaker's half of the word only |
+| `Buzzer` | the piezo's half only (x4 saturating gain: no amplifier behind it) |
+| `Both` | both halves, at their own gains |
+
+`core/mixer` has `setRoute(voice, out)` / `route(voice)`; `mixTwo(speaker, buzzer,
+n)` accumulates each voice into the buffer(s) its route asks for, so the two
+outputs are two genuinely different mixes computed in one pass. The HAL's refill
+then packs them into the one 32-bit compare word it was already writing:
+
+```cpp
+dest[i] = (pwmLevel(speaker[i]) << spShift) | (pwmLevel(buzzerGain(buzzer[i])) << bzShift);
+```
+
+Who is routed where, as defaults (the app decides, the HAL only obeys):
+
+| Voice | What it is | Route |
+| --- | --- | --- |
+| 0 | `Sfx` one-shots: blip, yes/no, eat, play, coin, win, lose, faint, punches, taunt | **Buzzer** |
+| 1 | song lead - or, while a mini-game is on screen, the game's own note | **Speaker** / **Buzzer** |
+| 2, 3 | song bass, song percussion | **Speaker** |
+
+So the music is untouched on the speaker, and a game's beep (Simon Squeak's four
+pitches are its whole game) is a buzzer sound that can sound *over* the music
+instead of stealing a speaker voice for a tune nobody hears. No piezo attached:
+`attachSecondOutput` reports false, every route is forced to `Speaker` and the
+single-output path runs - nothing breaks, the beep is just a beep on the speaker.
+
+Try it: serial `e` cycles the effects' route through buzzer -> buzzer + speaker
+-> speaker (a try-out switch, not saved), and `m` prints the live routes so the
+split can be read back rather than guessed at:
+
+```
+music: 3 track(s), index 0, playing=1 tone=784/98/0 route=b/s/s/s   -- Music screen
+music: 3 track(s), index 0, playing=1 tone=0/0/0 route=b/b/s/s      -- Simon Squeak
+```
+
+(A song started from the Music screen keeps counting as `playing`, but the app
+zeroes voices 1-3 every frame it is not on that screen, so the lead is the
+game's note and it is on the buzzer.)
+
+(`s` = speaker only, `b` = buzzer only, `x` = both; order is fx, voice 1, 2, 3.)
+
+**Measured, not assumed.** The on-board suite holds a note and reads both halves
+of the compare register for 60 ms on each route:
+
+| Route | speaker half off centre | buzzer half off centre |
+| --- | --- | --- |
+| `Both` | 133122 | 133351 |
+| `Buzzer` | **0** | 145375 |
+| `Speaker` | 151131 | **0** |
+
+Zero is the whole claim: routed alone, the other output's half never leaves the
+centre duty (2048) for a single read. The host tests cover the mixer half of the
+same contract (`testMixerRouting`: the speaker buffer carries only its 1760 Hz
+voice and the buzzer buffer only its 220 Hz voice; `testGameToneGoesToTheBuzzer`:
+a running game's wish routes voice 1 to `Buzzer`, the music screen routes 1..3 to
+`Speaker`).
+
+Two things the split does *not* do: it does not let any one voice go to a
+different level per output (the x4 is the piezo's fixed compensation, not a
+mix), and it does not let a song go to the buzzer - that would be a setting, and
+nothing has asked for one.

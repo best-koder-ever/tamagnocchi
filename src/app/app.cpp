@@ -310,6 +310,7 @@ void App::tickMusic(float dt, const Input& in) {
       wish_.hz[kMusicVoice0 + i] = v[i].hz;
       wish_.volume[kMusicVoice0 + i] = v[i].volume;
       wish_.wave[kMusicVoice0 + i] = w;
+      wish_.route[kMusicVoice0 + i] = Out::Speaker;   // music is the speaker's job
     }
   } else {
     // Paused means silent, not "holding a steady note": leaving the pitch
@@ -852,11 +853,17 @@ void App::tick(float dt, const Input& in) {
   wish_.hz[1] = 0;
   wish_.hz[2] = 0;
   wish_.hz[3] = 0;
+  wish_.route[1] = Out::Speaker;
+  wish_.route[2] = Out::Speaker;
+  wish_.route[3] = Out::Speaker;
 
   if (screen_ == Screen::Game) {
     wish_.hz[1] = game_ != nullptr ? game_->toneHz() : 0;
     wish_.volume[1] = 150;
     wish_.wave[1] = Wave::Triangle;
+    // A game's note is a beep, not music: Simon Squeak is four pitches and that
+    // is the whole game, so it goes to the buzzer while the speaker stays free.
+    wish_.route[1] = Out::Buzzer;
     tickGame(dt, in);
     return;
   }

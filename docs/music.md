@@ -101,8 +101,9 @@ cover each of those cases so the messages stay truthful.
 
 - **No SD streaming.** A track is read and parsed once, then lives in RAM. That is
   right for short loops and would need changing for a five-minute piece.
-- **No mixing of music and games.** A game takes voice 1, so the two would fight;
-  the player is a menu screen, and nothing currently starts a game from it.
+- **No mixing of music and games on one output.** A game takes voice 1, so the
+  two would fight - which is why a game's note is routed to the buzzer and the
+  songs stay on the speaker (see "Who plays what" in [audio.md](audio.md)).
 - **No volume per track.** The master volume (serial `+`/`-`, default 35 %)
   applies to everything.
 - **No pitch bend or vibrato.** A note is a fixed pitch until the next one; the

@@ -76,6 +76,13 @@ constexpr uint32_t kSaveIntervalMs = 3000;
 
 tama::hal::DualPanel panels;
 tama::hal::AudioEngine buzzer;
+tama::Out g_fxRoute = tama::Out::Buzzer;
+
+// s = speaker only, b = buzzer only, x = both. One letter per voice, so the
+// split can be read back over serial instead of being judged by ear.
+char routeChar(tama::Out out) {
+  return out == tama::Out::Buzzer ? 'b' : out == tama::Out::Both ? 'x' : out == tama::Out::Speaker ? 's' : '?';
+}   // where the one-shot effects go; 'e' cycles it
 SdFs sd;
 tama::app::App app;
 
@@ -917,10 +924,29 @@ bool handleSerial(tama::Input& in) {
     // means the amplifier, not the player.
     case 'm': {
       const tama::app::App::VoiceWish& w = app.voiceWish();
-      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u/%u\n",
+      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u/%u route=%c/%c/%c/%c\n",
                     static_cast<unsigned>(g_songCount), static_cast<unsigned>(app.songIndex()),
                     app.songPlaying() ? 1 : 0, static_cast<unsigned>(w.hz[1]),
-                    static_cast<unsigned>(w.hz[2]), static_cast<unsigned>(w.hz[3]));
+                    static_cast<unsigned>(w.hz[2]), static_cast<unsigned>(w.hz[3]),
+                    routeChar(g_fxRoute), routeChar(w.route[1]), routeChar(w.route[2]),
+                    routeChar(w.route[3]));
+      return false;
+    }
+    // Where the one-shot effects go: the buzzer (the piezo), both, or the
+    // speaker. A try-it-out switch for the split, not a setting that is saved.
+    case 'e': {
+      if (g_fxRoute == tama::Out::Buzzer) {
+        g_fxRoute = tama::Out::Both;
+      } else if (g_fxRoute == tama::Out::Both) {
+        g_fxRoute = tama::Out::Speaker;
+      } else {
+        g_fxRoute = tama::Out::Buzzer;
+      }
+      buzzer.setRoute(tama::kSfxVoice, g_fxRoute);
+      const char* name = g_fxRoute == tama::Out::Buzzer   ? "buzzer"
+                         : g_fxRoute == tama::Out::Both   ? "buzzer + speaker"
+                                                          : "speaker";
+      Serial.printf("effects -> %s%s\n", name, buzzer.hasSecondOutput() ? "" : " (no buzzer attached)");
       return false;
     }
     // The boot banner scrolls past before a serial terminal can attach, so the
@@ -1104,8 +1130,14 @@ void setup() {
   // GP7 is slice 3 channel B, so the piezo wired there plays the speaker's audio
   // with no extra timer or DMA. A wrong pin is refused quietly.
   const bool piezo = buzzer.attachSecondOutput(kPiezo);
-  Serial.printf("audio: outputs speaker=GP%u buzzer=GP%u (%s)\n", static_cast<unsigned>(kSpeaker),
-                static_cast<unsigned>(kPiezo), piezo ? "same slice" : "REFUSED - wrong pin");
+  // The split: one-shot effects are the buzzer's, music and the game tones are
+  // the speaker's. Serial 'e' cycles the effects' route for trying it out.
+  g_fxRoute = piezo ? tama::Out::Buzzer : tama::Out::Speaker;
+  buzzer.setRoute(tama::kSfxVoice, g_fxRoute);
+  Serial.printf("audio: outputs speaker=GP%u buzzer=GP%u (%s); effects -> %s, 'e' cycles\n",
+                static_cast<unsigned>(kSpeaker), static_cast<unsigned>(kPiezo),
+                piezo ? "same slice" : "REFUSED - wrong pin",
+                g_fxRoute == tama::Out::Buzzer ? "buzzer" : "speaker");
   buzzer.setVolume(tama::kDefaultVolumePercent);   // the PAM8403 is loud; 50 % was too loud
 
   g_mounted = mountCard();
@@ -1316,6 +1348,7 @@ void loop() {
   const tama::app::App::VoiceWish& wish = app.voiceWish();
   for (uint8_t v = 1; v < tama::kVoices; ++v) {
     buzzer.setVoice(v, wish.hz[v], wish.volume[v], wish.wave[v]);
+    buzzer.setRoute(v, wish.route[v]);
   }
   buzzer.tick(nowUs);
 

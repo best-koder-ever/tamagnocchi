@@ -27,6 +27,17 @@ constexpr uint8_t kVoices = 4;
 constexpr uint8_t kSfxVoice = 0;      // songs use 1..3, never this one
 constexpr uint8_t kMusicVoice0 = 1;
 
+// Two outputs, two mixes. The speaker is the 3 W one through the amplifier and
+// gets the music; the buzzer is the piezo on the other channel of the same PWM
+// slice (GP7) and gets the beeps - a one-shot effect or a game's note. They are
+// separate sums, so a blip on the buzzer and a bass line on the speaker sound
+// at the same time without being the same sound.
+enum class Out : uint8_t {
+  Speaker = 1,
+  Buzzer = 2,
+  Both = 3,
+};
+
 // The master volume the engine starts at, in percent. The PAM8403 has 24 dB of
 // gain on a 5 V rail and the speaker sits in the palm of your hand: 50 % was too
 // loud for the user, 35 % is that cut by 30 %. Serial '+'/'-' still steps it.
@@ -79,8 +90,16 @@ class Mixer {
   void setVolume(uint8_t percent);
   uint8_t volume() const { return master_; }
 
+  // Which output(s) a voice is mixed into. Default is Speaker for every voice,
+  // so a caller that never asks behaves exactly like the single-output mixer
+  // did. A voice may go to both, which is how one sound is heard in two places.
+  void setRoute(uint8_t voice, Out out);
+  Out route(uint8_t voice) const;
+
   // Fill `n` samples. Silence is exactly 0, so an idle engine cannot hum.
+  // mix() is the speaker's half of the mix; mixTwo() produces both halves.
   void mix(int16_t* out, uint32_t n);
+  void mixTwo(int16_t* speaker, int16_t* buzzer, uint32_t n);
 
   bool sounding(uint8_t voice) const;
   uint8_t soundingVoices() const;
@@ -104,6 +123,10 @@ class Mixer {
   int16_t sampleAt(Voice& v);
 
   Voice voices_[kVoices];
+  uint8_t route_[kVoices] = {static_cast<uint8_t>(Out::Speaker),
+                             static_cast<uint8_t>(Out::Speaker),
+                             static_cast<uint8_t>(Out::Speaker),
+                             static_cast<uint8_t>(Out::Speaker)};
   uint32_t rate_ = kDefaultRateHz;
   uint8_t master_ = kDefaultVolumePercent;
 };

@@ -207,6 +207,7 @@ is how the screens were verified without looking at them:
 | `s` | print one `STATE ...` line: screen, stage, mood, hearts, coins, day, frame time |
 | `b` | inject a button press |
 | `0`–`5` | play a sound effect (blip, eat, coin, win, lose, faint) |
+| `e` | cycle where the effects go: buzzer -> buzzer + speaker -> speaker |
 | `+` / `-` | volume up / down (10% steps), because the amplifier is loud |
 | `A` / `B` | choose which panel the display tuning keys affect |
 | `t` | flip the chosen panel 180° |

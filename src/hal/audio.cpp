@@ -23,6 +23,19 @@ constexpr uint32_t kPwmDivider = 1;
 constexpr uint16_t kBlock = 256;                  // 7.9 ms per buffer
 constexpr uint16_t kCenter = static_cast<uint16_t>(kPwmCenter);  // silence is a constant 50 %
 
+// A piezo is not an amplifier: it gets the same duty the PAM8403's input does
+// (which is already scaled down for 24 dB of gain, 35 % master at boot) and
+// turns it into sound with no gain stage behind it. Four times the sample, and
+// saturating, puts the buzzer at about 1 V peak-to-peak at the default volume
+// and at the rails by master 100 - loud enough to be a beeper, quiet enough not
+// to be a smoke alarm.
+inline int16_t buzzerGain(int16_t s) {
+  const int32_t g = static_cast<int32_t>(s) * 4;
+  if (g > 32767) return 32767;
+  if (g < -32768) return -32768;
+  return static_cast<int16_t>(g);
+}
+
 // The interrupt handlers are C functions, so they need a way back to the object.
 AudioEngine* g_engine = nullptr;
 int g_chA = -1;
@@ -188,17 +201,37 @@ bool AudioEngine::running() const {
 
 void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   if (count > 256) count = 256;
-  mixer_.mix(samples_, count);
-  const uint32_t shift = channelB_ ? 16 : 0;
+  const uint32_t spShift = channelB_ ? 16 : 0;
+  const uint32_t bzShift = channelB_ ? 0 : 16;
+  if (second_ < 0) {
+    // One output: the mix is the speaker's, exactly as before.
+    mixer_.mix(samples_, count);
+    for (uint32_t i = 0; i < count; ++i) {
+      // Silence must land exactly on the centre, so an idle engine writes a
+      // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
+      dest[i] = static_cast<uint32_t>(pwmLevel(samples_[i])) << spShift;
+    }
+    ++blocksFilled_;
+    return;
+  }
+  // Two outputs, two different mixes in one word: channel A's compare in the
+  // lower 16 bits, channel B's in the upper 16. The speaker gets what is routed
+  // to it, the buzzer gets what is routed to that - so a beep and a tune do not
+  // have to be the same sound.
+  mixer_.mixTwo(samples_, buzzSamples_, count);
   for (uint32_t i = 0; i < count; ++i) {
-    // Silence must land exactly on the centre, so an idle engine writes a
-    // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
-    const uint32_t level = static_cast<uint32_t>(pwmLevel(samples_[i]));
-    // With a buzzer attached the one write feeds both channels of the slice:
-    // the lower 16 bits are channel A's compare and the upper 16 are B's.
-    dest[i] = second_ >= 0 ? (level | (level << 16)) : (level << shift);
+    const uint32_t sp = static_cast<uint32_t>(pwmLevel(samples_[i]));
+    const uint32_t bz = static_cast<uint32_t>(pwmLevel(buzzerGain(buzzSamples_[i])));
+    dest[i] = (sp << spShift) | (bz << bzShift);
   }
   ++blocksFilled_;
+}
+
+void AudioEngine::setRoute(uint8_t voice, Out out) {
+  if (voice >= kVoices) return;
+  // Without the second output there is nowhere to route to: fold everything
+  // back onto the speaker rather than losing a sound to an unwired pin.
+  mixer_.setRoute(voice, second_ >= 0 ? out : Out::Speaker);
 }
 
 uint32_t AudioEngine::isrCount() const { return g_isrCount; }
