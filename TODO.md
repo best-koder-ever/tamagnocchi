@@ -349,14 +349,22 @@ Ordered by fun per hour of work. Costs are rough and all small.
       rules and limits in [comics.md](docs/comics.md).
 - [x] A chooser for several comics, from Menu -> Comics.
 - [x] High scores kept per game in the save record, shown on the game list.
-- [ ] More mini-games. What the toy is missing and where new games can come
+- [x] More mini-games. What the toy is missing and where new games can come
       from - the console survey, the licence register and the candidate list -
-      is in [docs/game-sources.md](docs/game-sources.md).
+      is in [docs/game-sources.md](docs/game-sources.md). Eleven games now: the
+      colour layer (`include/gfx/palette.h`), content packs on the card, Little
+      Book, and the two Arduboy ports Millipe and Nineteen44.
 - [ ] **Little Book: the content.** The engine and the format are done (the
       ninth game; `docs/stories.md`); `data/stories/little-book.story` is a
       10-scene, 1-minute skeleton waiting to be written out into a 10-20 minute
       book. Edit `/tama/stories/little-book.story` on the card to play-test
       without a rebuild; `tools/story.py` checks the file and counts minutes.
+- [ ] **The next port** off the short-list in
+      [docs/game-sources.md](docs/game-sources.md): `Twotris` (a 10x20 board is
+      portrait exactly), `Tres` (4x4) and `Ardu-man` (needs a portrait maze) are
+      the closest fits. The pattern to copy is `src/core/nineteen44.cpp` with
+      its `data/levels/nineteen44.lvl`, and `tools/embed_text.py --check` in
+      `tools/check.sh`.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 

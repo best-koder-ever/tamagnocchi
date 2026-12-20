@@ -389,3 +389,54 @@ Tests: the "still rat" check now also checks the vertical chase (up, then stop),
 the contact scenario moved to the corner it starts in (bump at frame 45), and
 the full-deflection check drives with the game's autopilot since a scripted
 sweep is caught. Goldens refreshed: `game`, `result`.
+
+## 2026-12-20 the colour layer, Little Book and two ports
+
+The "more games and cooler graphics" pass is finished and pushed. Eleven games
+now, all passing the same gates.
+
+What was built, in the order the plan took it:
+
+- **The colour layer** (`include/gfx/palette.h`, `tilemap.h`, `blitLut`,
+  `ditherRect`): the PICO-8 16-colour palette, a 256-entry LUT per palette so a
+  sprite or a tile costs one table lookup per pixel, and a 4×4 Bayer dither that
+  stays anchored to the canvas rather than to the rectangle. `tools/spritec.py`
+  turns PNGs into sprite headers and `--check`s them; a tile field benchmarked at
+  50 µs for a full screen on the host.
+- **Content on the card** (`include/core/pack.h`, `tools/embed_text.py`): one
+  line/word/integer reader for every pack, a copy in flash as the fallback, and
+  `/tama/levels/<name>.lvl` + `/tama/stories/<name>.story` installed by the
+  product at boot if missing.
+- **Little Book** (a branching story of 10 scenes, 2 endings, 179 words, read
+  off the card): the format and engine are in `docs/stories.md`, the skeleton in
+  `data/stories/little-book.story`. The user fills in the content.
+- **Millipe** and **Nineteen44** — two Arduboy ports, both "design only, code and
+  art ours" (`docs/game-sources.md` records the licences and what was kept).
+- **Eight save slots → sixteen** in the same 128-byte record, so the newer games
+  keep their bests too.
+
+The measurements worth knowing before touching these again:
+
+- Nineteen44 took three rounds of balance to become fair, and every one of them
+  came from a number: bullets 15 → 10 and rams 25 → 12 (a bot with instant
+  reactions died about one run in two at 30 Hz before), fighters fire once on the
+  way down instead of reloading every 2–3.8 s, shots cost 3 ammo instead of 4,
+  and power-ups drop from every second kill and go to the meter the player is
+  shortest of. They used to spawn on a timer, which made "doing nothing scores
+  nothing" false — the idle plane was collecting them.
+- The autopilots steer with a proportional stick (`lean()`), not bang-bang: at
+  3-frame holds a bang-bang stick overshot on every decision and never settled
+  on the column.
+- On the board, after flashing: `game_autoplay games=11 winnable=11 best=1740`,
+  `app_all_games results=07ff scores=07ff paid=07ff`, `boot free=145304B`,
+  20 passed 0 failed 1 manual. Nineteen44 loaded
+  `/tama/levels/nineteen44.lvl (559 bytes)` from the card and reached Result with
+  score 10 on twelve blind presses.
+- One stale number on this particular board: `best:` shows Cheese Rush=16179.
+  No firmware in the repo can score that (the autopilot's perfect run is 1240
+  and `score_ += 10` per cheese), so it is a leftover from an older build's save
+  record, not a live bug. Worth clearing the save if it bothers anyone.
+
+Next: the story content (a 10–20 minute book is 1800–3600 words; the skeleton is
+179), and whatever the candidate short-list turns up next — `docs/game-sources.md`
+has the register and the licences.

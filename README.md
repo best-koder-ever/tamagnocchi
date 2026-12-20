@@ -4,9 +4,10 @@ A pocket-sized virtual pet rat on a **Raspberry Pi Pico (RP2040)**, with **two
 1.8" TFT screens**, a **joystick**, a **speaker** and a **microSD card**.
 
 > **Status:** the game rules, the economy, the save format and the interface are
-> written and tested — **327 host checks, 16 on-board hardware checks**. The
-> product firmware (`src/product/`) runs on the real board: home, menu, shop,
-> stats, two minigames, coins, and saves that survive a power cut.
+> written and tested — **1290 host checks, 20 on-board hardware checks** (plus
+> one that needs eyes). The product firmware (`src/product/`) runs on the real
+> board: home, menu, shop, stats, eleven minigames, coins, and saves that
+> survive a power cut.
 >
 > **Working with an AI agent?** Point it at [AGENTS.md](AGENTS.md) first — it
 > records the verified hardware facts and the flashing failures already hit.
@@ -23,10 +24,13 @@ wants two panels rather than one bigger one.
 - **A pet with a lifecycle:** egg → pinky → fuzz → adult → elder, nine moods,
   five hearts, hygiene, discipline, weight, and a faint you can always recover
   from. There is no permadeath: neglect faints the rat, it does not erase it.
-- **Four minigames** — Cheese Rush, Nuzzle, Tail Chase and Beat Drop — that pay
-  coins, with a 300/day cap and a first-play bonus. The economy is asserted by
-  tests, not hoped for, and every game carries an autopilot so "can it be won?"
-  is a check on the board rather than an opinion (`games=4 winnable=4`).
+- **Eleven minigames** — Cheese Rush, Nuzzle, Tail Chase, Beat Drop, Simon
+  Squeak, Whisker Reflex, Maze Runner, Cheese Snake, Little Book (a branching
+  story read off the card), Millipe and Nineteen44 (two ports of Arduboy games,
+  waves on the card) — that pay coins, with a 300/day cap and a first-play
+  bonus. The economy is asserted by tests, not hoped for, and every game carries
+  an autopilot so "can it be won?" is a check on the board rather than an
+  opinion (`games=11 winnable=11`).
 - **A shop** of 16 items — food, medicine, toys, accessories, scenery — and the
   items are actually spent: Feed uses your cheapest owned food, Heal uses your
   medicine, and an item that would do nothing is never consumed.
@@ -38,9 +42,9 @@ wants two panels rather than one bigger one.
   an unchanged frame costs no bus time at all (measured: 0 rows pushed) and a
   typical animated frame is 13.8 ms. The rat is drawn from vector primitives, so
   expressions cost nothing, on a 3×5 font that covers all of printable ASCII.
-- **Nine sound effects** as note tables rather than sampled clips — a few dozen
+- **Fourteen sound effects** as note tables rather than sampled clips — a few dozen
   bytes each, no SD read on the hot path, and the sequencer is asserted against
-  its own durations on the board (`expected=1996ms measured=1996ms`).
+  its own durations on the board (`expected=2876ms measured=2876ms`).
 - **Nothing invented:** every pin, timing and capacity in these docs was measured
   on the real board. Where a number was guessed, it says so.
 
@@ -165,7 +169,7 @@ confirms, and **holding left goes back**.
 | --- | --- | --- | --- |
 | Home | — | open the menu | — |
 | Menu | pick Feed, Play, Clean, Pet, Shop, Stats, Heal | do it | back |
-| Games | pick one of the four minigames | start it | back |
+| Games | pick one of the eleven minigames | start it | back |
 | Shop | pick an item | buy it | back |
 | Game | steer the rat | — | — |
 | Result | — | dismiss | back |
