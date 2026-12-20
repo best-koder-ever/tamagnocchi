@@ -821,10 +821,12 @@ void printState() {
   const unsigned happy = static_cast<unsigned>(app.pet().happiness() + 0.5f);
   const unsigned energy = static_cast<unsigned>(app.pet().energy() + 0.5f);
   const unsigned clean = static_cast<unsigned>(app.pet().hygiene() + 0.5f);
-  Serial.printf("STATE screen=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
+  Serial.printf("STATE screen=%s game=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u spirit=%u spiritcoins=%u score=%u hunger=%u happy=%u energy=%u "
                 "clean=%u frame=%luus\n",
-                screenName(app.screen()), tama::stageName(app.pet().stage()),
+                screenName(app.screen()),
+                app.screen() == tama::app::Screen::Game ? tama::minigameName(app.gameIndex()) : "-",
+                tama::stageName(app.pet().stage()),
                 tama::stateName(app.pet().state()), tama::moodName(app.pet().mood()),
                 static_cast<unsigned>(app.pet().hearts()),
                 static_cast<unsigned>(app.wallet().coins), static_cast<unsigned>(g_day),

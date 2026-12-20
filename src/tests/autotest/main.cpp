@@ -710,17 +710,16 @@ void tSession() {
   // Static instance, not ours to free.
   game->reset(7);
 
-  // Cheese Rush only scores if the rat actually reaches a cheese and the
-  // positions are private, so drive it in a rolling diagonal. Note the Input
-  // contract in minigame.h: -100..100, where 100 units is ~90 px/s. Feeding
-  // +-1 here moves the rat 0.9 px/s and scores nothing - which is exactly the
-  // mistake this test made on its first run.
+  // Cheese Rush only scores if the rat reaches a cheese, and the positions are
+  // private, so play it with its own autopilot. A scripted rolling diagonal
+  // used to work and stopped when the cat learned to hunt (30-54 px/s, leading
+  // the rat): it scored 0 on the board while every host test was green, because
+  // the host test had already been moved onto the autopilot and this copy was
+  // left behind. Same input contract as everywhere: -100..100 is full stick.
   constexpr float kDt = 1.0f / 60.0f;
-  tama::Input in;
-  for (int i = 0; i < 31 * 60; ++i) {
-    const float t = i * kDt;
-    in.x = (static_cast<int>(t * 2.5f) % 2) ? -100 : 100;
-    in.y = (static_cast<int>(t * 0.5f) % 2) ? 100 : -100;
+  for (int i = 0; i < 31 * 60 && !game->finished(); ++i) {
+    tama::Input in;
+    if (!game->demoInput(in)) break;
     game->update(in, kDt);
   }
 

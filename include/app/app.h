@@ -124,6 +124,9 @@ class App {
 
   // The running game's one-line instruction, while it is still worth showing.
   const char* gameHint() const;
+  // Which game the Game screen is running - the serial console prints it, so a
+  // session driving the board by hand can say what it is looking at.
+  uint8_t gameIndex() const { return gameSlot_; }
 
   // --- content packs ----------------------------------------------------------
   // A game may name a text file on the card (its level table, a story). The app
