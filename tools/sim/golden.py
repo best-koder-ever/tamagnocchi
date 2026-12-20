@@ -40,6 +40,7 @@ SCENES = {
     "snake": "minigame-7",
     "littlebook": "littlebook",
     "millipe": "minigame-9",
+    "nineteen44": "minigame-10",
     "music": "music",
     "comic": "comic",
     "comics": "comics",

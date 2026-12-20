@@ -7,8 +7,10 @@
 #include <cstdint>
 
 #include "core/builtin_centipede_levels.h"
+#include "core/builtin_nineteen44_levels.h"
 #include "core/builtin_story.h"
 #include "core/millipe.h"
+#include "core/nineteen44.h"
 #include "core/story.h"
 
 namespace tama {
@@ -22,6 +24,7 @@ struct BuiltinPack {
 inline constexpr BuiltinPack kBuiltinPacks[] = {
     {kLittleBookPath, kBuiltinStory, kBuiltinStoryLength},
     {kMillipeLevelsPath, kBuiltinCentipedeLevels, kBuiltinCentipedeLevelsLength},
+    {kNineteen44LevelsPath, kBuiltinNineteen44Levels, kBuiltinNineteen44LevelsLength},
 };
 inline constexpr uint8_t kBuiltinPackCount = sizeof(kBuiltinPacks) / sizeof(kBuiltinPacks[0]);
 

@@ -121,12 +121,13 @@ Two numbers per game, both asserted by the host tests:
 | Cheese Snake | grid chase, 16×18 | 1140 | 90% W × 96% H | wraps instead of dying, and a bite costs the back half |
 | Little Book | branching story | 130 | 89% W × 96% H | read, not played: text, a drawn picture, choices; the content is a file on the card (docs/stories.md) |
 | Millipe | centipede | 300 | see the review table (97% alive) | port of the Arduboy design: 16×18 cells, 30 s, 5 pips; waves from `centipede.lvl` |
+| Nineteen44 | vertical shooter | 360 | see the review table (100% alive) | port of the Arduboy design: 112 px field + 16 px instrument column, 30 s, fuel/health/ammo; waves from `nineteen44.lvl` |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
 counter.
 
-The desktop golden renderer now captures a live frame for each of the ten
+The desktop golden renderer now captures a live frame for each of the eleven
 games, not just Cheese Rush and Simon Squeak. `python3 tools/sim/golden.py`
 compares those frames along with the shell screens, so a rendering regression in
 one individual game is visible in review.
@@ -379,3 +380,45 @@ is in the air; with that it scores 295-300 (hands vs perfect).
 
 Millipe's hint is `shoot the bug`, 13 characters: "shoot the centipede" is 150 px
 at scale 2 and the card holds 118, which the per-game hint test caught at once.
+
+## Nineteen44: the second port
+
+A vertical shooter in 112 px of playfield with a 16 px instrument column on the
+right, a 30-second clock, and three meters to keep alive: **fuel** (burns about
+3.1 a second, an empty tank costs health), **health** and **ammunition**. The
+design is Simon Holmes' Nineteen44 (Arduboy, MIT); the code and art are ours
+(`docs/game-sources.md` has the licence note and what was kept):
+
+- fighters come down one after another, 1 hp, 10 points, one aimed shot each;
+  bombers are 3 hp, 30 points, and fire a three-shot spread every few seconds;
+- shooting one down every second kill drops a power-up, and the drop is always
+  the meter the player is shortest of (+40) plus 5 points. Power-ups come out of
+  your own shooting, not a timer - a player who never fires is never handed
+  health, fuel or points (this is what makes "doing nothing scores nothing"
+  true);
+- a plane that reaches the player's row is a ram: -12 health, the plane dies;
+  an enemy bullet is -10. Both numbers were picked with a reason: at 15 a
+  bot with instant reactions died about one run in two at 30 Hz, at 10 it
+  finishes the clock on every seed;
+- the wave table (fighters, bombers, speed) is `/tama/levels/nineteen44.lvl` on
+  the card; a missing or broken file falls back to the built-in it ships.
+
+What the measurements taught it:
+
+- The bot has to dodge two different things. Bullets and descending planes are
+  both scored by how much room is left to the left and to the right of the
+  player's row, and the side with more room wins; before that it dodged the side
+  away from the threat, which put it at the wall with a second threat inbound.
+- The stick is analogue and the bot leans it: full tilt from 11 px of error,
+  proportionally less when lined up. Bang-bang steering overshot on every
+  decision and never settled on the column.
+- Fighters fire once, on the way down. While each one reloaded every 2-3.8 s
+  the screen carried two aimed shots a second and the plane died at 10-20 s
+  whatever it did.
+- Measured after the tuning: `--probe` hands 325, eyes 210, perfect 360 (90%);
+  `--review` 100% alive, 0 still frames, first score at frame 2, hud 98%.
+  The autopilot finishes the 30 s clock at both 1/60 and 1/30 with 245-495
+  points.
+
+Nineteen44's hint is `shoot them down`, 15 characters (118 px at scale 2 - the
+exact card width, so anything longer fails the hint test).

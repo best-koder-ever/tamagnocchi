@@ -73,7 +73,7 @@ counted, as a rough size.
 | Game | Genre | Licence (source) | Size | Fit |
 | --- | --- | --- | --- | --- |
 | **Millipe** | Centipede clone | MIT by collection metadata only; no LICENSE in repo | 499 | **port #1** — portrait-friendly, tiny |
-| **Nineteen44** | 1943-style vertical shooter | **MIT**, LICENSE in repo | ~7k | **port #2** — portrait 128×160 is the right shape; fuel/health/power-ups |
+| **Nineteen44** | 1943-style vertical shooter | **MIT**, LICENSE in repo | ~7k | **port #2, taken** — portrait 128×160 is the right shape; fuel/health/power-ups |
 | Ardu-man | Pac-Man clone | MIT, LICENSE.md in repo | 2,138 | needs a portrait maze |
 | Tres | Threes! clone | MIT, LICENSE in repo | 1,467 | 4×4 — fits portrait well |
 | Glove | top-down action-adventure | MIT, LICENSE in repo | 2,773 | portrait quadrants OK |
@@ -103,5 +103,7 @@ counted, as a rough size.
 | Game | Taken | Code | Content | Notes |
 | --- | --- | --- | --- | --- |
 | **Millipe** (`src/core/millipe.cpp`, game list "Millipe") | 2026-12-20 | fresh, our own | art drawn in code (16-colour palette), waves in `data/levels/centipede.lvl` | design only: the repo has no LICENSE file, so the MIT is the collection's word, not the author's grant. Rules kept: two-hit mushrooms, a shot segment becomes a mushroom and the body behind it grows a new head the other way, the centipede bounces off the top/bottom/mushrooms and gets through the right edge for a pip. 16×18 cells of 8×8, 30 s clock, 5 pips (the Arduboy original had 128×64 and no clock). |
+| **Nineteen44** (`src/core/nineteen44.cpp`, game list "Nineteen44") | 2026-12-20 | fresh, our own | art drawn in code (16-colour palette), waves in `data/levels/nineteen44.lvl` | design only, although the repo's LICENSE is MIT and would allow more. Rules kept: a vertical shooter where the plane never stops, fighters (1 hit, 10 pts) and bombers (3 hits, 30 pts, three-shot spread) come down in waves, and the plane is kept alive by three meters — fuel, health, ammunition — that power-ups refill. 112 px playfield + a 16 px instrument column, 30 s clock rather than the original's run-until-dead (every game here has a clock), no screen shake or music. |
 
-Credit: inspired by Dreamer2345's Millipe (Arduboy).
+Credit: inspired by Simon Holmes' Nineteen44 (Arduboy, MIT; the earlier Nineteen43 is
+the same game under a previous name).
