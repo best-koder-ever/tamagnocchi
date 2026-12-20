@@ -349,8 +349,9 @@ Ordered by fun per hour of work. Costs are rough and all small.
       rules and limits in [comics.md](docs/comics.md).
 - [x] A chooser for several comics, from Menu -> Comics.
 - [x] High scores kept per game in the save record, shown on the game list.
-- [ ] More mini-games. Next judged against portrait: whatever the toy is
-      missing; the comic reader is the current milestone.
+- [ ] More mini-games. What the toy is missing and where new games can come
+      from - the console survey, the licence register and the candidate list -
+      is in [docs/game-sources.md](docs/game-sources.md).
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 
