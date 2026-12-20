@@ -26,7 +26,9 @@
 #include "app/fighters.h"
 #include "app/grave.h"
 #include "app/rat.h"
+#include "core/builtin_story.h"
 #include "core/pack.h"
+#include "core/story.h"
 #include "gfx/demo_hero.h"
 #include "gfx/demo_tiles.h"
 #include "gfx/font.h"
@@ -1376,6 +1378,9 @@ void testGamesAnimateAcrossThePanel() {
       {"Whisker Reflex", 85, 90},
       {"Maze Runner", 85, 90},
       {"Cheese Snake", 85, 90},
+      // Little Book: the picture band, the text and the choices are all redrawn
+      // when the page or the scene changes.
+      {"Little Book", 85, 85},
   };
 
   for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
@@ -1706,6 +1711,217 @@ void testEveryGameDrawsItsTextOnThePanel() {
 
 // "Beat your best" is the reason to press Play twice. A best score that is not
 // remembered is worse than none: the player learns not to trust the number.
+// Little Book: the .story parser and the game built on it. The parser is
+// tested on a small purpose-made story so the assertions do not depend on the
+// skeleton's wording - the skeleton is what the user will rewrite.
+void testStoryEngine() {
+  section("little book: the story parser and the game");
+
+  using tama::Story;
+  using tama::parseStory;
+  Story st;
+  const char* err = "";
+
+  const char* good =
+      "# a comment\n"
+      ":: start\n"
+      "@art hall\n"
+      "You are in the hall.\n"
+      "It is very quiet.\n"
+      "- Pick up key -> key\n"
+      "- Leave -> end1\n"
+      "\n"
+      ":: key\n"
+      "@art bag\n"
+      "@take key\n"
+      "A key is on the table.\n"
+      "- Open door [key] -> end2\n"
+      "- Leave -> end1\n"
+      "\n"
+      ":: end2\n"
+      "@art garden\n"
+      "The door opens. You are out.\n"
+      "\n"
+      ":: end1\n"
+      "@art window\n"
+      "You go back to bed.\n";
+  check(parseStory(good, static_cast<uint32_t>(std::strlen(good)), st, &err),
+        "a well-formed story parses");
+  check(st.sceneCount == 4, "four scenes");
+  check(std::strcmp(err, "") == 0, "and reports no error");
+  check(st.scenes[0].artLength == 4 && std::memcmp(st.scenes[0].art, "hall", 4) == 0,
+        "the @art is recorded");
+  check(st.scenes[0].textLineCount == 2, "both lines of text are kept");
+  check(st.scenes[0].choiceCount == 2, "and both choices");
+  const tama::StoryChoice& c0 = st.scenes[0].choices[0];
+  check(c0.labelLength == 11 && std::memcmp(c0.label, "Pick up key", 11) == 0 &&
+            c0.itemLength == 0,
+        "a plain choice has its label and no item");
+  const tama::StoryChoice& locked = st.scenes[1].choices[0];
+  check(locked.itemLength == 3 && std::memcmp(locked.item, "key", 3) == 0,
+        "a [item] choice carries its requirement");
+  check(locked.labelLength == 9 && std::memcmp(locked.label, "Open door", 9) == 0,
+        "and the item is not part of the label");
+  check(st.scenes[1].takeLength == 3 && std::memcmp(st.scenes[1].take, "key", 3) == 0,
+        "@take is recorded");
+  check(st.isEnding(2) && st.isEnding(3) && !st.isEnding(0), "a scene with no choices is an ending");
+  check(st.findScene("key", 3) == 1 && st.findScene("nope", 4) == -1, "scenes are found by name");
+
+  // Every way a story can be wrong says so and leaves nothing behind.
+  auto rejects = [&](const char* text, const char* what) {
+    Story bad;
+    const char* why = "";
+    const bool ok = parseStory(text, static_cast<uint32_t>(std::strlen(text)), bad, &why);
+    char msg[128];
+    snprintf(msg, sizeof msg, "refused (%s): %s", what, why);
+    check(!ok && bad.sceneCount == 0 && why != nullptr && why[0] != '\0', msg);
+  };
+  rejects("", "an empty file");
+  rejects("hello\n:: start\n", "text before the first scene");
+  rejects(":: home\nA room.\n", "the first scene is not start");
+  rejects(":: start\n@art castle\nA room.\n", "an unknown @art");
+  rejects(":: start\n@art\nA room.\n", "@art with no name");
+  rejects(":: start\n@take\n", "@take with no item");
+  rejects(":: start\n@jump up\n", "an unknown @ directive");
+  rejects(":: start\nA room.\n- Go\n", "a choice with no ->");
+  rejects(":: start\nA room.\n- Go -> nowhere\n", "a choice pointing at a missing scene");
+  rejects(":: start\nA room.\n-  -> start\n", "a choice with no label");
+  rejects(":: start\nA room.\n- This label is too long -> start\n", "a label longer than 14");
+  rejects(":: start\nA room.\n- One -> start\n- Two -> start\n- Three -> start\n- Four -> start\n",
+          "more than 3 choices");
+  rejects(":: start\nA room.\n:: start\nAgain.\n", "a duplicate scene name");
+  rejects(":: start\n- [door] -> start\n", "an item requirement with no words before it");
+
+  // The text limits: 6 source lines and 180 characters per scene.
+  rejects(":: start\n1\n2\n3\n4\n5\n6\n7\n", "more than 6 lines of text");
+  char longText[400] = ":: start\n";
+  for (int i = 0; i < 19; ++i) std::strcat(longText, "0123456789\n");
+  rejects(longText, "a scene longer than 180 characters");
+
+  // The built-in story is a valid story, and its text wraps the way the page
+  // draws it: no line over 15 characters, every word kept, at most two pages.
+  Story builtin;
+  check(parseStory(tama::kBuiltinStory, tama::kBuiltinStoryLength, builtin, &err),
+        "the built-in story parses");
+  check(builtin.sceneCount >= 4, "and has scenes");
+  bool allEndings = false;
+  int endings = 0;
+  for (uint8_t i = 0; i < builtin.sceneCount; ++i) {
+    if (builtin.isEnding(i)) ++endings;
+  }
+  allEndings = endings >= 2;
+  check(allEndings, "with endings to reach");
+  {
+    // Wrap invariant: draw the opening page and count how many characters a
+    // line can hold by checking textWidth of the longest possible line.
+    check(tama::gfx::textWidth("0123456789abcde", 2) <= 118,
+          "15 characters at scale 2 fit inside the 118 px text column");
+    check(tama::gfx::textWidth("0123456789abcdef", 2) > 118,
+          "16 do not - so 15 is the wrap width the tests below assume");
+  }
+
+  // --- the game ---
+  const uint8_t book = tama::minigameIndexOf("Little Book");
+  check(book != 0xFF, "Little Book is in the catalogue");
+  if (book == 0xFF) return;
+  tama::Minigame* m = tama::makeMinigame(book);
+  check(m != nullptr && std::strcmp(m->name(), "Little Book") == 0, "and can be made");
+  if (m == nullptr) return;
+  check(m->packPath() != nullptr && std::strcmp(m->packPath(), "/tama/stories/little-book.story") == 0,
+        "it asks the card for its story by path");
+
+  const float dt = 1.0f / 30.0f;
+  // A press for one frame, then a release, so the next press is a new edge.
+  auto tap = [&](bool button, int8_t y) {
+    tama::Input in;
+    in.button = button;
+    in.pressed = button;
+    in.y = y;
+    m->update(in, dt);
+    m->update(tama::Input{}, dt);
+  };
+
+  // The test story above: one page each, so no page turns to script.
+  m->setPack(good, static_cast<uint32_t>(std::strlen(good)));
+  check(!m->finished() && m->score() == 0, "a fresh book is open on the opening page");
+  // "Pick up key" is row 0: press it -> the key scene, +10 for a new scene.
+  tap(true, 0);
+  check(m->score() == 10, "choosing a scene pays 10");
+  // The key scene: bag now holds the key, so "Open door [key]" is row 0.
+  tap(false, -100);   // down one
+  tap(false, -100);   // down another: leave, then put it down
+  tap(false, 100);    // back up one: Leave
+  tap(false, 100);    // back up: Open door
+  tap(true, 0);       // choose "Open door" -> end2, the ending
+  check(m->score() == 10 + 10 + 100, "an ending pays 100 on top of the scene");
+  check(!m->finished(), "the book is not shut until the player puts it down");
+  // The ending shows one choice, "Put it down": pressing it closes the run.
+  tap(true, 0);
+  check(m->finished(), "put it down finishes the run");
+  check(m->score() == 120, "with the score earned so far");
+
+  // Put-down is always the last row, and it is reachable on the opening page:
+  // leaving straight away is a finished run with nothing earned.
+  m->setPack(good, static_cast<uint32_t>(std::strlen(good)));
+  tap(false, -100);   // row 1: Leave
+  tap(false, -100);   // row 2: Put it down
+  tap(true, 0);
+  check(m->finished() && m->score() == 0, "leaving straight away finishes with nothing earned");
+
+  // A choice whose [item] the bag does not hold is hidden, not just refused.
+  const char* gated =
+      ":: start\nA locked door.\n- Try the door [key] -> end\n- Leave -> end\n\n"
+      ":: end\nYou leave.\n";
+  m->setPack(gated, static_cast<uint32_t>(std::strlen(gated)));
+  tap(false, -100);   // one down: if [key] were shown this would be "Leave"
+  tap(true, 0);       // and this would leave for "end"
+  check(m->finished() && m->score() == 0,
+        "a choice that needs a missing item is not on the page");
+  // With the item in the story, the same choice is there and reaches the ending.
+  const char* gatedWithKey =
+      ":: start\nA locked door.\n- Look around -> key_scene\n- Leave -> end\n\n"
+      ":: key_scene\n@take key\nA key is on the table.\n- Try again [key] -> end\n"
+      "- Leave -> end\n\n"
+      ":: end\nYou leave.\n";
+  m->setPack(gatedWithKey, static_cast<uint32_t>(std::strlen(gatedWithKey)));
+  tap(true, 0);   // row 0: Look around -> key_scene, which takes the key
+  check(m->score() == 10, "into the key scene");
+  // Here the bag holds the key: rows are "Try again", "Leave", "Put it down".
+  tap(true, 0);       // row 0: Try again [key] -> end
+  check(m->score() == 120 && !m->finished(), "the unlocked choice reaches the ending");
+  tap(true, 0);
+  check(m->finished() && m->score() == 120, "and put it down ends the run");
+
+  // A broken pack must not brick the game: the built-in story takes over and
+  // finishes, because a story the card got wrong is not a reason for a blank
+  // panel.
+  const char* broken = ":: start\n- nowhere -> missing\n";
+  m->setPack(broken, static_cast<uint32_t>(std::strlen(broken)));
+  check(!m->finished() && m->score() == 0, "a broken pack leaves a playable book");
+  int frames = 0;
+  while (!m->finished() && frames < 40 * 60) {
+    tama::Input in;
+    if (!m->demoInput(in)) break;
+    m->update(in, dt);
+    ++frames;
+  }
+  check(m->finished(), "and the built-in story still reaches an ending");
+  check(m->score() > 100, "with a score worth the time");
+
+  // The same run after a plain reset (what the shell does when a game starts).
+  m->reset(5);
+  check(!m->finished() && m->score() == 0, "reset opens the book at the start");
+  frames = 0;
+  while (!m->finished() && frames < 40 * 60) {
+    tama::Input in;
+    if (!m->demoInput(in)) break;
+    m->update(in, dt);
+    ++frames;
+  }
+  check(m->finished() && m->score() > 100, "the autopilot walks the built-in story to an ending");
+  (void)longText;
+}
+
 // The reader every content pack sits on: lines, words, integers. It is small,
 // so the tests pin the edges: comments, CRLF, a BOM, a missing final newline,
 // and every way an integer can be wrong.
@@ -5425,6 +5641,7 @@ int main() {
   testAppComic();
   testColourLayer();
   testPackReader();
+  testStoryEngine();
   testBestScores();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();

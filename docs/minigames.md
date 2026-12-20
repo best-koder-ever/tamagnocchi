@@ -119,12 +119,13 @@ Two numbers per game, both asserted by the host tests:
 | Whisker Reflex | reaction | 1740 | 89% W × 95% H | one glowing whisker, one push, 0.7 s to give it |
 | Maze Runner | maze, 7×8 cells | 1470 | 89% W × 95% H | a real carved maze; new maze each time you reach the cheese |
 | Cheese Snake | grid chase, 16×18 | 1140 | 90% W × 96% H | wraps instead of dying, and a bite costs the back half |
+| Little Book | branching story | 130 | 89% W × 96% H | read, not played: text, a drawn picture, choices; the content is a file on the card (docs/stories.md) |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
 counter.
 
-The desktop golden renderer now captures a live frame for each of the eight
+The desktop golden renderer now captures a live frame for each of the nine
 games, not just Cheese Rush and Simon Squeak. `python3 tools/sim/golden.py`
 compares those frames along with the shell screens, so a rendering regression in
 one individual game is visible in review.
@@ -323,3 +324,29 @@ Two rules the test holds it to, both learned the hard way:
 A wrong answer still ends the run, as in the Simon memory game, but now the
 selected direction flashes red with a short `wrong!` cue before the result card.
 That makes a missed note legible instead of looking like the game simply stopped.
+
+## Little Book: a story, not a reflex
+
+The ninth game is a reading one. Its content is a text file (`docs/stories.md`):
+scenes, choices, a picture name, and items that gate choices. Three things are
+worth knowing about how it meets the same gates as the action games:
+
+- **It has to look alive while you read.** Nothing moves in a book, so the
+  cursor (or the "more text" arrow) bobs one pixel on a four-step cycle that
+  changes every third frame. That is 35% of frames changing and the longest
+  still stretch is 3 frames — the review's floor is 20% and 12.
+- **A slow, latched hand must still press it.** The demo autopilot holds each
+  action for three frames, and the game takes the press edge from the button
+  being *down* (not from the one-frame `pressed` flag alone), so the review's
+  hand model — which latches the input once every few frames — cannot miss a
+  press between two latches. Both models reach the ending at 130 of 130.
+- **The story reaches an ending by itself.** The autopilot plans a shortest
+  path to an ending through the choice graph (items included), and only ever
+  picks a row that walks that plan; a story with no way to an ending makes it
+  press `Put it down` instead of looping, and the tool says so before that
+  happens.
+
+The opening page pays nothing and `Put it down` is on every choice page, so
+"doing nothing scores nothing" and "the player can always stop reading" are the
+same rule: the button that confirms the chosen row finishes the run when that
+row is the last one.

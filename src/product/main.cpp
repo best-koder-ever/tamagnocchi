@@ -15,6 +15,8 @@
 #include "core/governor.h"
 #include "core/save.h"
 #include "app/builtin_comic.h"
+#include "core/builtin_story.h"
+#include "core/story.h"
 #include "hal/backlight.h"
 #include "hal/flashid.h"
 #include "app/builtin_songs.h"
@@ -249,6 +251,25 @@ bool servePack(const char* path) {
   Serial.printf("pack: loaded %s (%d bytes)\n", path, got);
   app.providePack(reinterpret_cast<const char*>(g_comicBytes), static_cast<uint32_t>(got));
   return true;
+}
+
+// The story game reads its story from the card so it can be rewritten on a
+// computer without a compiler. A card that has none gets the built-in copy
+// written once; flash still holds that same copy as the fallback, so a missing
+// or broken file on the card leaves the game playable (see servePack).
+void installStoryIfMissing() {
+  constexpr const char* kStoryDir = "/tama/stories";
+  if (!sd.exists(kStoryDir)) sd.mkdir(kStoryDir);
+  if (sd.exists(tama::kLittleBookPath)) return;
+  FsFile f = sd.open(tama::kLittleBookPath, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!f) {
+    Serial.printf("story: cannot write %s\n", tama::kLittleBookPath);
+    return;
+  }
+  const size_t wrote = f.write(tama::kBuiltinStory, tama::kBuiltinStoryLength);
+  f.close();
+  Serial.printf("story: installed %s (%u of %u bytes)\n", tama::kLittleBookPath,
+                static_cast<unsigned>(wrote), static_cast<unsigned>(tama::kBuiltinStoryLength));
 }
 
 // The card is on SPI1 and never appears as a host drive, so the firmware brings
@@ -1077,6 +1098,7 @@ void setup() {
     g_comicCount = scanComics();
     app.setComicList(g_comicNamePtrs, g_comicCount);
     Serial.printf("comic: %u comic(s) on the card\n", static_cast<unsigned>(g_comicCount));
+    installStoryIfMissing();
   }
   loadDisplayConfig();
   app.begin(micros());

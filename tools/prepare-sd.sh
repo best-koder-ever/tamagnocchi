@@ -64,7 +64,7 @@ sudo fsck.vfat -n "$PART"
 # --- content tree -----------------------------------------------------------
 MNT=$(mktemp -d)
 sudo mount -o uid="$(id -u)",gid="$(id -g)" "$PART" "$MNT"
-for d in slot0 slot1 slot2 backup sprites levels music comics svg themes; do
+for d in slot0 slot1 slot2 backup sprites levels music comics stories svg themes; do
   mkdir -p "$MNT/tama/$d"
 done
 cat > "$MNT/tama/README.txt" <<'TXT'
@@ -76,6 +76,7 @@ sprites/       *.spr   compiled sprites  (svgc)
 levels/        *.lvl   minigame levels
 music/         *.tam   chiptune tracks
 comics/        *.cmx   comic pages
+stories/       *.story Little Book stories (docs/stories.md)
 svg/           *.svg   SVG-Tiny, hot-loaded
 themes/        *.pal   palettes
 

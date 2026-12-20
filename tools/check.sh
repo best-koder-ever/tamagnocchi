@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 echo "== core tests =="
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude \
-    src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp \
+    src/core/pet.cpp src/core/shop.cpp src/core/save.cpp src/core/minigame.cpp src/core/story.cpp \
     src/core/session.cpp src/core/graveyard.cpp src/core/sfx.cpp src/core/mixer.cpp src/core/song.cpp src/core/governor.cpp src/core/comic.cpp src/app/app.cpp src/app/rat.cpp src/app/grave.cpp src/app/fighters.cpp src/app/fight.cpp \
     test/host/main.cpp -o build/host_test
 ./build/host_test
@@ -17,7 +17,7 @@ echo "== simulator + golden image =="
 g++ -std=c++17 -Wall -Wextra -Iinclude \
     src/app/app.cpp src/app/rat.cpp src/app/grave.cpp src/app/fighters.cpp src/app/fight.cpp src/core/pet.cpp src/core/minigame.cpp \
     src/core/shop.cpp src/core/save.cpp src/core/session.cpp src/core/song.cpp \
-    src/core/graveyard.cpp src/core/comic.cpp tools/sim/render_frame.cpp -o build/sim
+    src/core/graveyard.cpp src/core/comic.cpp src/core/story.cpp tools/sim/render_frame.cpp -o build/sim
 python3 tools/sim/golden.py
 
 echo
@@ -27,7 +27,7 @@ echo "== playable simulator =="
 g++ -std=c++17 -Wall -Wextra -Iinclude \
     src/app/app.cpp src/app/rat.cpp src/app/grave.cpp src/app/fighters.cpp src/app/fight.cpp src/core/pet.cpp src/core/minigame.cpp \
     src/core/shop.cpp src/core/save.cpp src/core/session.cpp src/core/song.cpp \
-    src/core/graveyard.cpp src/core/comic.cpp tools/sim/playtest.cpp -o build/playtest
+    src/core/graveyard.cpp src/core/comic.cpp src/core/story.cpp tools/sim/playtest.cpp -o build/playtest
 ./build/playtest --probe
 ./build/playtest --review
 # The fight is an App screen, not a Minigame, so the two probes above cannot see
@@ -43,6 +43,11 @@ python3 tools/spritec.py data/art/demo-tiles.png --tile 8x8 --name kDemoTiles \
     --out include/gfx/demo_tiles.h --check
 python3 tools/spritec.py data/art/demo-hero.png --name kDemoHero \
     --out include/gfx/demo_hero.h --check
+
+echo "== story check =="
+# The built-in story in flash is generated from the .story file; a stale header
+# means the firmware plays an older book than the one in the repo.
+python3 tools/story.py data/stories/little-book.story --header include/core/builtin_story.h --check
 
 echo "== palette lint =="
 # src/product/main.cpp is device-only, so its screens never meet TextGuard.

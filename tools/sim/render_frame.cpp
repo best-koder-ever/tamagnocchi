@@ -121,6 +121,15 @@ bool driveTo(App& app, const char* screen) {
     }
     return app.screen() == Screen::Game;
   }
+  if (std::strcmp(screen, "littlebook") == 0) {
+    // Past the instruction card and still on the first page: the reading screen,
+    // four lines of text and the bobbing "more" arrow.
+    const uint8_t g = tama::minigameIndexOf("Little Book");
+    if (g == 0xFF) return false;
+    app.playGame(g);
+    for (int i = 0; i < 165; ++i) app.tick(1.0f / 60.0f, tama::Input{});
+    return app.screen() == Screen::Game;
+  }
   if (std::strcmp(screen, "funeral") == 0) {
     // Die on the real clock path, then let a frame run so the app notices.
     app.forceGoneForTest();

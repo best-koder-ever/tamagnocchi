@@ -352,6 +352,11 @@ Ordered by fun per hour of work. Costs are rough and all small.
 - [ ] More mini-games. What the toy is missing and where new games can come
       from - the console survey, the licence register and the candidate list -
       is in [docs/game-sources.md](docs/game-sources.md).
+- [ ] **Little Book: the content.** The engine and the format are done (the
+      ninth game; `docs/stories.md`); `data/stories/little-book.story` is a
+      10-scene, 1-minute skeleton waiting to be written out into a 10-20 minute
+      book. Edit `/tama/stories/little-book.story` on the card to play-test
+      without a rebuild; `tools/story.py` checks the file and counts minutes.
 - [ ] **The SVG sprite compiler** (`tools/svgc.py`) - draw the rat once, in a
       file, instead of in `Circle` calls.
 
