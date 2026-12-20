@@ -146,6 +146,7 @@ void App::begin(uint32_t seed) {
   session_.setDay(0);
   game_ = nullptr;
   gameSlot_ = 0;
+  packWanted_ = nullptr;
   screen_ = Screen::Home;
   sel_ = 0;
   anim_ = 0.0f;
@@ -236,6 +237,17 @@ const char* App::gameHint() const {
   // that it is gone before it gets in the way.
   if (screen_ != Screen::Game || game_ == nullptr || gameClock_ > kGameIntro) return "";
   return game_->hint();
+}
+
+const char* App::takePackRequest() {
+  const char* w = packWanted_;
+  packWanted_ = nullptr;
+  return w;
+}
+
+void App::providePack(const char* text, uint32_t length) {
+  if (game_ == nullptr) return;
+  game_->setPack(text, length);
 }
 
 uint8_t App::takeSongRequest() {
@@ -425,6 +437,9 @@ void App::startGame(uint8_t gameIndex) {
   gameClock_ = 0.0f;
   game_ = makeMinigame(gameSlot_);
   if (game_ == nullptr) return;
+  // A game that reads a file from the card asks for it now: the product layer
+  // serves it during the instruction card, before the first update.
+  packWanted_ = game_->packPath();
   // A different seed every run, so the field is never the same twice.
   game_->reset(seed_ + static_cast<uint32_t>(anim_ * 60.0f) * 2654435761u);
   sfx_ = Sfx::Play;

@@ -26,6 +26,7 @@
 #include "app/fighters.h"
 #include "app/grave.h"
 #include "app/rat.h"
+#include "core/pack.h"
 #include "gfx/demo_hero.h"
 #include "gfx/demo_tiles.h"
 #include "gfx/font.h"
@@ -1705,6 +1706,97 @@ void testEveryGameDrawsItsTextOnThePanel() {
 
 // "Beat your best" is the reason to press Play twice. A best score that is not
 // remembered is worse than none: the player learns not to trust the number.
+// The reader every content pack sits on: lines, words, integers. It is small,
+// so the tests pin the edges: comments, CRLF, a BOM, a missing final newline,
+// and every way an integer can be wrong.
+void testPackReader() {
+  section("pack: the line and word reader under every content pack");
+
+  using tama::PackLine;
+  using tama::PackReader;
+  using tama::PackWords;
+
+  // BOM, a comment, a blank line, CRLF, trailing spaces, a second comment and a
+  // last line with no newline.
+  const char pack[] =
+      "\xEF\xBB\xBF# a comment\n"
+      "\n"
+      "  speed 3   \r\n"
+      "wave 1 2 0x10\n"
+      "  # a second comment\n"
+      "title My Book";
+  PackReader r(pack, sizeof(pack) - 1);
+  PackLine line;
+  check(r.nextLine(line) && packEquals(line, "speed 3"), "skips the BOM, comments, blanks and spaces");
+  check(line.number == 3, "and knows it came from line 3");
+  check(r.nextLine(line) && packEquals(line, "wave 1 2 0x10"), "keeps a line whole");
+  check(line.number == 4, "line 4");
+  check(r.nextLine(line) && packEquals(line, "title My Book"), "the last line needs no newline");
+  check(line.number == 6, "line 6");
+  check(!r.nextLine(line), "and then the pack is done");
+
+  // Words and integers.
+  PackReader r2(pack, sizeof(pack) - 1);
+  r2.nextLine(line);
+  PackWords w(line);
+  PackLine word;
+  int32_t value = -1;
+  check(w.next(word) && packEquals(word, "speed"), "the first word");
+  check(w.nextInt(value) && value == 3, "and its integer");
+  check(!w.next(word), "nothing after it");
+
+  r2.nextLine(line);
+  PackWords w2(line);
+  check(w2.next(word) && packEquals(word, "wave"), "the key of the wave line");
+  check(w2.nextInt(value) && value == 1, "first number");
+  check(w2.nextInt(value) && value == 2, "second number");
+  check(w2.nextInt(value) && value == 0x10, "a 0x hex number is still an integer");
+  check(!w2.nextInt(value) && value == 0x10, "past the end leaves the value alone");
+
+  r2.nextLine(line);
+  PackWords w3(line);
+  check(w3.next(word) && packEquals(word, "title"), "the title key");
+  check(packEquals(w3.rest(), "My Book"), "rest() is the remainder of the line, trimmed");
+
+  // A bad number is consumed, not left to be read again as the next number.
+  const char bad[] = "x 12abc 4 5";
+  PackLine bl{};
+  bl.text = bad;
+  bl.length = static_cast<uint16_t>(sizeof(bad) - 1);
+  PackWords wb(bl);
+  check(wb.next(word) && packEquals(word, "x"), "key");
+  check(!wb.nextInt(value) && value == 0x10, "12abc is not a number");
+  check(wb.nextInt(value) && value == 4, "and the next token is 4, not 12abc again");
+  check(wb.nextInt(value) && value == 5, "then 5");
+
+  auto parses = [](const char* text, int32_t& out) {
+    PackLine pl{};
+    pl.text = text;
+    pl.length = static_cast<uint16_t>(std::strlen(text));
+    return tama::packParseInt(pl, out);
+  };
+  int32_t v = 0;
+  check(parses("42", v) && v == 42, "42");
+  check(parses("-5", v) && v == -5, "a negative number");
+  check(parses("+7", v) && v == 7, "an explicit plus");
+  check(parses("0xFF", v) && v == 255, "hex");
+  check(parses("0X1f", v) && v == 31, "hex, lower case digits");
+  check(!parses("", v), "nothing is not a number");
+  check(!parses("-", v), "a bare sign is not a number");
+  check(!parses("0x", v), "0x with no digits is not a number");
+  check(!parses("0x1G", v), "a bad hex digit is not a number");
+  check(!parses("12abc", v), "trailing junk is not a number");
+  check(!parses("1.5", v), "a decimal point is not a number");
+  check(!parses("99999999999", v), "and an overflow is refused rather than wrapping");
+
+  // Packs that are empty or only comments read as no lines at all.
+  PackReader empty("", 0);
+  check(!empty.nextLine(line), "an empty pack has no lines");
+  const char onlyComments[] = "# one\n# two\n   \n";
+  PackReader quiet(onlyComments, sizeof(onlyComments) - 1);
+  check(!quiet.nextLine(line), "a pack of comments has no lines");
+}
+
 // The colour layer the tile games draw with: the 16-colour palette, sprite
 // blits through a lookup table (own colours, flipped, recoloured), a tilemap at
 // an arbitrary offset, and the 4x4 ordered dither.
@@ -5332,6 +5424,7 @@ int main() {
   testComicFormat();
   testAppComic();
   testColourLayer();
+  testPackReader();
   testBestScores();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();

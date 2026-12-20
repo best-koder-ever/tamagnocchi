@@ -125,6 +125,16 @@ class App {
   // The running game's one-line instruction, while it is still worth showing.
   const char* gameHint() const;
 
+  // --- content packs ----------------------------------------------------------
+  // A game may name a text file on the card (its level table, a story). The app
+  // cannot read the card, so it reports what the running game asked for and the
+  // product layer hands the bytes back - the same shape as the music player's
+  // request. A game whose pack is missing or broken keeps the built-in copy in
+  // flash, so no card never means no game.
+  const char* takePackRequest();                        // card path wanted, or nullptr
+  void providePack(const char* text, uint32_t length);  // nullptr = built-in default
+
+
   // --- best scores ---
   // Kept per game and saved, because "beat your best" is the whole reason to
   // press Play a second time - and the player reviews of pet toys are blunt
@@ -224,6 +234,7 @@ class App {
   Session session_;
   Minigame* game_ = nullptr;
   uint8_t gameSlot_ = 0;
+  const char* packWanted_ = nullptr;   // the running game's pack, until asked
 
   Screen screen_ = Screen::Home;
   uint8_t sel_ = 0;

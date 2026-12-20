@@ -208,6 +208,49 @@ bool loadComic(uint8_t index) {
   return true;
 }
 
+// Content packs: text files a game reads when it starts (a level table, a
+// story). The bytes borrow the comic buffer - a game and a comic are never open
+// at once - so a pack costs no RAM of its own. A pack the card does not have is
+// simply not loaded: the game keeps its built-in default in flash.
+constexpr uint32_t kPackBufferBytes = 16 * 1024;
+
+bool servePack(const char* path) {
+  // Packs only ever live in the two content folders, under a plain name. A path
+  // here is a fixed string in firmware, but a card is somebody else's data and
+  // the check costs nothing.
+  const bool inLevels = strncmp(path, "/tama/levels/", 13) == 0 && strchr(path + 13, '/') == nullptr;
+  const bool inStories = strncmp(path, "/tama/stories/", 14) == 0 && strchr(path + 14, '/') == nullptr;
+  if ((!inLevels && !inStories) || strstr(path, "..") != nullptr) {
+    Serial.printf("pack: refusing %s\n", path);
+    app.providePack(nullptr, 0);
+    return false;
+  }
+  FsFile f = sd.open(path, O_RDONLY);
+  if (!f) {
+    Serial.printf("pack: no %s, the game keeps its built-in copy\n", path);
+    app.providePack(nullptr, 0);
+    return false;
+  }
+  const int size = static_cast<int>(f.size());
+  if (size <= 0 || static_cast<uint32_t>(size) > kPackBufferBytes) {
+    Serial.printf("pack: %s is %d bytes, buffer is %u\n", path, size,
+                  static_cast<unsigned>(kPackBufferBytes));
+    f.close();
+    app.providePack(nullptr, 0);
+    return false;
+  }
+  const int got = static_cast<int>(f.read(g_comicBytes, static_cast<size_t>(size)));
+  f.close();
+  if (got <= 0) {
+    Serial.printf("pack: could not read %s\n", path);
+    app.providePack(nullptr, 0);
+    return false;
+  }
+  Serial.printf("pack: loaded %s (%d bytes)\n", path, got);
+  app.providePack(reinterpret_cast<const char*>(g_comicBytes), static_cast<uint32_t>(got));
+  return true;
+}
+
 // The card is on SPI1 and never appears as a host drive, so the firmware brings
 // its own tracks: on a card with no music folder contents, it writes the two
 // built-in songs. That way the player has something to play the first time it is
@@ -1217,6 +1260,13 @@ void loop() {
       loadComic(want);
       g_gov.markSection(tama::Section::SpiB);
     }
+  }
+  // A game started and named its pack: read it in while the instruction card
+  // is on screen, so the first update already has it.
+  if (const char* want = app.takePackRequest()) {
+    g_gov.markSection(tama::Section::Sd);
+    servePack(want);
+    g_gov.markSection(tama::Section::SpiB);
   }
 
   const tama::app::App::VoiceWish& wish = app.voiceWish();

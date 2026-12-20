@@ -72,6 +72,21 @@ class Minigame {
     (void)out;
     return false;
   }
+
+  // A text file on the card this game wants when it starts, or nullptr for one
+  // that needs no data. The whole card path, e.g. "/tama/levels/millipe.lvl".
+  // The app asks the moment the game starts, so the bytes arrive while the
+  // instruction card is still on screen.
+  virtual const char* packPath() const { return nullptr; }
+
+  // The pack, once the product layer has found it: the file's bytes (not
+  // NUL-terminated - use the length), or nullptr for "nothing on the card, use
+  // the built-in copy". Called before the first update. A game must still be
+  // playable after bad text: the pack is somebody's edit, not a promise.
+  virtual void setPack(const char* text, uint32_t length) {
+    (void)text;
+    (void)length;
+  }
 };
 
 // --- the catalogue -----------------------------------------------------------
