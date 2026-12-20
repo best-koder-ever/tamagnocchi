@@ -237,16 +237,45 @@ void tAudio() {
 
   const uint32_t pwmHz = eng.measuredPwmHz(20000);
 
+  // The buzzer output: GP7 is the other channel of the same slice, so the one
+  // DMA write has to put the same duty in both halves of the compare register.
+  // A piezo wired to GP7 only sounds if those two numbers are equal and moving.
+  const bool second = eng.attachSecondOutput(7);
+  eng.setVoice(1, 440, 200, tama::Wave::Triangle);
+  uint16_t a = 0, b = 0;
+  int differ = 0, moved = 0;
+  // Two settles first: a tight loop reads one compare value thousands of times
+  // before the next DMA block lands (that read as "moved=0"), and the block
+  // already in flight when the buzzer was attached still has the old word with
+  // only one half filled (that read as a mismatch). Let it turn over, then
+  // sample 60 ms of real time.
+  const uint32_t tSettle = micros();
+  while (micros() - tSettle < 20000) {
+  }
+  const uint32_t tPiezo = micros();
+  while (micros() - tPiezo < 60000) {
+    const uint32_t word = eng.compareWord();
+    a = static_cast<uint16_t>(word & 0xFFFF);
+    b = static_cast<uint16_t>((word >> 16) & 0xFFFF);
+    if (a != b) ++differ;
+    if (a != static_cast<uint16_t>(tama::kPwmCenter)) ++moved;
+  }
+  eng.setVoice(1, 0, 0, tama::Wave::Triangle);
+
   char desc[200];
   eng.describe(desc, sizeof desc);
 
   char buf[280];
-  snprintf(buf, sizeof buf, "rate=%lu want=%lu blocks=%lu isr=%lu spur=%lu idle=%u..%u run=%d refill=%luus pwmhz=%lu [%s]",
+  snprintf(buf, sizeof buf,
+           "rate=%lu want=%lu blocks=%lu isr=%lu spur=%lu idle=%u..%u run=%d refill=%luus pwmhz=%lu "
+           "buzzer=%d a==b:%d moved=%d a=%u b=%u [%s]",
            static_cast<unsigned long>(rate), static_cast<unsigned long>(eng.sampleRate()),
            static_cast<unsigned long>(blocks), static_cast<unsigned long>(eng.isrCount()),
            static_cast<unsigned long>(eng.spuriousIrqs()), static_cast<unsigned>(low),
            static_cast<unsigned>(high), eng.running() ? 1 : 0,
-           static_cast<unsigned long>(refillUs), static_cast<unsigned long>(pwmHz), desc);
+           static_cast<unsigned long>(refillUs), static_cast<unsigned long>(pwmHz),
+           second ? 1 : 0, differ == 0 ? 1 : 0, moved, static_cast<unsigned>(a),
+           static_cast<unsigned>(b), desc);
   // 5 % of the configured rate, and an idle level that never moves off centre.
   // Liveness is "blocks keep arriving", not dma_channel_is_busy(): in a ping-pong
   // one channel is always idle waiting for its partner, so asking whether *this*
@@ -254,7 +283,7 @@ void tAudio() {
   const uint32_t want = eng.sampleRate();
   report("audio_engine",
          want > 20000 && rate + want / 20 >= want && rate <= want + want / 20 && low == high &&
-             blocks > 0 && pwmHz > want * 8 / 10,
+             blocks > 0 && pwmHz > want * 8 / 10 && second && differ == 0 && moved > 0,
          buf);
 }
 

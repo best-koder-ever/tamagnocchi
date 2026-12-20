@@ -119,6 +119,18 @@ void AudioEngine::begin(uint8_t pin) {
   dma_channel_start(g_chA);
 }
 
+bool AudioEngine::attachSecondOutput(uint8_t pin) {
+  if (pwm_gpio_to_slice_num(pin) != slice_) return false;
+  const bool b = pwm_gpio_to_channel(pin) == PWM_CHAN_B;
+  if (b == channelB_) return false;   // that is the channel the speaker is on
+  gpio_set_function(pin, GPIO_FUNC_PWM);
+  pwm_set_chan_level(slice_, b ? PWM_CHAN_B : PWM_CHAN_A, kCenter);
+  second_ = static_cast<int8_t>(pin);
+  return true;
+}
+
+uint32_t AudioEngine::compareWord() const { return pwm_hw->slice[slice_].cc; }
+
 void AudioEngine::setVolume(uint8_t percent) { mixer_.setVolume(percent); }
 
 void AudioEngine::setVoice(uint8_t voice, uint16_t hz, uint8_t volume, Wave wave) {
@@ -181,7 +193,10 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   for (uint32_t i = 0; i < count; ++i) {
     // Silence must land exactly on the centre, so an idle engine writes a
     // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
-    dest[i] = static_cast<uint32_t>(pwmLevel(samples_[i])) << shift;
+    const uint32_t level = static_cast<uint32_t>(pwmLevel(samples_[i]));
+    // With a buzzer attached the one write feeds both channels of the slice:
+    // the lower 16 bits are channel A's compare and the upper 16 are B's.
+    dest[i] = second_ >= 0 ? (level | (level << 16)) : (level << shift);
   }
   ++blocksFilled_;
 }

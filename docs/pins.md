@@ -9,7 +9,7 @@ is free.
 | GPIO | Physical pin | Used by | Notes |
 | --- | --- | --- | --- |
 | GP6 | 9 | speaker + / PAM `LIN` | PWM slice 3 channel A. Bare speaker: pair with GP7. Through the PAM: this pin only, GP7 free |
-| GP7 | 10 | speaker - | PWM slice 3 channel B, inverted: no DC across the coil. Unused once an amplifier is in place |
+| GP7 | 10 | buzzer / piezo (same audio as the speaker) | PWM slice 3 channel B, driven in phase with GP6's samples: a passive piezo wired pin 10 -> GND plays exactly what the amplifier plays, no extra timer. Free if no buzzer - see hardware.md |
 | GP8 | 11 | TFT A backlight PWM | **only live after the module's `LED` pad moves off 3V3** - see hardware.md. 20 kHz, so a dimmed LED does not buzz |
 | GP9 | 12 | TFT B backlight PWM | same; the two are always set together |
 | GP12 | 16 | SD `MISO` | **SPI1** RX - the card's own bus, never shared with the TFTs |

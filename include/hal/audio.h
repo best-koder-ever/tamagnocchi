@@ -26,6 +26,22 @@ class AudioEngine {
  public:
   void begin(uint8_t pin);
 
+  // The *other* channel of the same PWM slice, driven with the identical duty
+  // in phase: a passive piezo buzzer wired straight to that pin (GP7, when the
+  // speaker is on GP6) plays exactly what the amplifier plays - same samples,
+  // same volume, no second timer, no DMA, no amplifier. It costs one extra
+  // register write per sample and nothing else.
+  //
+  // Returns false and touches nothing if `pin` is not the other channel of this
+  // slice, so a wrong pin is a quiet no rather than a second PWM fighting the
+  // audio. See docs/hardware.md "A buzzer on GP7".
+  bool attachSecondOutput(uint8_t pin);
+  bool hasSecondOutput() const { return second_ >= 0; }
+  // Both halves of the compare register from a single read. Reading the two
+  // channels separately can catch a DMA write in between and look like a
+  // mismatch that never existed - it did, until this existed.
+  uint32_t compareWord() const;
+
   // Name an effect. This only points the sequencer at a table; the samples come
   // out of the mixer, which the DMA has already been feeding.
   void play(Sfx sfx);
@@ -69,6 +85,7 @@ class AudioEngine {
   uint8_t pin_ = 0;
   uint8_t slice_ = 0;
   bool channelB_ = false;
+  int8_t second_ = -1;      // the buzzer pin, or -1 for none
   bool busy_ = false;
   uint32_t blocksFilled_ = 0;
   struct VoiceMemo {

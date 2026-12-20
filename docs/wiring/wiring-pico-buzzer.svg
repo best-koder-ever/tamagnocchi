@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1500" viewBox="0 0 2200 1500">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#edf1f6"/></linearGradient>
+<linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17704a"/><stop offset="1" stop-color="#0c4227"/></linearGradient>
+<radialGradient id="brass" cx="0.38" cy="0.32" r="0.85"><stop offset="0" stop-color="#f6df9a"/><stop offset="0.6" stop-color="#d4a017"/><stop offset="1" stop-color="#8a6a10"/></radialGradient>
+</defs>
+<rect width="2200" height="1500" fill="url(#bg)"/>
+<text x="60" y="68" font-family="DejaVu Sans" font-size="34" fill="#0f172a" font-weight="bold">Buzzer: a piezo on GP7</text>
+<text x="60" y="102" font-family="DejaVu Sans" font-size="17" fill="#5b6b7f">2 wires, no resistor, no amplifier: pin 10 (GP7) and pin 8 (GND, the pad right above it). It plays exactly what the speaker plays.</text>
+<text x="60" y="132" font-family="DejaVu Sans" font-size="14" fill="#b45309" font-weight="bold">Use the pin NUMBERS: pin 10 is GP7. Pin 9 (GP6) is the speaker wire already - do not move it.</text>
+<rect x="1150" y="200" width="300" height="870" rx="18" fill="url(#pcb)" stroke="#0b3b24" stroke-width="2"/>
+<rect x="1255" y="168" width="70" height="36" rx="6" fill="#cbd5e1" stroke="#94a3b8"/>
+<text x="1290" y="193" font-family="DejaVu Sans" font-size="12" fill="#334155" font-weight="bold" text-anchor="middle">USB</text>
+<rect x="1248" y="1000" width="86" height="26" rx="5" fill="#0b3b24"/>
+<text x="1291" y="1019" font-family="DejaVu Sans" font-size="12" fill="#86efac" font-weight="bold" text-anchor="middle">RP2040</text>
+<text x="1291" y="1052" font-family="DejaVu Sans" font-size="13" fill="#bbf7d0" font-weight="bold" text-anchor="middle">Pico</text>
+<circle cx="1178" cy="212" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="217" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP0</text>
+<circle cx="1178" cy="256" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="261" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP1</text>
+<circle cx="1178" cy="300" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="305" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GND</text>
+<circle cx="1178" cy="344" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="349" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP2</text>
+<circle cx="1178" cy="388" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="393" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP3</text>
+<circle cx="1178" cy="432" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="437" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP4</text>
+<circle cx="1178" cy="476" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="481" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP5</text>
+<circle cx="1178" cy="520" r="19" fill="#111827" opacity="0.25"/>
+<circle cx="1178" cy="520" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="525" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GND</text>
+<text x="1196" y="540" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" text-anchor="start">pin 8</text>
+<circle cx="1178" cy="564" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="569" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP6</text>
+<text x="1196" y="584" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" text-anchor="start">speaker - leave it</text>
+<circle cx="1178" cy="608" r="19" fill="#7c3aed" opacity="0.28"/>
+<circle cx="1178" cy="608" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="613" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP7</text>
+<text x="1196" y="628" font-family="DejaVu Sans" font-size="10" fill="#a7c4b2" text-anchor="start">pin 10</text>
+<circle cx="1178" cy="652" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="657" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP8</text>
+<circle cx="1178" cy="696" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="701" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP9</text>
+<circle cx="1178" cy="740" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="745" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GND</text>
+<circle cx="1178" cy="784" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="789" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP10</text>
+<circle cx="1178" cy="828" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="833" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GP11</text>
+<circle cx="1178" cy="872" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="877" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP12</text>
+<circle cx="1178" cy="916" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="921" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP13</text>
+<circle cx="1178" cy="960" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1196" y="965" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="start">GND</text>
+<circle cx="1178" cy="1004" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="1009" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP14</text>
+<circle cx="1178" cy="1048" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1196" y="1053" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="start">GP15</text>
+<circle cx="1422" cy="212" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="217" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">VBUS</text>
+<circle cx="1422" cy="256" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="261" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">VSYS</text>
+<circle cx="1422" cy="300" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="305" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GND</text>
+<circle cx="1422" cy="344" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="349" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">3V3_EN</text>
+<circle cx="1422" cy="388" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="393" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">3V3</text>
+<circle cx="1422" cy="432" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="437" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">ADC_VREF</text>
+<circle cx="1422" cy="476" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="481" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP28</text>
+<circle cx="1422" cy="520" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="525" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">GND</text>
+<circle cx="1422" cy="564" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="569" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP27</text>
+<circle cx="1422" cy="608" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="613" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP26</text>
+<circle cx="1422" cy="652" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="657" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">RUN</text>
+<circle cx="1422" cy="696" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="701" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP22</text>
+<circle cx="1422" cy="740" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="745" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GND</text>
+<circle cx="1422" cy="784" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="789" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP21</text>
+<circle cx="1422" cy="828" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="833" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP20</text>
+<circle cx="1422" cy="872" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="877" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP19</text>
+<circle cx="1422" cy="916" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="921" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP18</text>
+<circle cx="1422" cy="960" r="7" fill="#2f6b4a" stroke="#8a6a10"/>
+<text x="1410" y="965" font-family="DejaVu Sans" font-size="12" fill="#9fb3a6" font-weight="normal" text-anchor="end">GND</text>
+<circle cx="1422" cy="1004" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="1009" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP17</text>
+<circle cx="1422" cy="1048" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<text x="1410" y="1053" font-family="DejaVu Sans" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="end">GP16</text>
+<rect x="110" y="175" width="760" height="620" rx="20" fill="#0f172a" opacity="0.07"/>
+<rect x="110" y="170" width="760" height="620" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="142" y="214" font-family="DejaVu Sans" font-size="23" fill="#0f172a" font-weight="bold">Passive piezo buzzer (the S3 one)</text>
+<text x="142" y="240" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f">A bare disc with two legs, or a little board with a disc on it. No polarity that matters.</text>
+<text x="142" y="258" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f">If yours has three pins (VCC, GND, I/O) the I/O pin is the one this sheet calls the signal.</text>
+<circle cx="496" cy="448" r="120" fill="#0f172a" opacity="0.10"/>
+<circle cx="490" cy="440" r="120" fill="url(#brass)" stroke="#7a5c0c" stroke-width="3"/>
+<circle cx="490" cy="440" r="76" fill="#e7e5e4" stroke="#a8a29e" stroke-width="3"/>
+<circle cx="490" cy="440" r="14" fill="#a8a29e"/>
+<rect x="411" y="554" width="18" height="62" rx="4" fill="#c4b5fd" stroke="#7c3aed" stroke-width="2"/>
+<rect x="551" y="554" width="18" height="62" rx="4" fill="#94a3b8" stroke="#111827" stroke-width="2"/>
+<path class="wire" id="wire-buzzer-1" d="M 1170 608 H 420 V 616" fill="none" stroke="#7c3aed" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="wire" id="wire-buzzer-2" d="M 1170 520 H 560 V 616" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="420" cy="616" r="8" fill="#7c3aed"/>
+<circle cx="560" cy="616" r="8" fill="#111827"/>
+<circle cx="1122" cy="520" r="13" fill="#ffffff"/>
+<circle cx="1122" cy="520" r="11" fill="#111827"/>
+<text x="1122" y="525" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="1122" cy="608" r="13" fill="#ffffff"/>
+<circle cx="1122" cy="608" r="11" fill="#7c3aed"/>
+<text x="1122" y="613" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
+<rect x="888" y="230" width="250" height="214" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+<text x="904" y="260" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold">GP7 is GP6's</text>
+<text x="904" y="280" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold">other half</text>
+<text x="904" y="306" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">PWM slice 3, channel B.</text>
+<text x="904" y="321" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">The same samples as the</text>
+<text x="904" y="336" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">amplifier, in phase: no</text>
+<text x="904" y="351" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">extra timer, no DMA.</text>
+<text x="904" y="381" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">Boot prints:</text>
+<text x="904" y="396" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">audio: outputs</text>
+<text x="904" y="411" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f">speaker=GP6 buzzer=GP7</text>
+<rect x="110" y="1125" width="1000" height="340" rx="20" fill="#0f172a" opacity="0.07"/>
+<rect x="110" y="1120" width="1000" height="340" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="142" y="1162" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold">Fit these 2 wires</text>
+<circle cx="162" cy="1212" r="13" fill="#ffffff"/>
+<circle cx="162" cy="1212" r="11" fill="#7c3aed"/>
+<text x="162" y="1217" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
+<text x="186" y="1217" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold">GP7</text>
+<text x="250" y="1217" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f">violet wire -> one leg of the piezo</text>
+<text x="186" y="1236" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f">to Pico pin 10 - the audio for the buzzer, same as the speaker</text>
+<circle cx="162" cy="1258" r="13" fill="#ffffff"/>
+<circle cx="162" cy="1258" r="11" fill="#111827"/>
+<text x="162" y="1263" font-family="DejaVu Sans" font-size="14" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
+<text x="186" y="1263" font-family="DejaVu Sans" font-size="15" fill="#0f172a" font-weight="bold">GND</text>
+<text x="250" y="1263" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f">black wire -> the other leg</text>
+<text x="186" y="1282" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f">to Pico pin 8 - the GND pad right above pin 10</text>
+<text x="142" y="1322" font-family="DejaVu Sans" font-size="14" fill="#0f172a" font-weight="bold">A piezo needs no resistor and no transistor: it is a capacitor, a GPIO drives it directly.</text>
+<text x="142" y="1348" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f">It plays at the same time as the speaker, at the same volume - they are one signal.</text>
+<text x="142" y="1374" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f">Wired the other way round is fine: swapping the two legs changes nothing.</text>
+<rect x="1180" y="1125" width="960" height="340" rx="20" fill="#0f172a" opacity="0.07"/>
+<rect x="1180" y="1120" width="960" height="340" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="1212" y="1162" font-family="DejaVu Sans" font-size="22" fill="#0f172a" font-weight="bold">Read this first</text>
+<circle cx="1222" cy="1191" r="5" fill="#7c3aed"/>
+<text x="1240" y="1196" font-family="DejaVu Sans" font-size="13" fill="#0f172a">Passive piezo only. If putting it on 3V3 makes it beep on its own, it is an ACTIVE buzzer:</text>
+<text x="1240" y="1222" font-family="DejaVu Sans" font-size="13" fill="#0f172a">that one wants a plain on/off pin, not this audio pin - it will only click on GP7.</text>
+<circle cx="1222" cy="1243" r="5" fill="#111827"/>
+<text x="1240" y="1248" font-family="DejaVu Sans" font-size="13" fill="#0f172a">Do not wire it to 3V3 (pin 36) or 5V: GP7 carries the audio, and at rest it sits at 50 %.</text>
+<circle cx="1222" cy="1269" r="5" fill="#0f766e"/>
+<text x="1240" y="1274" font-family="DejaVu Sans" font-size="13" fill="#0f172a">If it is too quiet, raise the volume: send  +  over serial (it steps by ten, 35 at boot).</text>
+<circle cx="1222" cy="1295" r="5" fill="#0f766e"/>
+<text x="1240" y="1300" font-family="DejaVu Sans" font-size="13" fill="#0f172a">The speaker keeps working at the same time - nothing to disconnect, no setting to change.</text>
+<circle cx="1222" cy="1321" r="5" fill="#b45309"/>
+<text x="1240" y="1326" font-family="DejaVu Sans" font-size="13" fill="#0f172a">Loudness: a piezo is a lot louder than the speaker at the same swing, so start quiet.</text>
+</svg>

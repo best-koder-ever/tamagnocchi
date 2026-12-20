@@ -43,6 +43,7 @@ constexpr uint8_t kJoyX = 26;
 constexpr uint8_t kJoyY = 27;
 constexpr uint8_t kJoySw = 22;
 constexpr uint8_t kSpeaker = 6;
+constexpr uint8_t kPiezo = 7;   // the buzzer: the same PWM slice's other channel, in phase
 constexpr uint8_t kLed = 25;
 
 // --- save files: two alternating slots, never one ---
@@ -1100,6 +1101,11 @@ void setup() {
   g_backlight.begin(kBacklightA, kBacklightB);
   g_backlight.setLevel(60);
   buzzer.begin(kSpeaker);
+  // GP7 is slice 3 channel B, so the piezo wired there plays the speaker's audio
+  // with no extra timer or DMA. A wrong pin is refused quietly.
+  const bool piezo = buzzer.attachSecondOutput(kPiezo);
+  Serial.printf("audio: outputs speaker=GP%u buzzer=GP%u (%s)\n", static_cast<unsigned>(kSpeaker),
+                static_cast<unsigned>(kPiezo), piezo ? "same slice" : "REFUSED - wrong pin");
   buzzer.setVolume(tama::kDefaultVolumePercent);   // the PAM8403 is loud; 50 % was too loud
 
   g_mounted = mountCard();

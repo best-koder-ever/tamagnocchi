@@ -104,6 +104,7 @@ them in.
 | [SD card module to the Pico: six wires on SPI1](docs/wiring/wiring-pico-sd-module.svg) ([png](docs/wiring/wiring-pico-sd-module.png)) | 6 |
 | [Joystick: KY-023 to the Pico](docs/wiring/wiring-pico-stick.svg) ([png](docs/wiring/wiring-pico-stick.png)) | 5 |
 | [Arcade button in parallel with the joystick press](docs/wiring/wiring-pico-button.svg) ([png](docs/wiring/wiring-pico-button.png)) | 2 |
+| [Buzzer: a piezo straight on GP7](docs/wiring/wiring-pico-buzzer.svg) ([png](docs/wiring/wiring-pico-buzzer.png)) | 2 |
 | [OLED to the ESP32-S3 SuperMini](docs/wiring/wiring-oled-s3.svg) ([png](docs/wiring/wiring-oled-s3.png)) | 4 |
 
 GitHub renders the `.svg` files directly. In VS Code, open one and press
@@ -306,6 +307,8 @@ docs/wiring/wiring-pico-stick.svg  joystick to Pico, 5 wires (vector)
 docs/wiring/wiring-pico-stick.png  same diagram, raster
 docs/wiring/wiring-pico-button.svg arcade button parallel to the stick's SW, 2 wires (vector)
 docs/wiring/wiring-pico-button.png same diagram, raster
+docs/wiring/wiring-pico-buzzer.svg piezo buzzer on GP7, 2 wires (vector)
+docs/wiring/wiring-pico-buzzer.png same diagram, raster
 docs/wiring/wiring-pico-pam.svg    Pico to PAM8403 to one speaker (vector)
 docs/wiring/wiring-pico-pam.png    same diagram, raster
 docs/wiring/wiring-pico-gp6-filter.svg  GP6 filter with 4k7 + the 222 (vector)

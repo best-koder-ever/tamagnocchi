@@ -466,6 +466,40 @@ to ground on one leg would unbalance the bridge and put DC through the coil -
 exactly what the anti-phase pair exists to prevent. A filter never makes a pin
 louder; only a gain stage does.
 
+### A buzzer on GP7 (the piezo from the S3, no amplifier)
+
+![Buzzer on GP7](wiring/wiring-pico-buzzer.svg)
+
+The passive piezo that used to be on the S3 needs no amplifier and no new timer:
+**GP7 is the other channel of the speaker's own PWM slice**, so the firmware
+drives it with the identical samples in phase - the buzzer plays exactly what
+the speaker plays, at the same volume, with one extra register write per sample
+and nothing else.
+
+| Buzzer leg | Pico pad | Pin number |
+| --- | --- | --- |
+| either one | **GP7** | 10 |
+| the other | **GND** | 8 (the pad directly above pin 10) |
+
+- **No resistor, no transistor.** A piezo is a capacitor, not a coil: a GPIO
+  drives it directly and the current is a few milliamps. (An 8 ohm *speaker*
+  still needs the 100 ohm legs above - do not confuse the two.)
+- **Passive only.** If putting it on `3V3` makes it beep on its own it has its
+  own oscillator (an *active* buzzer): that one wants a plain on/off pin, not
+  this audio pin, and on GP7 it only clicks. The S3 one was passive.
+- **No polarity to get wrong** - swap the two legs and nothing changes. A module
+  with three pins (`VCC`/`GND`/`I/O`) uses `I/O` as the signal leg.
+- **It plays alongside the speaker**; nothing to disconnect and no setting to
+  change. Loudness is the master volume: `+` / `-` over serial, 35 at boot, and
+  a piezo is much louder than the speaker at the same swing - start quiet.
+- **Check it:** the boot log says `audio: outputs speaker=GP6 buzzer=GP7 (same
+  slice)`. On the board the on-board suite reads both halves of the compare
+  register while a note sounds (`audio_engine ... buzzer=1 a==b:1 moved=114904`).
+
+Why the pin: GP6/GP7 are slice 3 channels A/B, and GP7 has been free since the
+amplifier took over GP6 alone. Any other free pin would need a second timer and
+a second DMA channel for a second copy of the mixer; this one is free.
+
 ### The pops, and what actually removes them
 
 The click at the start and end of playback is a **DC step**, not a filter
