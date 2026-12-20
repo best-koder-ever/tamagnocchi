@@ -22,7 +22,7 @@ is free.
 | GP19 | 25 | TFT A+B `SDA`/MOSI | SPI0 TX, shared by both panels |
 | GP20 | 26 | TFT A `RESET` | |
 | GP21 | 27 | TFT B `CS` | |
-| GP22 | 29 | joystick `SW` | `INPUT_PULLUP`, LOW when pressed |
+| GP22 | 29 | joystick `SW` + arcade button (parallel) | `INPUT_PULLUP`, LOW when pressed. Both switches are the same input - wired to the same pin, no code change; see hardware.md |
 | GP25 | — | onboard LED | heartbeat; on the module, not on the header |
 | GP26 | 31 | joystick `VRx` | ADC0 |
 | GP27 | 32 | joystick `VRy` | ADC1 |
@@ -30,7 +30,11 @@ is free.
 | 3V3 | 36 | both TFTs `VCC`, both TFT `LED`/`BLK` pads, stick `+5V`, SD `VCC` | never 5 V. The `LED` wire is the one that may move to GP8/GP9 |
 | GND | 38 | all grounds | |
 
-Free on the Pico: GP0–GP5, GP10, GP11, GP23, GP24.
+Free on the Pico: GP0–GP5, GP10, GP11 (pins 1, 2, 4-7, 14, 15).
+
+(GP23 and GP24 are **not** brought out to the 40-pin header, and GP25 is the
+onboard LED only: those three numbers are not wiring options, however tempting
+they look. The line above is the whole free list.)
 
 The card lives on **SPI1** (GP12-GP15) so a card read can never stall a
 pixel. If a module ever turns out to wire its socket to the display
@@ -67,8 +71,8 @@ part, move it into the table above when it is soldered.
 | GP3 | shake / tilt switch | `INPUT_PULLUP`, wired to GND |
 | GP4 / GP5 | sensor I2C | IMU, light sensor, barometer share it |
 | GP10 | NeoPixel data | PIO driven - was GP8 before the backlight claimed it |
-| GP11 / GP23 | IR LED / IR receiver | later, two pets meeting |
-| GP24 | spare | buttons, buzzer, whatever comes next. **GP14 is not free** - it is the card's `SCK` above, and this row used to claim it |
+| GP11 | IR LED | later, two pets meeting. Its receiver has no header pin yet: GP23 is not on the header |
+| — | spare | GP24 is not on the 40-pin header either. Every header pin that is not in the table above is spoken for in these rows. **GP14 is not free** - it is the card's `SCK` |
 
 | S3 | Used by | Note |
 | --- | --- | --- |

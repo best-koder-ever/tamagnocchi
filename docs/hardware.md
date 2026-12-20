@@ -167,6 +167,41 @@ If your TFT has **no** `BLK`/`LED` pin, the backlight is hard-wired on: fit
 seven wires and leave `GP8`/`GP9` free. `SCK` and `A0` are the two you must not
 skip — `SCK` is the clock, `A0` is `DC`.
 
+### The arcade button: the same press as the joystick
+
+![Arcade button to the Pico](wiring/wiring-pico-button.svg)
+
+An arcade button that should do **what the joystick's press does** needs no new
+pin and no firmware change: wire it in parallel with the joystick's `SW`, which
+is already GP22. Two wires, both to pins the joystick already uses.
+
+| Wire | Switch tab | Pico pin | What it joins |
+| --- | --- | --- | --- |
+| 1 | `NO` (normally open) | **29** — GP22 | the joystick's `SW` wire, the same node |
+| 2 | `COM` (common) | **28** — GND | the GND beside pin 29; any GND pin is the same net (3, 8, 13, 18, 23, 28, 33, 38) |
+
+Why it just works: `pinMode(kJoySw, INPUT_PULLUP)` and `digitalRead(kJoySw) == LOW`
+is the whole of the press input. A switch between GP22 and GND pulls the pin low
+whichever switch closes; a second wire twisted into the same pin (or soldered to
+the joystick's `SW` lead) is the entire modification. Pressing both at once is
+still one press. No resistor: the pull-up is inside the Pico. Never run these
+wires to 3V3 (pin 36) — the button shorts to ground, and a stray 3V3 wire is how
+a button costs a Pico.
+
+- **Cheap 30 mm arcade buttons** have a microswitch with three tabs: `COM`, `NO`,
+  `NC`. Use `COM` and `NO`, leave `NC` empty — a wire on `NC` makes the button
+  read as pressed all the time. The stamping order differs by switch; read the
+  letters, not the positions. A switch has no polarity, so swapping the two
+  wires changes nothing.
+- **A light inside the button** has its own two tabs and its own LED; this build
+  does not drive it. Leave them unconnected.
+- **Check it without guessing:** send `j` over serial and press the button —
+  each line prints `sw=1` while it is held and `sw=0` when released, for either
+  the arcade button or the joystick press.
+- **A separate button** (a different function later) needs a free header pin:
+  GP0–GP5, GP10 or GP11 (pins 1, 2, 4–7, 14, 15). GP23–GP25 are not on the
+  40-pin header, so they were never options.
+
 ### The panel in use: KMR-1.8
 
 The 1.8" module is marked **`KMR 1.8 SPI`** on its PCB. That is the very common

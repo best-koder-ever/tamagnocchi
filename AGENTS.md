@@ -226,7 +226,10 @@ env is silently ignored and the link then fails with `undefined reference to
 setup`. Keep tests under `src/tests/` and filter, never move them outside `src/`.
 
 Wiring diagrams live in `docs/wiring/` (`wiring-oled-s3`, `wiring-pico-tft`,
-`wiring-pico-tft-b`, `wiring-pico-stick`), each as `.svg` plus a `.png`.
+`wiring-pico-tft-b`, `wiring-pico-stick`, `wiring-pico-button`), each as `.svg`
+plus a `.png`. Render the PNG with librsvg (gtk `Rsvg` + pycairo, 1.7x), not
+ImageMagick's `convert`: its built-in SVG renderer cannot draw the gradients and
+turns the Pico board black.
 
 ## RP2040 API differences
 

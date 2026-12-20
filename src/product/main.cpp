@@ -968,12 +968,16 @@ bool handleSerial(tama::Input& in) {
       return false;
     }
     case 'j': {
-      Serial.println("stick: move it now (raw, and mapped -100..100)");
+      Serial.println("stick: move it now (raw, and mapped -100..100); press the button too");
       for (int i = 0; i < 24; ++i) {
         const int rx = analogRead(kJoyX);
         const int ry = analogRead(kJoyY);
-        Serial.printf("  raw x=%d y=%d -> x=%d y=%d\n", rx, ry, axis(rx, g_centreX),
-                      axis(ry, g_centreY));
+        // sw is the press switch itself: 1 = closed to ground. A second button
+        // wired in parallel with it shows up here the same way, which is how a
+        // new button is checked without guessing.
+        const int sw = digitalRead(kJoySw) == LOW ? 1 : 0;
+        Serial.printf("  raw x=%d y=%d -> x=%d y=%d sw=%d\n", rx, ry, axis(rx, g_centreX),
+                      axis(ry, g_centreY), sw);
         delay(80);
       }
       Serial.printf("stick centre x=%d y=%d span x=%d y=%d (adc %d-bit)\n", g_centreX,
