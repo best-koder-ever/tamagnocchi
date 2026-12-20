@@ -219,7 +219,7 @@ void runScript(Harness& h, const char* script) {
 // a tool - and adding a sixth game did exactly that: "beat" matched before the
 // loop could run off the end, "--dump 'Beat Drop'" did not.
 const char* const kGameShort[] = {"cheese", "nuzzle", "tail", "beat", "simon",
-                                  "whisker", "maze", "snake", "book"};
+                                  "whisker", "maze", "snake", "book", "millipe"};
 constexpr uint8_t kShortCount = sizeof(kGameShort) / sizeof(kGameShort[0]);
 
 // How many pixels differ between two frames, counting only the play field - the

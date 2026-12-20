@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/millipe.h"
 #include "core/story.h"
 #include "gfx/sprite.h"
 
@@ -1671,7 +1672,8 @@ CheeseSnake g_cheeseSnake;
 // Little Book lives in story.cpp with the parser and the pictures it needs;
 // littleBookGame() is the one instance, the same way the others are one each.
 Minigame* const kGames[] = {&g_cheeseRush, &g_nuzzle,   &g_tailChase,     &g_beatDrop, &g_simon,
-                            &g_whiskerReflex, &g_mazeRunner, &g_cheeseSnake, littleBookGame()};
+                            &g_whiskerReflex, &g_mazeRunner, &g_cheeseSnake, littleBookGame(),
+                            millipeGame()};
 constexpr uint8_t kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 
 }  // namespace

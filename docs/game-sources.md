@@ -97,3 +97,11 @@ counted, as a rough size.
 4. The game passes the same gates as every other: hint + control hint, a
    `demoInput` autopilot, `--probe` hands ≥ 80 % of perfect, `--review` fine,
    a golden scene, host tests.
+
+## Ports taken
+
+| Game | Taken | Code | Content | Notes |
+| --- | --- | --- | --- | --- |
+| **Millipe** (`src/core/millipe.cpp`, game list "Millipe") | 2026-12-20 | fresh, our own | art drawn in code (16-colour palette), waves in `data/levels/centipede.lvl` | design only: the repo has no LICENSE file, so the MIT is the collection's word, not the author's grant. Rules kept: two-hit mushrooms, a shot segment becomes a mushroom and the body behind it grows a new head the other way, the centipede bounces off the top/bottom/mushrooms and gets through the right edge for a pip. 16×18 cells of 8×8, 30 s clock, 5 pips (the Arduboy original had 128×64 and no clock). |
+
+Credit: inspired by Dreamer2345's Millipe (Arduboy).

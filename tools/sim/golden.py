@@ -39,6 +39,7 @@ SCENES = {
     "mazewall": "mazewall",
     "snake": "minigame-7",
     "littlebook": "littlebook",
+    "millipe": "minigame-9",
     "music": "music",
     "comic": "comic",
     "comics": "comics",

@@ -1381,6 +1381,9 @@ void testGamesAnimateAcrossThePanel() {
       // Little Book: the picture band, the text and the choices are all redrawn
       // when the page or the scene changes.
       {"Little Book", 85, 85},
+      // Millipe: the centipede walks from the top rows to the bottom and the
+      // bullets cross the whole field.
+      {"Millipe", 85, 85},
   };
 
   for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
@@ -1920,6 +1923,69 @@ void testStoryEngine() {
   }
   check(m->finished() && m->score() > 100, "the autopilot walks the built-in story to an ending");
   (void)longText;
+}
+
+// Millipe: the centipede port. The rules that can be seen through the game
+// interface (score, the clock, the wave table from the card) are pinned here;
+// the grid rules themselves are plain code in src/core/millipe.cpp.
+void testMillipe() {
+  section("millipe: the centipede, its clock and its wave table");
+
+  const uint8_t idx = tama::minigameIndexOf("Millipe");
+  check(idx != 0xFF, "Millipe is in the catalogue");
+  if (idx == 0xFF) return;
+  tama::Minigame* m = tama::makeMinigame(idx);
+  check(m != nullptr && std::strcmp(m->name(), "Millipe") == 0, "and can be made");
+  if (m == nullptr) return;
+  check(m->packPath() != nullptr && std::strcmp(m->packPath(), "/tama/levels/centipede.lvl") == 0,
+        "its wave table is the card file /tama/levels/centipede.lvl");
+
+  const float dt = 1.0f / 60.0f;
+  // Nobody fires, so nothing is ever hit: the clock has to end it at zero.
+  m->reset(7);
+  check(!m->finished() && m->score() == 0, "a fresh run starts at zero");
+  tama::Input idle;
+  for (int i = 0; i < 31 * 60 && !m->finished(); ++i) m->update(idle, dt);
+  check(m->finished(), "the 30 second clock ends the run");
+  check(m->score() == 0, "doing nothing scores nothing");
+
+  // The autopilot shoots: the score has to move early, not at the buzzer.
+  m->reset(7);
+  int frames = 0;
+  while (!m->finished() && frames < 40 * 60) {
+    tama::Input in;
+    if (!m->demoInput(in)) break;
+    m->update(in, dt);
+    ++frames;
+    if (frames == 5 * 60) check(m->score() > 0, "the autopilot has hit something within 5 s");
+  }
+  check(m->finished(), "and the run ends");
+  check(m->score() > 100, "with a score worth the time");
+
+  // A card wave table is read; a broken one falls back to the built-in waves
+  // and the game still plays.
+  const char* waves = "wave 4 200 10\n";
+  m->setPack(waves, static_cast<uint32_t>(std::strlen(waves)));
+  check(!m->finished() && m->score() == 0, "a pack restarts the run");
+  frames = 0;
+  while (!m->finished() && frames < 40 * 60) {
+    tama::Input in;
+    if (!m->demoInput(in)) break;
+    m->update(in, dt);
+    ++frames;
+  }
+  check(m->finished() && m->score() > 100, "with a small custom wave table the game is still winnable");
+
+  const char* broken = "this is not a wave table\nneither is this\n";
+  m->setPack(broken, static_cast<uint32_t>(std::strlen(broken)));
+  frames = 0;
+  while (!m->finished() && frames < 40 * 60) {
+    tama::Input in;
+    if (!m->demoInput(in)) break;
+    m->update(in, dt);
+    ++frames;
+  }
+  check(m->finished() && m->score() > 100, "and a broken table falls back to the built-in waves");
 }
 
 // The reader every content pack sits on: lines, words, integers. It is small,
@@ -5642,6 +5708,7 @@ int main() {
   testColourLayer();
   testPackReader();
   testStoryEngine();
+  testMillipe();
   testBestScores();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();

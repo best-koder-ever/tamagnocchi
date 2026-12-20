@@ -120,12 +120,13 @@ Two numbers per game, both asserted by the host tests:
 | Maze Runner | maze, 7×8 cells | 1470 | 89% W × 95% H | a real carved maze; new maze each time you reach the cheese |
 | Cheese Snake | grid chase, 16×18 | 1140 | 90% W × 96% H | wraps instead of dying, and a bite costs the back half |
 | Little Book | branching story | 130 | 89% W × 96% H | read, not played: text, a drawn picture, choices; the content is a file on the card (docs/stories.md) |
+| Millipe | centipede | 300 | see the review table (97% alive) | port of the Arduboy design: 16×18 cells, 30 s, 5 pips; waves from `centipede.lvl` |
 
 The animation coverage check is the one that earns its keep: it caught Nuzzle
 being visually dead, where the only thing that changed on screen was the heart
 counter.
 
-The desktop golden renderer now captures a live frame for each of the nine
+The desktop golden renderer now captures a live frame for each of the ten
 games, not just Cheese Rush and Simon Squeak. `python3 tools/sim/golden.py`
 compares those frames along with the shell screens, so a rendering regression in
 one individual game is visible in review.
@@ -350,3 +351,31 @@ The opening page pays nothing and `Put it down` is on every choice page, so
 "doing nothing scores nothing" and "the player can always stop reading" are the
 same rule: the button that confirms the chosen row finishes the run when that
 row is the last one.
+
+## Millipe: the first port, and the rules that came with it
+
+A centipede on a 16×18 grid of 8×8 cells, 30-second clock, 5 health pips, three
+shots in the air at most. The rules are the Arduboy original's, the code and the
+art are ours (`docs/game-sources.md` has the licence reason):
+
+- a mushroom takes two hits (+5 on the second), a segment dies in one (+30) and
+  leaves a mushroom where it was;
+- when a segment dies the piece of body behind it grows a new head that sets off
+  the other way, so a hit in the middle splits the centipede in two;
+- the head walks vertically, bounces (reversing and stepping one column left)
+  off the top, the bottom and a mushroom, and when it is closed in on the left
+  it looks along its row to the right for a gap. If there is no gap all the way
+  to the right edge it has got through: -1 pip;
+- a head already sitting at the right edge waits instead of draining a pip a
+  second - the original's `x > 119` wrap would have done that here;
+- the wave table (segments, step ms, mushrooms) is `/tama/levels/centipede.lvl`
+  on the card; a missing or broken file falls back to the built-in it ships.
+
+Two measurements shaped it. The review first said "long still stretch" at 26
+frames: the 0.9 s between waves was a still screen, so the pause now runs out
+on a bar that shrinks. And the autopilot leads its shots by how long the bullet
+needs to cross the field, because the centipede keeps stepping while the shot
+is in the air; with that it scores 295-300 (hands vs perfect).
+
+Millipe's hint is `shoot the bug`, 13 characters: "shoot the centipede" is 150 px
+at scale 2 and the card holds 118, which the per-game hint test caught at once.
