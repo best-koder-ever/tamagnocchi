@@ -184,11 +184,11 @@ class App {
   // scene of its own, and the shell's instruction banner and result screen would
   // both land on top of them.
   Fight& fight() { return fight_; }
-  // The menu entry "Fight!" and the session id the fight pays under. The id is 8,
-  // one past the eight minigames, which is inside the session's own limit of 32
-  // and outside the eight best-score slots that the save file carries.
+  // The menu entry "Fight!" and the session id the fight pays under. The id is 31,
+  // the top of the session's own limit of 32, so it sits clear of every minigame
+  // index the save file has room for (16) with the ids 16..30 never used.
   static constexpr uint8_t kFightMenuItem = 10;
-  static constexpr uint8_t kFightGameId = 8;
+  static constexpr uint8_t kFightGameId = 31;
   // The item the machine pays out. Id 17 in the catalogue, and the only reason it
   // has an id at all is that it must be edible.
   static constexpr uint8_t kCandyItem = 17;

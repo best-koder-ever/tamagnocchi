@@ -20,7 +20,13 @@ constexpr uint8_t kVersion = 2;   // v2 added the session (day cap) fields
 
 // Best score per minigame. These went into the payload that v2 left as zeroes,
 // so an old record reads back as "no best yet" and nothing needs migrating.
-constexpr uint8_t kMaxGames = 8;
+//
+// Sixteen, not eight, and still in the same 128-byte record: the payload has
+// 16 bytes free at its tail (p+100..p+115, after ratName at 88..97 and
+// ratsBorn at 98..99). Scores 0..7 sit at p+72..87 as they always did; 8..15
+// are stored in the free tail, so a record written before this reads them as
+// zeroes = "no best yet" - the same trick the rat's name used.
+constexpr uint8_t kMaxGames = 16;
 
 static_assert(kRecordSize == 128, "the slot size is part of the format");
 constexpr uint32_t kMagic = 0x414D4154;  // "TAMA" little-endian

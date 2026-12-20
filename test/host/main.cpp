@@ -1797,6 +1797,63 @@ void testBestScores() {
   snprintf(msg, sizeof msg, "the list and every best fit (%u strings, widest %u)",
            static_cast<unsigned>(guard.drawn), static_cast<unsigned>(guard.widest));
   check(guard.clipped == 0, msg);
+
+  // Sixteen games, not eight: scores 8..15 live in the 16 free bytes at the end
+  // of the payload (the record's last 16 bytes), while 0..7 stay where they were.
+  // Same 128 bytes, same version, so nothing old needs migrating.
+  {
+    tama::save::Record wide;
+    wide.bestScore[0] = 11;
+    wide.bestScore[7] = 77;
+    wide.bestScore[8] = 88;
+    wide.bestScore[15] = 65535;
+    uint8_t wideBytes[tama::save::kRecordSize];
+    tama::save::encode(wide, wideBytes);
+    tama::save::Record wideBack;
+    check(tama::save::decode(wideBytes, wideBack), "a record with sixteen bests decodes");
+    check(wideBack.bestScore[0] == 11 && wideBack.bestScore[7] == 77,
+          "the first eight stay where they always were");
+    check(wideBack.bestScore[8] == 88 && wideBack.bestScore[15] == 65535,
+          "and the last eight come from the tail of the payload");
+    check(wideBytes[tama::save::kRecordSize - 1] == 0xff,
+          "slot 15 ends on the record's last byte, so nothing went past the end");
+
+    tama::app::App a;
+    a.begin(1);
+    a.fromRecord(wideBack);
+    check(a.bestScore(15) == 65535, "the app reads the sixteenth slot back");
+
+    // A record written before this: encode zeroes whatever it is not given,
+    // which is exactly the tail an old firmware left behind.
+    tama::save::Record older;
+    older.bestScore[0] = 5;
+    uint8_t olderBytes[tama::save::kRecordSize];
+    tama::save::encode(older, olderBytes);
+    bool tailZero = true;
+    for (size_t i = 0; i < 16; ++i) {
+      tailZero = tailZero && olderBytes[tama::save::kRecordSize - 16 + i] == 0;
+    }
+    check(tailZero, "an old record leaves the tail zeroed");
+    tama::save::Record olderBack;
+    check(tama::save::decode(olderBytes, olderBack) && olderBack.bestScore[0] == 5 &&
+              olderBack.bestScore[8] == 0 && olderBack.bestScore[15] == 0,
+          "so games 8..15 read as no best yet, not as corruption");
+
+    // The fight pays under its own session bit, well clear of every game slot
+    // the save file can hold, so adding games never collides with the fight's
+    // first-play bonus.
+    check(tama::app::App::kFightGameId >= tama::save::kMaxGames &&
+              tama::app::App::kFightGameId < tama::kMaxGames,
+          "the fight's id is inside the session's 32 bits and outside the 16 save slots");
+    tama::Session s;
+    s.setDay(3);
+    tama::Pet p;
+    tama::Wallet w;
+    s.award(8, 120, p, w);
+    check(s.playedToday(8), "game 8 marks its own bit");
+    check(!s.playedToday(tama::app::App::kFightGameId), "and not the fight's");
+    check(!s.playedToday(9) && !s.playedToday(15), "nor any other game's");
+  }
 }
 
 // A comic is a file on somebody's card, so every way it can be wrong has to end

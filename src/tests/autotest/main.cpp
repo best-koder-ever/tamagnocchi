@@ -528,9 +528,9 @@ void tGameAutoplay() {
 void tAppAllGames() {
   tama::app::App app;
   const uint8_t n = tama::minigameCount();
-  uint8_t resultMask = 0;
-  uint8_t scoreMask = 0;
-  uint8_t paidMask = 0;
+  uint16_t resultMask = 0;
+  uint16_t scoreMask = 0;
+  uint16_t paidMask = 0;
   for (uint8_t g = 0; g < n; ++g) {
     app.begin(static_cast<uint32_t>(900 + g));
     // Each run is a fresh scenario. Advancing the day clears the prior run's
@@ -545,15 +545,15 @@ void tAppAllGames() {
       ++frames;
     }
     if (app.screen() == tama::app::Screen::Result) {
-      resultMask |= static_cast<uint8_t>(1u << g);
-      if (app.lastScore() > 0) scoreMask |= static_cast<uint8_t>(1u << g);
-      if (app.wallet().coins > 0) paidMask |= static_cast<uint8_t>(1u << g);
+      resultMask |= static_cast<uint16_t>(1u << g);
+      if (app.lastScore() > 0) scoreMask |= static_cast<uint16_t>(1u << g);
+      if (app.wallet().coins > 0) paidMask |= static_cast<uint16_t>(1u << g);
     }
   }
 
-  const uint8_t all = static_cast<uint8_t>((1u << n) - 1u);
-  char buf[64];
-  snprintf(buf, sizeof buf, "results=%02x scores=%02x paid=%02x", resultMask, scoreMask,
+  const uint16_t all = static_cast<uint16_t>((1u << n) - 1u);
+  char buf[80];
+  snprintf(buf, sizeof buf, "results=%04x scores=%04x paid=%04x", resultMask, scoreMask,
            paidMask);
   report("app_all_games", resultMask == all && scoreMask == all && paidMask == all, buf);
 }

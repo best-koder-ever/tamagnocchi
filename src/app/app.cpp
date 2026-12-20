@@ -758,10 +758,11 @@ void App::tickGame(float dt, const Input& in) {
 void App::finishFight() {
   const Fight& f = fight_;
   lastScore_ = f.score();
-  // The fight has no best-score slot: save::kMaxGames is 8 and there are exactly
-  // eight minigames. Paying it through the session is fine - the session has its
-  // own limit of 32 ids and a persisted mask - but there is nowhere to record a
-  // best, so the result screen simply does not claim one.
+  // The fight has no best-score slot: it pays under id 31 (kFightGameId), and the
+  // save file records bests only for the 16 minigame indices. Paying it through
+  // the session is fine - the session has its own limit of 32 ids and a persisted
+  // mask - but there is nowhere to record a best, so the result screen simply
+  // does not claim one.
   newBest_ = false;
 
   // What is at stake, and the rule the stage exists for: only a win reaches the
