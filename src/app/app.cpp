@@ -16,6 +16,7 @@
 
 #include "app/grave.h"
 #include "app/rat.h"
+#include "core/mixer.h"
 #include "gfx/sprite.h"
 
 namespace tama {
@@ -285,8 +286,14 @@ void App::tickMusic(float dt, const Input& in) {
   }
 
   if (in.pressed && songLoaded_) {
-    const bool paused = player_.paused();
-    player_.setPaused(!paused);
+    if (!player_.playing() && !player_.paused()) {
+      // The track has run out: the button starts it again rather than toggling
+      // a pause on a song that is no longer playing, which did nothing at all
+      // and left the screen saying "finished" until another track was picked.
+      player_.play(&song_);
+    } else {
+      player_.setPaused(!player_.paused());
+    }
     sfx_ = Sfx::Blip;
   }
 
@@ -294,19 +301,23 @@ void App::tickMusic(float dt, const Input& in) {
     player_.update(static_cast<uint32_t>(dt * 1000.0f));
     SongPlayer::VoiceState v[kSongVoices];
     player_.voices(v);
-    // Voices 1 and 2: voice 0 is the effects, so a blip never stops the music.
-    for (uint8_t i = 0; i < 2; ++i) {
+    // Mixer voices 1..3 carry the song's three voices; voice 0 is the effects,
+    // so a blip never stops the music. All three are mapped - before this the
+    // third line of a track file was parsed and then dropped, which is why the
+    // percussion never sounded.
+    for (uint8_t i = 0; i < kSongVoices; ++i) {
       const tama::Wave w = v[i].hz == 0 ? tama::Wave::Triangle : v[i].wave;
-      wish_.hz[1 + i] = v[i].hz;
-      wish_.volume[1 + i] = v[i].volume;
-      wish_.wave[1 + i] = w;
+      wish_.hz[kMusicVoice0 + i] = v[i].hz;
+      wish_.volume[kMusicVoice0 + i] = v[i].volume;
+      wish_.wave[kMusicVoice0 + i] = w;
     }
   } else {
     // Paused means silent, not "holding a steady note": leaving the pitch
     // sounding turns a pause into a drone. The mixer's envelope makes both
     // edges click-free, so this is safe to do on any frame.
-    wish_.hz[1] = 0;
-    wish_.hz[2] = 0;
+    wish_.hz[kMusicVoice0] = 0;
+    wish_.hz[kMusicVoice0 + 1] = 0;
+    wish_.hz[kMusicVoice0 + 2] = 0;
   }
 }
 
@@ -837,9 +848,10 @@ void App::tick(float dt, const Input& in) {
     dirty_ = true;
   }
 
-  // Voices 1 and 2 belong to the app: a game's squeak, or the music player.
+  // Voices 1..3 belong to the app: a game's squeak, or the music player.
   wish_.hz[1] = 0;
   wish_.hz[2] = 0;
+  wish_.hz[3] = 0;
 
   if (screen_ == Screen::Game) {
     wish_.hz[1] = game_ != nullptr ? game_->toneHz() : 0;

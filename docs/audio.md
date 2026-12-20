@@ -643,27 +643,52 @@ log, then send a `Cmd 0x20` and confirm `audio: play 3 -> ok`.
 
 ## The engine that is running now
 
-The RP2040 build does not use a tone generator any more. GP6 is a **10-bit PWM
+The RP2040 build does not use a tone generator any more. GP6 is a **12-bit PWM
 DAC**: one PWM period carries exactly one sample, so the carrier *is* the sample
 rate rather than a separate tone to be filtered out.
 
 | | Value | Why |
 |---|---|---|
-| PWM clock | 133 MHz ÷ 4 = 33.25 MHz | integer divider, no fractional fiddling |
-| Wrap | 1023 (10 bits) | 33.25 MHz ÷ 1024 = **32.47 kHz** sample rate |
-| Idle level | 512 (50 %) | a constant, so an idle engine cannot hum or step |
+| PWM clock | 133 MHz ÷ 1 | the counter reaches the wrap on its own; the divider bought nothing |
+| Wrap | 4095 (12 bits) | 133 MHz ÷ 4096 = **32.47 kHz** sample rate, the same as before |
+| Idle level | 2048 (50 %) | a constant, so an idle engine cannot hum or step |
 | Buffer | 2 × 256 samples, ping-pong | gapless: the hardware swaps, the CPU only refills |
-| Refill cost | **149 µs** per block, 127 blocks/s | about 2 % of the CPU |
-| Measured rate | **32 462 Hz** against 32 470 configured | 0.02 % error, measured from the host clock |
-| Measured PWM | **32 400 Hz** | from watching the counter roll over |
+| Refill cost | **186 µs** per block, 127 blocks/s | about 2.4 % of the CPU (four voices) |
+| Measured rate | **32 000 Hz** against 32 470 configured | counted in blocks over 0.4 s; the block boundary is 0.8 % of a block |
+| Measured PWM | **32 000 Hz** | from watching the counter roll over, same rounding |
+
+### Why it was 10 bits, and why it is 12 now
+
+The first build used a divider of 4 with a wrap of 1024: the same 32.47 kHz
+carrier, the same sample rate, but only 10 bits of duty. The divider was buying
+nothing — a wrap of 4095 at divider 1 is a full period in exactly the same
+1/32.47 kHz — and the four missing bits were **12 dB of quantisation noise**,
+which is what the user heard as a hiss under the music. The conversion also
+rounds to the nearest step now (half away from zero) instead of truncating,
+which removes a half-step DC bias. The host test `testPwmDac` measures the
+difference: at the volume and pitch a melody actually reaches, the in-band
+(4 kHz) error is more than 9 dB smaller at 12 bits, and 12.2 dB in theory.
+
+Two more things went with it in the same pass:
+
+- **Master volume 50 % → 35 %** (`kDefaultVolumePercent`): the user said the
+  music was too loud, and 35 is that 30 % cut. `+` and `-` over serial still
+  step it by ten.
+- **Noise is percussion** now: a noise voice fades with a 16 ms time constant
+  the way a hi-hat does, instead of holding a whole sixteenth of white noise.
+  Held, it was a wall of hiss under the music - and the mixer's third voice,
+  the one the track files use for it, was not even wired to the app before.
 
 Two DMA channels alternate: when one finishes its buffer it triggers the other
 and interrupts, and the interrupt refills the buffer that was just read. Nothing
 in the main loop touches audio, so drawing, the card and USB cannot detune it —
 which was the whole point.
 
-Above the DAC sits `core/mixer`: three voices, five waveforms (square, 25 %
+Above the DAC sits `core/mixer`: four voices, five waveforms (square, 25 %
 pulse, triangle, sine, noise) and a per-voice envelope, 3 ms in and 12 ms out.
+Voice 0 is the effects; voices 1–3 carry a song (lead, bass, percussion). It was
+three voices, which left a track only two, and the third line of every `.sng` —
+the noise hit — was parsed, played and dropped.
 The envelope is what stops the click: a note starts from zero and ramps back to
 zero, and retriggering a sounding voice ramps from wherever it is. The host
 tests measure that — a release may not add a step bigger than the square wave's
@@ -682,5 +707,7 @@ Four things that cost real time here, all worth knowing before touching it:
   with the host not reading, which made the engine look 5× slow. Time-critical
   measurements busy-wait on `micros()`.
 
-Volume is 0–100 in app terms (`+` and `-` over serial step it by ten); the mixer
-scales the samples, so the PWM stays a full 10 bits at every volume.
+Volume is 0–100 in app terms (`+` and `-` over serial step it by ten, starting
+at 35); the mixer scales the samples, so the PWM stays a full 12 bits at every
+volume. That is exactly why the hiss at low volume is a resolution problem: the
+signal sits in the bottom of the range and only the converter's steps are left.

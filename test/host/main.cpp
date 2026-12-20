@@ -14,6 +14,7 @@
 #include <initializer_list>
 #include <vector>
 
+#include "app/builtin_songs.h"
 #include "core/pet.h"
 #include "core/governor.h"
 #include "core/mixer.h"
@@ -40,6 +41,7 @@
 #include "core/comic.h"
 #include "hal/flashid.h"
 #include "hal/backlight.h"
+#include "app/builtin_songs.h"
 #include "core/minigame.h"
 #include "core/shop.h"
 
@@ -1239,19 +1241,23 @@ void testMixerNoClick() {
 }
 
 void testMixerMixesAndClips() {
-  section("mixer: three voices, and a hard ceiling");
+  section("mixer: four voices, and a hard ceiling");
 
   tama::Mixer m;
   m.begin(32470);
   m.setVolume(100);
   for (uint8_t v = 0; v < tama::kVoices; ++v) m.noteOn(v, 440, 255, tama::Wave::Square);
-  check(m.soundingVoices() == tama::kVoices, "three voices sound at once");
+  check(m.soundingVoices() == tama::kVoices, "four voices sound at once");
+  check(tama::kVoices == 4, "the effects voice plus the three a song needs");
 
   const std::vector<int16_t> mix = render(m, 100);
   int peak = 0;
-  for (int16_t v : mix) peak = std::max(peak, std::abs(static_cast<int>(v)));
-  check(peak <= 32767, "the sum never leaves the 16-bit range");
-  check(peak > 20000, "and three loud voices are loud");
+  for (int16_t v : mix) {
+    const int a = static_cast<int>(v);
+    peak = std::max(peak, a < 0 ? -a : a);   // -32768 is a legal sample
+  }
+  check(peak <= 32768, "the sum never leaves the 16-bit range");
+  check(peak > 20000, "and four loud voices are loud");
 
   // Each waveform produces something different, which is the whole reason for
   // having more than one.
@@ -1268,11 +1274,86 @@ void testMixerMixesAndClips() {
   }
   check(seen[0] > seen[2] && seen[3] > seen[2], "a square is louder than a triangle and a sine");
 
-  // Noise has no pitch: its crossings per second are far higher than a tone's.
+  // Noise has no pitch: it crosses zero on most of the samples it plays. It is
+  // also percussion, not a tone: it fades with a 16 ms time constant instead of
+  // running for the length of the note. A wall of held white noise under the
+  // music was what "background hiss" turned out to be.
   tama::Mixer n;
   n.begin(32470);
   n.noteOn(0, 440, 255, tama::Wave::Noise);
-  check(crossingCount(render(n, 200)) > 2000, "noise crosses zero far more often than 440 Hz");
+  const std::vector<int16_t> hiss = render(n, 200);
+  check(crossingCount(std::vector<int16_t>(hiss.begin(), hiss.begin() + 650)) > 200,
+        "noise crosses zero on most samples - it has no pitch");
+  check(rms(hiss, 6000, 6400) < rms(hiss, 100, 400) / 20, "and a noise note is a hit that fades");
+  check(n.soundingVoices() == 0, "a noise note releases itself when it has faded");
+}
+
+// The last step before the speaker: a mixer sample becomes a PWM duty level.
+// Two things matter and neither is visible by ear on a bench: the mapping must
+// be centred, rounded and clamped, and the 12-bit step must be measurably
+// quieter than the 10-bit one the board used to run - that difference is the
+// hiss the user could hear under the music.
+void testPwmDac() {
+  section("pwm dac: the duty level, and the hiss the 12th bit removes");
+
+  check(tama::kPwmSteps == 4096 && tama::kPwmCenter == 2048, "a 12-bit DAC, centred on half");
+  check(tama::pwmLevel(0) == tama::kPwmCenter, "silence is exactly the centre level");
+  check(tama::pwmLevel(32767) == 4095, "full positive is the top of the range, not past it");
+  check(tama::pwmLevel(-32768) == 0, "full negative is the bottom, not past it");
+  // Rounding, not truncation: a quarter of the way up a step still lands nearest
+  // the level it is closest to, and a small signal does not sit half a step low.
+  check(tama::pwmLevel(8) == tama::kPwmCenter + 1, "half a step up rounds up");
+  check(tama::pwmLevel(-8) == tama::kPwmCenter - 1, "half a step down rounds down");
+  check(tama::pwmLevel(7) == tama::kPwmCenter, "less than half a step stays put");
+  check(tama::pwmLevel(2047) == tama::pwmLevel(2048) ||
+            tama::pwmLevel(2047) + 1 == tama::pwmLevel(2048),
+        "one level step is one step of the DAC, not two");
+
+  // The noise measurement: a 1 kHz sine at the level a melody actually reaches
+  // (about 11 % of full scale with the master at 50), converted to duty levels
+  // both ways, then the error low-passed at 4 kHz - the part a person hears as
+  // hiss. 12 bits should be roughly 12 dB better; the test asks for 9.
+  const int rate = 32470;
+  const int n = rate;   // one second
+  std::vector<int16_t> tone(static_cast<size_t>(n));
+  std::vector<double> ideal(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double x = 3712.0 * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate);
+    ideal[static_cast<size_t>(i)] = x;
+    tone[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(x));
+  }
+  auto hissOf = [&](bool twelveBit) {
+    const double step = twelveBit ? 16.0 : 64.0;   // sample units per DAC count
+    const double a = 1.0 - std::exp(-2.0 * 3.14159265358979 * 4000.0 / rate);
+    double lp = 0.0, acc = 0.0;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+      const double want = ideal[static_cast<size_t>(i)] / step;
+      const double got = twelveBit
+                             ? static_cast<double>(tama::pwmLevel(tone[static_cast<size_t>(i)]) -
+                                                   tama::kPwmCenter)
+                             : static_cast<double>(tone[static_cast<size_t>(i)] >> 6);
+      lp += a * ((got - want) - lp);
+      if (i > n / 10) {
+        acc += lp * lp;
+        ++count;
+      }
+    }
+    return std::sqrt(acc / count);
+  };
+  const double oldHiss = hissOf(false);
+  const double newHiss = hissOf(true);
+  const double gainDb = 20.0 * std::log10(oldHiss / newHiss);
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "12-bit duty is quieter than the old 10-bit (%0.1f dB, want >= 9)",
+                gainDb);
+  check(oldHiss > 0.0 && gainDb >= 9.0, msg);
+
+  // And the volume the user asked for: 30 % down from 50.
+  tama::Mixer m;
+  m.begin(32470);
+  check(m.volume() == tama::kDefaultVolumePercent, "a fresh mixer is at the default volume");
+  check(tama::kDefaultVolumePercent == 35, "which is 30 % below the 50 it used to be");
 }
 
 void testSfx() {
@@ -4863,7 +4944,54 @@ void testSongPlayback() {
   check(v[0].hz == 0, "a gap between notes is silence, not a held note");
 }
 
+// The tracks the firmware installs on a card with none. They are generated text,
+// so nothing but a test keeps them from being a file the board ships, installs,
+// and then refuses to play.
+void testBuiltinSongs() {
+  section("song: the built-in tracks parse and use all three voices");
+
+  uint8_t n = 0;
+  const tama::BuiltinSong* songs = tama::builtinSongs(n);
+  check(n >= 3, "there are at least three built-in tracks");
+  for (uint8_t i = 0; i < n; ++i) {
+    tama::Song song;
+    const char* err = "";
+    const bool ok = tama::parseSong(songs[i].text, song, &err);
+    char msg[128];
+    snprintf(msg, sizeof msg, "%s parses (%s)", songs[i].filename, ok ? "ok" : err);
+    check(ok, msg);
+    if (!ok) continue;
+    snprintf(msg, sizeof msg, "%s is a listenable length (%lu ms)", songs[i].filename,
+             static_cast<unsigned long>(song.durationMs()));
+    check(song.durationMs() >= 5000 && song.durationMs() <= 60000, msg);
+
+    // Every voice is used and none is left empty: a track with an unused third
+    // voice is the shape the bug had, where the percussion line existed in the
+    // file and never reached the mixer.
+    int per[3] = {0, 0, 0};
+    for (uint8_t k = 0; k < song.count; ++k) {
+      if (song.events[k].voice < 3) per[song.events[k].voice]++;
+    }
+    snprintf(msg, sizeof msg, "%s sounds on voice(s) 0..2: %d/%d/%d", songs[i].filename, per[0],
+             per[1], per[2]);
+    check(per[0] > 0, msg);
+    if (std::strstr(songs[i].filename, "aurora") != nullptr) {
+      check(per[1] > 0 && per[2] > 0, "Aurora has a bass and a percussion line, not just a lead");
+      // The percussion is one-sixteenth hits: noise is a drum now, and a long
+      // noise note would be a hiss the mixer's 16 ms decay would cut anyway.
+      bool shortHits = true;
+      for (uint8_t k = 0; k < song.count; ++k) {
+        const tama::SongEvent& e = song.events[k];
+        if (e.voice == 2 && e.durMs != song.sixteenthMs) shortHits = false;
+      }
+      check(shortHits, "and every noise hit is one sixteenth long");
+      check(song.durationMs() >= 30000, "Aurora is the full-size track (over 30 s)");
+    }
+  }
+}
+
 // The music player: selection, play/pause, and what it asks the mixer to sound.
+
 // The card is not the app's business, so a test can hand it a parsed song the
 // same way main.cpp does and check the whole screen without a board.
 void testAppMusic() {
@@ -4918,6 +5046,37 @@ void testAppMusic() {
   check(heardSomething, "a playing song reaches the mixer");
   check(app.songPlaying(), "and it reports as playing");
 
+  // A song's third voice - the noise hit - goes to mixer voice 3. It used to be
+  // parsed, played and then dropped, so a track could only ever be melody plus
+  // bass and the percussion line every file carries was silent.
+  {
+    tama::app::App m3;
+    m3.begin(5);
+    static const char* kOne[] = {"perc.sng"};
+    m3.setSongList(kOne, 1);
+    press(m3);
+    moveDown(m3, 7);
+    press(m3);
+    m3.takeSongRequest();
+    static const char kPerc[] =
+        "title Perc\nbpm 120\nv0 pulse 150\nv1 triangle 110\nv2 noise 45\n"
+        "0 0 C5 4\n1 0 C3 8\n2 0 C5 1\n";
+    tama::Song perc;
+    check(tama::parseSong(kPerc, perc, &err), "the percussion track parses");
+    m3.provideSong(perc);
+    bool thirdVoice = false, thirdIsNoise = false;
+    for (int i = 0; i < 3; ++i) {
+      tama::Input in;
+      m3.tick(kFrame, in);
+      if (m3.voiceWish().hz[3] != 0) {
+        thirdVoice = true;
+        thirdIsNoise = m3.voiceWish().wave[3] == tama::Wave::Noise;
+      }
+    }
+    check(thirdVoice, "the song's third voice reaches the mixer");
+    check(thirdIsNoise, "as noise, which is what the track asked for");
+  }
+
   // The button pauses without losing the position, and presses again to resume.
   {
     tama::Input in;
@@ -4938,6 +5097,37 @@ void testAppMusic() {
     app.tick(kFrame, in);
   }
   check(app.songPlaying(), "and the next press resumes");
+
+  // A finished track is started again by the button. Left alone, pressing it
+  // after the end toggled a pause on a song that was not playing: nothing
+  // happened, and the screen stayed on "finished" until another track was
+  // picked. A 33-second tune makes that easy to hit.
+  {
+    tama::app::App done;
+    done.begin(5);
+    static const char* kOne[] = {"short.sng"};
+    done.setSongList(kOne, 1);
+    press(done);
+    moveDown(done, 7);
+    press(done);
+    done.takeSongRequest();
+    static const char kShort[] = "title Short\nbpm 120\nv0 pulse 150\n0 0 C5 4\n";
+    tama::Song shortSong;
+    check(tama::parseSong(kShort, shortSong, &err), "the short track parses");
+    done.provideSong(shortSong);
+    for (int i = 0; i < 40 && done.songPlaying(); ++i) {
+      tama::Input in;
+      done.tick(kFrame, in);
+    }
+    check(!done.songPlaying(), "the short track runs out");
+    {
+      tama::Input in;
+      in.button = true;
+      in.pressed = true;
+      done.tick(kFrame, in);
+    }
+    check(done.songPlaying(), "and the button starts it again from the top");
+  }
 
   // Up and down choose another track, which asks for a fresh load. One press
   // only: the navigation has a repeat delay, so a second press inside 0.2 s is
@@ -5745,6 +5935,7 @@ int main() {
   testMixerBasics();
   testMixerNoClick();
   testMixerMixesAndClips();
+  testPwmDac();
   testSfx();
   testGovernorPercentiles();
   testGovernorWarmup();
@@ -5759,6 +5950,7 @@ int main() {
   testAppMusic();
   testSongParsing();
   testSongPlayback();
+  testBuiltinSongs();
   testSimonSqueak();
   testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();

@@ -9,14 +9,19 @@ namespace tama {
 namespace hal {
 namespace {
 
-// One PWM period per sample. 133 MHz / (4 * 1024) = 32.47 kHz, which is both the
-// sample rate and the carrier: 10-bit samples at 32 kHz sound far better than a
+// One PWM period per sample. 133 MHz / 4096 = 32.47 kHz, which is both the
+// sample rate and the carrier: 12-bit samples at 32 kHz sound far better than a
 // 1 kHz square, and the carrier is high enough that the amplifier's input
 // coupling attenuates it away.
-constexpr uint32_t kPwmSteps = 1024;
-constexpr uint32_t kPwmDivider = 4;
+//
+// It used to be a divider of 4 with a wrap of 1024: the same 32.47 kHz, the same
+// carrier, but only 10 bits of duty. The divider was buying nothing - a counter
+// with a wrap of 4095 already runs a full period in 1/32 kHz - and the four
+// missing bits were 12 dB of quantisation noise, which is what the hiss was.
+constexpr uint32_t kWrapSteps = static_cast<uint32_t>(kPwmSteps);   // 4096: 12 bits of duty
+constexpr uint32_t kPwmDivider = 1;
 constexpr uint16_t kBlock = 256;                  // 7.9 ms per buffer
-constexpr uint16_t kCenter = kPwmSteps / 2;       // silence is a constant 50 %
+constexpr uint16_t kCenter = static_cast<uint16_t>(kPwmCenter);  // silence is a constant 50 %
 
 // The interrupt handlers are C functions, so they need a way back to the object.
 AudioEngine* g_engine = nullptr;
@@ -62,9 +67,9 @@ void AudioEngine::begin(uint8_t pin) {
   channelB_ = pwm_gpio_to_channel(pin_) == PWM_CHAN_B;
 
   const uint32_t sysHz = clock_get_hz(clk_sys);
-  const uint32_t rate = sysHz / (kPwmDivider * kPwmSteps);
+  const uint32_t rate = sysHz / (kPwmDivider * kWrapSteps);
   mixer_.begin(rate);
-  mixer_.setVolume(50);
+  mixer_.setVolume(kDefaultVolumePercent);
 
   for (uint16_t i = 0; i < kBlock; ++i) samples_[i] = 0;
 
@@ -80,7 +85,7 @@ void AudioEngine::begin(uint8_t pin) {
 
   gpio_set_function(pin_, GPIO_FUNC_PWM);
   pwm_config cfg = pwm_get_default_config();
-  pwm_config_set_wrap(&cfg, kPwmSteps - 1);
+  pwm_config_set_wrap(&cfg, kWrapSteps - 1);
   pwm_config_set_clkdiv_int(&cfg, kPwmDivider);
   pwm_init(slice_, &cfg, false);
   pwm_set_chan_level(slice_, channelB_ ? PWM_CHAN_B : PWM_CHAN_A, kCenter);
@@ -176,8 +181,7 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   for (uint32_t i = 0; i < count; ++i) {
     // Silence must land exactly on the centre, so an idle engine writes a
     // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
-    const int32_t level = kCenter + (samples_[i] >> 6);
-    dest[i] = static_cast<uint32_t>(level) << shift;
+    dest[i] = static_cast<uint32_t>(pwmLevel(samples_[i])) << shift;
   }
   ++blocksFilled_;
 }

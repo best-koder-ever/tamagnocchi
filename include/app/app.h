@@ -93,9 +93,9 @@ class App {
   // What the app wants on the non-effect voices this frame. Voice 0 belongs to
   // the sound effects, so a squeak or a song never cuts a coin sound short.
   struct VoiceWish {
-    uint16_t hz[3] = {0, 0, 0};
-    uint8_t volume[3] = {0, 0, 0};
-    Wave wave[3] = {Wave::Square, Wave::Square, Wave::Square};
+    uint16_t hz[4] = {0, 0, 0, 0};
+    uint8_t volume[4] = {0, 0, 0, 0};
+    Wave wave[4] = {Wave::Square, Wave::Square, Wave::Square, Wave::Square};
   };
   const VoiceWish& voiceWish() const { return wish_; }
 

@@ -19,12 +19,46 @@
 
 namespace tama {
 
-constexpr uint8_t kVoices = 3;
+// Four, not three. Voice 0 is the effects, and a song needs three of its own:
+// a lead, a bass and a noise hit. With only two music voices the third line of
+// every track file - the percussion - was parsed, played and then dropped on
+// the floor, so a track could only ever be melody plus bass.
+constexpr uint8_t kVoices = 4;
+constexpr uint8_t kSfxVoice = 0;      // songs use 1..3, never this one
+constexpr uint8_t kMusicVoice0 = 1;
+
+// The master volume the engine starts at, in percent. The PAM8403 has 24 dB of
+// gain on a 5 V rail and the speaker sits in the palm of your hand: 50 % was too
+// loud for the user, 35 % is that cut by 30 %. Serial '+'/'-' still steps it.
+constexpr uint8_t kDefaultVolumePercent = 35;
+
+// The PWM DAC. One PWM period carries one sample, so the period is both the
+// sample rate and the carrier: 133 MHz / 4096 = 32.47 kHz at 12 bits.
+// The earlier build ran the same rate at 10 bits (133 MHz / 4 / 1024), which
+// threw away 12 dB of resolution - the quantisation hiss - for nothing: with
+// the divider at 1 the counter itself reaches 4096 in one period.
+constexpr int32_t kPwmSteps = 4096;
+constexpr int32_t kPwmCenter = kPwmSteps / 2;
+
+// A mixer sample to a duty level, rounded to the nearest step and clamped. The
+// rounding matters: truncating shifts everything down half a step, which is a
+// DC offset the amplifier turns into heat and the release ramp turns into a
+// click that did not need to be there.
+inline int32_t pwmLevel(int16_t sample) {
+  const int32_t s = static_cast<int32_t>(sample);
+  // Round half away from zero, symmetrically, so a quiet signal is not pulled
+  // half a step towards either rail.
+  const int32_t q = s >= 0 ? (s + 8) >> 4 : -((-s + 8) >> 4);
+  const int32_t level = kPwmCenter + q;
+  if (level < 0) return 0;
+  if (level > kPwmSteps - 1) return kPwmSteps - 1;
+  return level;
+}
 
 class Mixer {
  public:
-  // The rate the engine runs at, by default. 133 MHz / (4 * 1024) PWM steps, so
-  // one PWM period carries exactly one 10-bit sample. A different clock is
+  // The rate the engine runs at, by default. 133 MHz / 4096 PWM steps, so one
+  // PWM period carries exactly one 12-bit sample. A different clock is
   // possible: begin() takes the real rate and the pitch follows it.
   static constexpr uint32_t kDefaultRateHz = 32470;
 
@@ -71,7 +105,7 @@ class Mixer {
 
   Voice voices_[kVoices];
   uint32_t rate_ = kDefaultRateHz;
-  uint8_t master_ = 50;
+  uint8_t master_ = kDefaultVolumePercent;
 };
 
 }  // namespace tama

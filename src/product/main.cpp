@@ -116,7 +116,7 @@ constexpr const char* kMusicDir = "/tama/music";
 uint8_t g_songCount = 0;
 char g_songNames[tama::app::kMaxSongs][tama::app::kSongNameLength];
 const char* g_songNamePtrs[tama::app::kMaxSongs];
-char g_songText[4096];
+char g_songText[8192];   // a full 16-bar track is about 4 KB of text
 
 uint8_t scanSongs();
 
@@ -282,17 +282,18 @@ void installPacksIfMissing() {
 }
 
 // The card is on SPI1 and never appears as a host drive, so the firmware brings
-// its own tracks: on a card with no music folder contents, it writes the two
-// built-in songs. That way the player has something to play the first time it is
-// opened, and anything dropped in later by hand simply takes precedence by being
-// there.
-void installSongsIfEmpty() {
-  if (scanSongs() > 0) return;
+// its own tracks: any built-in song that is not on the card is written there, the
+// same rule the level and story packs follow. It used to install only when the
+// folder was empty, which meant a track added in a firmware update never reached
+// a card that already had music on it. A file that is already there is left
+// alone, so an edited track is never overwritten.
+void installSongsIfMissing() {
   uint8_t count = 0;
   const tama::BuiltinSong* songs = tama::builtinSongs(count);
   for (uint8_t i = 0; i < count; ++i) {
     char path[64];
     snprintf(path, sizeof path, "%s/%s", kMusicDir, songs[i].filename);
+    if (sd.exists(path)) continue;
     FsFile f = sd.open(path, O_WRONLY | O_CREAT | O_TRUNC);
     if (!f) {
       Serial.printf("music: cannot write %s\n", path);
@@ -915,10 +916,10 @@ bool handleSerial(tama::Input& in) {
     // means the amplifier, not the player.
     case 'm': {
       const tama::app::App::VoiceWish& w = app.voiceWish();
-      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u\n",
+      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u/%u\n",
                     static_cast<unsigned>(g_songCount), static_cast<unsigned>(app.songIndex()),
                     app.songPlaying() ? 1 : 0, static_cast<unsigned>(w.hz[1]),
-                    static_cast<unsigned>(w.hz[2]));
+                    static_cast<unsigned>(w.hz[2]), static_cast<unsigned>(w.hz[3]));
       return false;
     }
     // The boot banner scrolls past before a serial terminal can attach, so the
@@ -1095,13 +1096,13 @@ void setup() {
   g_backlight.begin(kBacklightA, kBacklightB);
   g_backlight.setLevel(60);
   buzzer.begin(kSpeaker);
-  buzzer.setVolume(50);   // the PAM8403 is loud; start well below full
+  buzzer.setVolume(tama::kDefaultVolumePercent);   // the PAM8403 is loud; 50 % was too loud
 
   g_mounted = mountCard();
   if (g_mounted) {
     // The player's track list comes from the card, so it is scanned once at boot
     // rather than on every entry to the screen.
-    installSongsIfEmpty();
+    installSongsIfMissing();
     g_songCount = scanSongs();
     app.setSongList(g_songNamePtrs, g_songCount);
     Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
@@ -1303,8 +1304,9 @@ void loop() {
   }
 
   const tama::app::App::VoiceWish& wish = app.voiceWish();
-  buzzer.setVoice(1, wish.hz[1], wish.volume[1], wish.wave[1]);
-  buzzer.setVoice(2, wish.hz[2], wish.volume[2], wish.wave[2]);
+  for (uint8_t v = 1; v < tama::kVoices; ++v) {
+    buzzer.setVoice(v, wish.hz[v], wish.volume[v], wish.wave[v]);
+  }
   buzzer.tick(nowUs);
 
   const uint32_t draw0 = micros();

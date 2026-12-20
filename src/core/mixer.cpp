@@ -142,6 +142,21 @@ void Mixer::mix(int16_t* out, uint32_t n) {
       const int32_t amp = ((static_cast<int32_t>(v.gain >> 8) * v.volume) >> 8) * master >> 8;
       acc += (s * amp) >> 8;
       v.phase += v.step;
+
+      // Noise is a hit, not a tone: it fades with a 16 ms time constant the way
+      // a hi-hat does. Holding a note of hiss for its whole length - a sixteenth
+      // of noise, every sixteenth - put a wall of white noise under the music,
+      // and that is what "background hiss" was. The held envelope below still
+      // shapes the tone and pulse voices exactly as before.
+      if (v.wave == Wave::Noise && v.state == kHold) {
+        uint16_t step = v.gain >> 9;
+        if (step == 0) step = 1;
+        v.gain = static_cast<uint16_t>(v.gain > step ? v.gain - step : 0);
+        if (v.gain == 0) {
+          v.state = kIdle;
+          v.volume = 0;
+        }
+      }
     }
     if (acc > 32767) acc = 32767;
     if (acc < -32768) acc = -32768;

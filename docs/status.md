@@ -20,6 +20,7 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | Pops | stop click fixed: the fade now ramps the last sample instead of jumping to mid-scale; duty is rounded, not truncated |
 | PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
 | Sound through the amp | **works**, load is a 3 W speaker |
+| Current engine (2026-12-20) | **12-bit PWM DAC at 32.47 kHz** (`div=1, top=4095, cc=2048`), master 35 %, mixer voice 0 = effects and voices 1-3 = a song. Board: `rate=32000 want=32470 idle=2048..2048 refill=186us`. The 10-bit/130 kHz rows above are the bring-up builds, not this firmware |
 
 ### What was learned (the expensive bits)
 
@@ -62,6 +63,16 @@ scale, and the music lands 16 dB above the carrier instead of 2 dB under it.
 at 12 % volume only ~44 dB of it is left above the noise, which is audible. The
 `1k2` shunt moves the attenuation into hardware so the samples run at 88 %, and
 the hiss drops ~17 dB with no part change beyond that resistor.
+
+**And the 10-bit DAC was leaving 12 dB on the table (fixed 2026-12-20).** The
+engine ran a divider of 4 with a wrap of 1024 to reach 32.47 kHz. A wrap of 4095
+at divider 1 reaches the same 32.47 kHz with 12 bits of duty, so the sample rate
+and the carrier did not change and the quantisation hiss dropped 12 dB — the
+hiss the user still heard under the music. The master volume went 50 % -> 35 %
+(the user asked for 30 % less), the converter rounds instead of truncating, and
+the noise voice is now percussive (16 ms decay) rather than a held sixteenth of
+white noise. See the "Why it was 10 bits, and why it is 12 now" section of
+[audio.md](audio.md).
 
 **Parts on the bench:** the ceramics are `222` (2.2 nF - the only usable filter
 cap), `105K` (1 uF - the series DC block), and `221`/`471`/`47` (all far too

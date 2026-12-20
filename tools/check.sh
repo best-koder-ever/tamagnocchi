@@ -52,6 +52,9 @@ python3 tools/embed_text.py data/levels/centipede.lvl --symbol kBuiltinCentipede
     --out include/core/builtin_centipede_levels.h --check
 python3 tools/embed_text.py data/levels/nineteen44.lvl --symbol kBuiltinNineteen44Levels \
     --out include/core/builtin_nineteen44_levels.h --check
+# The built-in tracks ship in flash and are what the board installs on a blank
+# card; the header has to match the .sng files in the repo.
+python3 tools/make_songs.py --check
 
 echo "== palette lint =="
 # src/product/main.cpp is device-only, so its screens never meet TextGuard.

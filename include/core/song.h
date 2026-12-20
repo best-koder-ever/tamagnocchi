@@ -18,7 +18,10 @@
 namespace tama {
 
 constexpr uint8_t kSongVoices = 3;
-constexpr uint8_t kMaxSongEvents = 96;
+// A 16-bar track of three voices is about 250 notes; 96 was enough for the two
+// short built-ins and nothing else. The event is ten bytes, so the table is
+// 2.5 KB in RAM, and two copies of a Song exist (the loader's and the app's).
+constexpr uint8_t kMaxSongEvents = 255;
 
 struct SongEvent {
   uint16_t startMs = 0;
