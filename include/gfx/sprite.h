@@ -26,17 +26,49 @@ inline uint16_t paletteColour(const Sprite& s, uint8_t index) {
   return rgb565(p[0], p[1], p[2]);
 }
 
+// The sprite's palette as a 16-entry RGB565 table. Built once per sprite, then
+// every pixel of a blit is a table lookup rather than three multiplies.
+inline void spriteLut(const Sprite& s, uint16_t lut[16]) {
+  for (int i = 0; i < 16; ++i) lut[i] = paletteColour(s, static_cast<uint8_t>(i));
+}
+
+// Draw through a caller-supplied 16-entry table, so the same sprite can be drawn
+// in its own colours, recoloured (a hit flash, an alternate colour), or flipped.
+// Index 0 stays transparent whatever the table says. Clipped to the canvas once
+// per sprite rather than per pixel.
+inline void blitLut(Canvas& c, const Sprite& s, int16_t x, int16_t y, const uint16_t lut[16],
+                    bool flipX = false, bool flipY = false) {
+  if (s.pixels == nullptr) return;
+  const int16_t cw = c.width();
+  const int16_t x0 = x < 0 ? 0 : x;
+  const int16_t y0 = y < 0 ? 0 : y;
+  int16_t x1 = static_cast<int16_t>(x + s.width);
+  int16_t y1 = static_cast<int16_t>(y + s.height);
+  if (x1 > cw) x1 = cw;
+  if (y1 > c.height()) y1 = c.height();
+  if (x0 >= x1 || y0 >= y1) return;
+  uint16_t* fb = c.data();
+  for (int16_t dy = y0; dy < y1; ++dy) {
+    const int16_t row = static_cast<int16_t>(dy - y);
+    const int16_t srcRow = flipY ? static_cast<int16_t>(s.height - 1 - row) : row;
+    const uint8_t* src = s.pixels + static_cast<int>(srcRow) * s.width;
+    uint16_t* out = fb + static_cast<int>(dy) * cw;
+    for (int16_t dx = x0; dx < x1; ++dx) {
+      const int16_t col = static_cast<int16_t>(dx - x);
+      const int16_t srcCol = flipX ? static_cast<int16_t>(s.width - 1 - col) : col;
+      const uint8_t idx = src[srcCol];
+      if (idx == 0) continue;
+      out[dx] = lut[idx & 0x0F];
+    }
+  }
+}
+
 // Draw with index 0 treated as transparent.
 inline void blit(Canvas& c, const Sprite& s, int16_t x, int16_t y) {
   if (s.pixels == nullptr || s.palette == nullptr) return;
-  for (uint8_t row = 0; row < s.height; ++row) {
-    for (uint8_t col = 0; col < s.width; ++col) {
-      const uint8_t idx = s.pixels[static_cast<int>(row) * s.width + col];
-      if (idx == 0) continue;
-      c.pixel(static_cast<int16_t>(x + col), static_cast<int16_t>(y + row),
-              paletteColour(s, idx));
-    }
-  }
+  uint16_t lut[16];
+  spriteLut(s, lut);
+  blitLut(c, s, x, y, lut);
 }
 
 // Text that does not fit is the failure mode of every layout change: it does not

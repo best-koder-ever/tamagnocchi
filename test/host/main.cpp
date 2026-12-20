@@ -27,7 +27,9 @@
 #include "app/grave.h"
 #include "app/rat.h"
 #include "gfx/font.h"
+#include "gfx/palette.h"
 #include "gfx/sprite.h"
+#include "gfx/tilemap.h"
 #include "core/save.h"
 #include "app/builtin_comic.h"
 #include "core/comic.h"
@@ -1701,6 +1703,157 @@ void testEveryGameDrawsItsTextOnThePanel() {
 
 // "Beat your best" is the reason to press Play twice. A best score that is not
 // remembered is worse than none: the player learns not to trust the number.
+// The colour layer the tile games draw with: the 16-colour palette, sprite
+// blits through a lookup table (own colours, flipped, recoloured), a tilemap at
+// an arbitrary offset, and the 4x4 ordered dither.
+void testColourLayer() {
+  section("gfx: colour layer - palette, sprite blit, tilemap, dither");
+
+  using namespace tama::gfx;
+  check(kPico8[0] == 0, "PICO-8 index 0 is black");
+  check(kPico8[7] == rgb565(0xFF, 0xF1, 0xE8), "index 7 is the near-white");
+  check(kPico8[8] == rgb565(0xFF, 0x00, 0x4D), "index 8 is the red");
+  check(kPico8[15] == rgb565(0xFF, 0xCC, 0xAA), "index 15 is the peach");
+  check(kPico8[16] == kPico8[0], "indexing wraps at 16 instead of reading past the table");
+
+  // fromRgb really converts: a pure-green triplet is the RGB565 green.
+  const uint8_t customRgb[16][3] = {
+      {0, 0, 0}, {255, 255, 255}, {255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+  const Palette custom = Palette::fromRgb(customRgb);
+  check(custom[1] == 0xFFFF, "fromRgb: white");
+  check(custom[2] == 0xF800, "fromRgb: red");
+  check(custom[3] == 0x07E0, "fromRgb: green");
+  check(custom[4] == 0x001F, "fromRgb: blue");
+
+  static uint16_t buf[kPanelWidth * kPanelHeight];
+  Canvas c(buf, kPanelWidth, kPanelHeight);
+  const uint16_t bg = rgb565(8, 16, 24);
+
+  // A 2x2 sprite: 1 2 / 3 0. Index 0 is the hole in the bottom-right.
+  static const uint8_t px[4] = {1, 2, 3, 0};
+  Sprite s;
+  s.width = 2;
+  s.height = 2;
+  s.palette = &kPico8Rgb[0][0];
+  s.pixels = px;
+
+  c.fill(bg);
+  blit(c, s, 10, 10);
+  check(c.pixelAt(10, 10) == kPico8[1], "blit: pixel (0,0) is index 1");
+  check(c.pixelAt(11, 10) == kPico8[2], "blit: pixel (1,0) is index 2");
+  check(c.pixelAt(10, 11) == kPico8[3], "blit: pixel (0,1) is index 3");
+  check(c.pixelAt(11, 11) == bg, "blit: index 0 is a hole, not black");
+  check(c.pixelAt(12, 10) == bg, "blit: nothing is drawn outside the sprite");
+
+  uint16_t lut[16];
+  spriteLut(s, lut);
+  blitLut(c, s, 20, 10, lut, true);
+  check(c.pixelAt(20, 10) == kPico8[2] && c.pixelAt(21, 10) == kPico8[1],
+        "flipX: the row is mirrored");
+  check(c.pixelAt(20, 11) == bg && c.pixelAt(21, 11) == kPico8[3],
+        "flipX: the hole moves with the mirror");
+
+  blitLut(c, s, 30, 10, lut, false, true);
+  check(c.pixelAt(30, 10) == kPico8[3] && c.pixelAt(31, 10) == bg,
+        "flipY: the rows swap, hole included");
+  check(c.pixelAt(30, 11) == kPico8[1] && c.pixelAt(31, 11) == kPico8[2],
+        "flipY: and the second row is the first");
+
+  solidLut(lut, 0xFFFF);
+  blitLut(c, s, 40, 10, lut);
+  check(c.pixelAt(40, 10) == 0xFFFF && c.pixelAt(41, 10) == 0xFFFF &&
+            c.pixelAt(40, 11) == 0xFFFF,
+        "a recolour table draws the sprite in one colour");
+  check(c.pixelAt(41, 11) == bg, "but still not through the hole");
+
+  // Clipping: a sprite half off the right and bottom edges draws only what is
+  // on screen and does not write past the buffer.
+  c.fill(bg);
+  blitLut(c, s, kPanelWidth - 1, kPanelHeight - 1, lut);
+  check(c.pixelAt(kPanelWidth - 1, kPanelHeight - 1) == 0xFFFF,
+        "a sprite at the corner draws its first pixel");
+  check(buf[sizeof(buf) / sizeof(buf[0]) - 1] == 0xFFFF, "which is the last pixel of the buffer");
+  c.fill(bg);
+  blitLut(c, s, -1, -1, lut);
+  blitLut(c, s, kPanelWidth, 0, lut);
+  blitLut(c, s, 0, kPanelHeight, lut);
+  check(c.pixelAt(0, 0) == bg && buf[0] == bg, "and one that is fully off screen draws nothing");
+
+  // Tilemap. Two 8x8 tiles: tile 0 is all index 1 with a hole at its top-left,
+  // tile 1 is all index 2 with a hole at its top-left too - so the hole shows
+  // where a flip put it.
+  static uint8_t t0[64], t1[64];
+  for (int i = 0; i < 64; ++i) {
+    t0[i] = 1;
+    t1[i] = 2;
+  }
+  t0[0] = 0;
+  t1[0] = 0;
+  static const Sprite tiles[2] = {{8, 8, &kPico8Rgb[0][0], t0}, {8, 8, &kPico8Rgb[0][0], t1}};
+  // 3x2: tile 0, tile 1 flipped in X, (row 1) an out-of-range index, tile 1 normal.
+  static const uint8_t map[6] = {0, kTileFlipX | 1, 1, 5, 0, 1};
+
+  c.fill(bg);
+  drawTilemap(c, map, 3, 2, tiles, 2, 8, 16);
+  check(c.pixelAt(8, 16) == bg && c.pixelAt(9, 16) == kPico8[1],
+        "tilemap: tile 0 at its cell, hole at the top-left");
+  check(c.pixelAt(8, 17) == kPico8[1] && c.pixelAt(15, 23) == kPico8[1],
+        "tilemap: the cell is 8x8");
+  check(c.pixelAt(23, 16) == bg && c.pixelAt(16, 16) == kPico8[2],
+        "tilemap: flipX in the map byte mirrors the tile inside its cell");
+  check(c.pixelAt(24, 16) == bg && c.pixelAt(25, 16) == kPico8[2],
+        "tilemap: the next tile over is not flipped");
+  check(c.pixelAt(8, 24) == bg, "tilemap: a tile index past the end of the set is skipped");
+  check(c.pixelAt(24, 24) == bg && c.pixelAt(25, 24) == kPico8[2],
+        "tilemap: row 1's last tile draws in its cell");
+  check(c.pixelAt(32, 16) == bg && c.pixelAt(8, 32) == bg,
+        "tilemap: nothing outside the map");
+
+  // Any offset works, not only a multiple of 8 - sprites and tiles share the
+  // same clipped blit.
+  c.fill(bg);
+  drawTilemap(c, map, 1, 1, tiles, 2, 3, 5);
+  check(c.pixelAt(3, 5) == bg && c.pixelAt(4, 5) == kPico8[1] && c.pixelAt(10, 12) == kPico8[1],
+        "tilemap: drawn at a non-aligned offset");
+
+  // Dither. level 8 is the checkerboard: two neighbours always differ.
+  const uint16_t a = rgb565(255, 255, 255), b = rgb565(0, 0, 0);
+  c.fill(bg);
+  ditherRect(c, 10, 20, 16, 16, a, b, 8);
+  check(ditherAt(a, b, 8, 10, 20) == a && ditherAt(a, b, 8, 11, 20) == b,
+        "dither: level 8 alternates between neighbours");
+  check(c.pixelAt(10, 20) == ditherAt(a, b, 8, 10, 20) &&
+            c.pixelAt(25, 35) == ditherAt(a, b, 8, 25, 35),
+        "dither: the rectangle takes the pattern at its own pixels");
+  check(c.pixelAt(9, 20) == bg && c.pixelAt(26, 35) == bg && c.pixelAt(10, 19) == bg,
+        "dither: and nothing outside it");
+  int whites = 0;
+  for (int yy = 20; yy < 36; ++yy)
+    for (int xx = 10; xx < 26; ++xx) whites += c.pixelAt(xx, yy) == a;
+  check(whites == 128, "dither: level 8 is exactly half the pixels");
+
+  // The pattern is anchored to the canvas, so a rectangle drawn as two halves
+  // is pixel-for-pixel the same as one whole one - no seam where they meet.
+  static uint16_t buf2[kPanelWidth * kPanelHeight];
+  Canvas c2(buf2, kPanelWidth, kPanelHeight);
+  c2.fill(bg);
+  ditherRect(c2, 10, 20, 8, 16, a, b, 8);
+  ditherRect(c2, 18, 20, 8, 16, a, b, 8);
+  bool seamFree = true;
+  for (int yy = 20; yy < 36; ++yy)
+    for (int xx = 10; xx < 26; ++xx) seamFree = seamFree && c.pixelAt(xx, yy) == c2.pixelAt(xx, yy);
+  check(seamFree, "dither: two touching rectangles join without a seam");
+
+  c.fill(bg);
+  ditherRect(c, 0, 0, 4, 4, a, b, 0);
+  check(c.pixelAt(0, 0) == b && c.pixelAt(3, 3) == b, "dither: level 0 is all b");
+  ditherRect(c, 0, 0, 4, 4, a, b, 16);
+  check(c.pixelAt(0, 0) == a && c.pixelAt(3, 3) == a, "dither: level 16 is all a");
+  // A level above 16 saturates rather than wrapping round to nothing.
+  ditherRect(c, 0, 0, 4, 4, a, b, 200);
+  check(c.pixelAt(0, 0) == a, "dither: a level past 16 is still all a");
+}
+
 void testBestScores() {
   section("app: best scores are kept, and only go up");
 
@@ -5155,6 +5308,7 @@ int main() {
   testMazeWallBumpFeedback();
   testComicFormat();
   testAppComic();
+  testColourLayer();
   testBestScores();
   testBackReachesHomeFromEveryScreen();
   testAppNavigation();
