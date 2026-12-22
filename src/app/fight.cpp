@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "app/fighters.h"
+#include "gfx/hud.h"
 #include "gfx/sprite.h"
 
 namespace tama {
@@ -28,9 +29,9 @@ constexpr uint16_t kPoster2 = gfx::rgb565(120, 214, 255);
 // One table, used both by the payout and by the line that tells the player what
 // stopping now is worth, so the promise on screen cannot drift from the payout.
 uint8_t sweetsFor(uint8_t timedHits) {
-  if (timedHits >= kSweetsForThree) return 3;
-  if (timedHits >= kSweetsForTwo) return 2;
-  if (timedHits >= kSweetsForOne) return 1;
+  if (timedHits >= kSweetsForThree) return kMaxSweets;
+  if (timedHits >= kSweetsForTwo) return kMaxSweets - 1;
+  if (timedHits >= kSweetsForOne) return kMaxSweets - 2;
   return 0;
 }
 
@@ -100,25 +101,29 @@ void star(gfx::Canvas& c, int16_t cx, int16_t cy, int16_t r, uint16_t colour) {
              static_cast<int16_t>(cy - r), colour);
 }
 
-// The three bright colours the shelves and the candy counter use.
+// The three bright colours the shelves and the candy counter use, and the dark
+// one an empty socket is drawn in.
 const uint16_t kSweetColours[3] = {kAccent, kGood, kPoster2};
+const uint16_t kSweetOff = gfx::rgb565(72, 68, 96);
 
-// A wrapped sweet: a round body with a twisted wrapper end either side and one
-// white shine. `s` scales it - 1 is the 10 px icon on the candy row, 2 the big
-// ones in the finish scene.
-void wrappedSweet(gfx::Canvas& c, int16_t x, int16_t y, uint16_t col, float s) {
-  const int16_t r = static_cast<int16_t>(2.6f * s + 0.5f);
-  const int16_t tail = static_cast<int16_t>(2.2f * s + 0.5f);
-  // the wrapper ends, behind the body
-  c.triangle(static_cast<int16_t>(x - r - tail), y, static_cast<int16_t>(x - r + 1),
-             static_cast<int16_t>(y - r), static_cast<int16_t>(x - r + 1),
-             static_cast<int16_t>(y + r), col);
-  c.triangle(static_cast<int16_t>(x + r + tail), y, static_cast<int16_t>(x + r - 1),
-             static_cast<int16_t>(y - r), static_cast<int16_t>(x + r - 1),
-             static_cast<int16_t>(y + r), col);
-  c.ellipse(x, y, static_cast<int16_t>(r + 1), static_cast<int16_t>(r + 1), kOutline);
-  c.ellipse(x, y, r, r, col);
-  c.pixel(static_cast<int16_t>(x - r / 2), static_cast<int16_t>(y - r / 2), gfx::kWhite);
+// A cabinet drawn small for panel B: a window of shelves, a coin slot and a
+// flap. It is the label for the machine's health bar - the word "machine" was
+// the previous one.
+void cabinetIcon(gfx::Canvas& c, int16_t x, int16_t y, bool wrecked) {
+  const uint16_t frame = wrecked ? kWarn : kInk;
+  c.frameRect(x, y, 16, 18, frame);
+  c.rect(x + 2, y + 2, 12, 8, kBg);
+  if (wrecked) {
+    c.line(x + 2, y + 2, x + 13, y + 9, kWarn);
+    c.line(x + 13, y + 2, x + 2, y + 9, kWarn);
+  } else {
+    c.rect(x + 3, y + 3, 4, 2, kPoster);
+    c.rect(x + 9, y + 3, 4, 2, kGood);
+    c.rect(x + 3, y + 6, 4, 2, kPoster2);
+    c.rect(x + 9, y + 6, 4, 2, kAccent);
+  }
+  c.rect(x + 3, y + 12, 10, 4, frame);
+  c.rect(x + 4, y + 13, 8, 2, kBg);
 }
 
 uint16_t healthColour(int health) {
@@ -1177,7 +1182,7 @@ void Fight::drawBonus(gfx::Canvas& c) const {
     for (uint8_t i = 0; i < onCourse; ++i) {
       const bool newest = i + 1 == onCourse && sweetFlash_ > 0.0f;
       const float s = newest ? 1.0f + sweetFlash_ * 1.1f : 1.0f;
-      wrappedSweet(c, static_cast<int16_t>(119 - i * 13), 18, kSweetColours[i % 3], s);
+      gfx::hud::sweet(c, static_cast<int16_t>(119 - i * 13), 18, kSweetColours[i % 3], s);
     }
 
     // The timing track: the same shape as Beat Drop's, because it is the same
@@ -1318,7 +1323,7 @@ void Fight::drawBonusFinish(gfx::Canvas& c, float t) const {
         p >= 1.0f ? fabsf(sinf((u - 0.55f) * 9.0f)) * 4.0f * expf(-(u - 0.55f) * 4.0f) : 0.0f;
     const float y =
         124.0f + (rowY - 124.0f) * p - 34.0f * sinf(p * 3.14159f) - bounce;
-    wrappedSweet(c, static_cast<int16_t>(x), static_cast<int16_t>(y), kSweetColours[i % 3],
+    gfx::hud::sweet(c, static_cast<int16_t>(x), static_cast<int16_t>(y), kSweetColours[i % 3],
                  1.9f);
   }
   if (landed && n > 0) {
@@ -1494,11 +1499,15 @@ void Fight::drawArena(gfx::Canvas& c) const {
     c.fill(gfx::rgb565(255, 250, 230));
   }
 
-  // Combo, on the arena where the eye already is.
+  // Combo, on the arena where the eye already is: a flame and a multiplier,
+  // the same pair panel B shows, because the two panels are one game.
   if (combo_ > 1) {
-    char buf[16];
-    snprintf(buf, sizeof buf, "%u hits!", static_cast<unsigned>(combo_));
-    centred(c, buf, 64, 22, kAccent, 2);
+    char buf[8];
+    snprintf(buf, sizeof buf, "x%u", static_cast<unsigned>(combo_));
+    const int16_t w = gfx::textWidth(buf, 2);
+    const int16_t left = static_cast<int16_t>(64 - (w + 16) / 2);
+    gfx::hud::flame(c, static_cast<int16_t>(left + 6), 36, 16, combo_ >= 5 ? kPoster : kAccent);
+    centredOutline(c, buf, static_cast<int16_t>(left + 16 + w / 2), 26, kAccent, 2);
   }
 }
 
@@ -1525,6 +1534,15 @@ const uint16_t* Fight::portraitPixels(bool calvin) const {
     portraitSisValid_ = true;
   }
   return portraitPix_[0];
+}
+
+bool Fight::smackReadyPulse() const { return fmodf(anim_, 0.44f) < 0.22f; }
+
+uint8_t Fight::sweetPop() const {
+  const float f = sweetFlash_ * 20.0f;
+  if (f <= 0.0f) return 0;
+  if (f >= 9.0f) return 9;
+  return static_cast<uint8_t>(f);
 }
 
 uint32_t Fight::hudSignature() const {
@@ -1558,6 +1576,10 @@ uint32_t Fight::hudSignature() const {
   mix(machineBroke_ ? 1u : 0u);
   mix(bonusHits_);
   mix(bonusMisses_);
+  // The two things that move on their own, on the same quantised number the
+  // drawing uses: the flash on a full meter and the pop on the newest socket.
+  mix(meter_ >= 100 ? (smackReadyPulse() ? 1u : 0u) : 0u);
+  mix(sweetPop());
   return h;
 }
 
@@ -1565,45 +1587,56 @@ void Fight::drawHud(gfx::Canvas& c) const {
   c.fill(kBg);
 
   if (phase_ == FightPhase::Bonus) {
-    centred(c, "candy time", 64, 2, kAccent, 2);
-    // The machine's bar is the one number that matters: everything else here is
-    // telling the player where they are on the risk curve.
-    centred(c, "machine", 64, 20, kDim, 1);
-    bar(c, 10, 30, 108, 10, machineHealth_ / static_cast<float>(kMachineHealth),
+    // The top band is the same pair of pictures the minigames use: the thing
+    // being hit, with its bar, and the draining hourglass with the clock. The
+    // little cabinet is the label - the word "machine" was doing that job and
+    // 16 px of drawing does it without a word.
+    cabinetIcon(c, 4, 1, machineBroke_);
+    bar(c, 22, 6, 66, 9, machineHealth_ / static_cast<float>(kMachineHealth),
         machineHealth_ > 20 ? kGood : kWarn);
+    gfx::hud::clock(c, bonusLeft_ > 0.0f ? bonusLeft_ : 0.0f, kBonusSeconds);
+
+    // Three sockets, one per sweet the payout can reach. A socket is filled for
+    // every sweet the timed hits are worth right now - sweetsFor is the same
+    // table the payout uses, so the sockets cannot promise something the result
+    // screen will not pay. The newest one pops for a moment when it is earned.
+    const uint8_t onCourse = bonusLeft_ <= 0.0f ? candy_ : candySoFar();
+    const uint8_t pop = sweetPop();
+    for (uint8_t i = 0; i < kMaxSweets; ++i) {
+      const int16_t sx = static_cast<int16_t>(36 + i * 28);
+      if (i < onCourse) {
+        const bool newest = i + 1 == onCourse && pop > 0;
+        const float s = newest ? 2.8f + 0.03f * static_cast<float>(pop) : 2.8f;
+        gfx::hud::sweet(c, sx, 44, kSweetColours[i % 3], s);
+      } else {
+        gfx::hud::sweet(c, sx, 44, kSweetOff, 2.8f);
+      }
+    }
+
     char buf[24];
     if (machineBroke_) {
-      centred(c, "it blew up!", 64, 48, kWarn, 2);
-      centred(c, "no sweets", 64, 66, kDim, 2);
-      centred(c, "no coins", 64, 82, kDim, 2);
+      centred(c, "it blew up!", 64, 66, kWarn, 2);
+      centred(c, "no sweets", 64, 86, kDim, 2);
     } else if (bonusLeft_ <= 0.0f) {
       // The whistle has gone: this is the payout, in the same words the result
       // screen will use in a moment, so the two are not telling different
       // stories.
-      char won[24];
       if (candy_ > 0) {
-        snprintf(won, sizeof won, "%u sweet%s!", static_cast<unsigned>(candy_),
-                 candy_ == 1 ? "" : "s");
-        centred(c, won, 64, 48, kAccent, 2);
-        centred(c, "for your rat", 64, 70, kInk, 1);
+        snprintf(buf, sizeof buf, "%u SWEET%s!", static_cast<unsigned>(candy_),
+                 candy_ == 1 ? "" : "S");
+        centred(c, buf, 64, 66, kAccent, 2);
+        centred(c, "for your rat", 64, 88, kInk, 1);
       } else {
-        centred(c, "no sweets", 64, 48, kDim, 2);
-        centred(c, "next time!", 64, 70, kDim, 1);
+        centred(c, "no sweets", 64, 66, kDim, 2);
+        centred(c, "next time!", 64, 88, kDim, 1);
       }
     } else {
-      // What stopping now would be worth: the same table the payout uses.
-      const uint8_t onCourse = sweetsFor(bonusHits_);
-      snprintf(buf, sizeof buf, "%u sweet%s if you stop",
-               static_cast<unsigned>(onCourse), onCourse == 1 ? "" : "s");
-      centred(c, buf, 64, 48, onCourse > 0 ? kGood : kDim, 1);
-      snprintf(buf, sizeof buf, "%u hit  %u miss", static_cast<unsigned>(bonusHits_),
-               static_cast<unsigned>(bonusMisses_));
-      centred(c, buf, 64, 62, kInk, 1);
-      centred(c, "break it and lose it", 64, 74, kDim, 1);
-      snprintf(buf, sizeof buf, "%02u", bonusLeft_ > 0.0f
-                                           ? static_cast<unsigned>(bonusLeft_ + 0.99f)
-                                           : 0u);
-      centred(c, buf, 64, 90, kInk, 2);
+      // The timed hits as pips: nine pips is all three sweets, so the row fills
+      // as the sockets do. There is no tally of misses any more - the arena
+      // already flashes the miss on the frame it happens, which is when the
+      // player needs to see it.
+      const uint8_t hits = bonusHits_ > kSweetsForThree ? kSweetsForThree : bonusHits_;
+      gfx::hud::pips(c, 64 - 36, 70, kSweetsForThree, hits, kGood, 9, 3);
     }
     centred(c, hint(), 64, 148, kDim, 1);
     return;
@@ -1621,11 +1654,16 @@ void Fight::drawHud(gfx::Canvas& c) const {
   // The clock and "vs" live in the gap between the portraits, on their own dark
   // column. Without the backing, Calvin's hair grew under the word and the
   // contrast guard measured 137 against a 140 floor - which is exactly the kind
-  // of "just about readable" that these panels punish.
+  // of "just about readable" that these panels punish. The hourglass under the
+  // digits is the same one every game has.
   c.rect(53, 16, 22, 46, kBg);
-  snprintf(buf, sizeof buf, "%02u", static_cast<unsigned>(roundLeft_ + 0.99f));
-  centred(c, buf, 64, 22, kAccent, 2);
-  centred(c, "vs", 64, 44, kDim, 2);
+  const unsigned roundSecs = roundLeft_ > 0.0f ? static_cast<unsigned>(roundLeft_ + 0.99f) : 0u;
+  snprintf(buf, sizeof buf, "%02u", roundSecs);
+  centred(c, buf, 64, 19, kAccent, 2);
+  // The sand runs off the same whole second the digits show, so the skipped
+  // redraw cannot leave a sand level behind (see Fight::hudSignature).
+  gfx::hud::hourglass(c, 60, 32, 9, 10, static_cast<float>(roundSecs) / kRoundSeconds);
+  centred(c, "vs", 64, 46, kDim, 2);
 
   // Health, with the number a player can actually read.
   const int16_t kBarsY = 64;
@@ -1649,15 +1687,21 @@ void Fight::drawHud(gfx::Canvas& c) const {
     centred(c, "calvin wins?!", 64, 88, kAccent, 2);
   }
 
-  // The special meter: the one thing here that changes what the player can do, so
-  // it gets a label and a word when it is ready.
-  centred(c, "smack", 64, 102, kDim, 2);
-  bar(c, 8, 114, 112, 9, meter_ / 100.0f, meter_ >= 100 ? kAccent : kGood);
-  if (meter_ >= 100) {
-    centred(c, "ready!", 64, 126, kAccent, 2);
-  } else if (combo_ > 1) {
-    snprintf(buf, sizeof buf, "%u in a row", static_cast<unsigned>(combo_));
-    centred(c, buf, 64, 126, kGood, 2);
+  // The smack meter: a fist at its left, gold when it is loaded, and the bar
+  // flashes when it is full. The fist is the label (it used to be the word
+  // "smack") and the flash is the ready (it used to be the word "ready!").
+  const bool ready = meter_ >= 100;
+  gfx::hud::fist(c, 14, 118, 5, ready ? kAccent : kDim);
+  bar(c, 26, 112, 96, 10, meter_ / 100.0f, ready ? kAccent : kGood);
+  if (ready && smackReadyPulse()) c.frameRect(25, 111, 98, 12, kAccent);
+  // A combo is a flame and a multiplier, the arcade shorthand for "how many in
+  // a row" - which is what this line used to spell out.
+  if (combo_ > 1) {
+    snprintf(buf, sizeof buf, "x%u", static_cast<unsigned>(combo_));
+    const int16_t w = gfx::textWidth(buf, 2);
+    const int16_t left = static_cast<int16_t>(64 - (w + 16) / 2);
+    gfx::hud::flame(c, static_cast<int16_t>(left + 6), 140, 15, combo_ >= 5 ? kPoster : kAccent);
+    gfx::drawText(c, buf, static_cast<int16_t>(left + 16), 130, kGood, 2);
   }
 
   // The one moment the player needs a word: he has bolted and the game is now a

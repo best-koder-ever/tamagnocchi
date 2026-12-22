@@ -1,5 +1,6 @@
 #include "app/app.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -17,6 +18,7 @@
 #include "app/grave.h"
 #include "app/rat.h"
 #include "core/mixer.h"
+#include "gfx/hud.h"
 #include "gfx/sprite.h"
 
 namespace tama {
@@ -975,10 +977,19 @@ void App::drawTop(gfx::Canvas& c) const {
                                                          : Mood::Neutral;
     drawRat(c, mood, anim_, gfx::rgb565(170, 160, 152), gfx::rgb565(226, 218, 210), leanX_,
             leanY_);
+    // The rat says how the game is going, and it says it as a picture: a ring
+    // of gold stars when the run is going well, a blue sweat drop when it is
+    // going badly. The words "yes!" and "..." used to sit there.
     if (r == Minigame::Reaction::Cheering) {
-      gfx::drawTextCentred(c, "yes!", 64, 12, kGood, 2);
+      for (uint8_t i = 0; i < 5; ++i) {
+        const float a = anim_ * 2.4f + static_cast<float>(i) * 1.2566f;
+        gfx::hud::star(c, static_cast<int16_t>(64 + cosf(a) * 46.0f),
+                       static_cast<int16_t>(52 + sinf(a) * 26.0f), (i & 1) ? 4 : 6,
+                       kAccent);
+      }
     } else if (r == Minigame::Reaction::Worried) {
-      gfx::drawTextCentred(c, "...", 64, 12, kDim, 2);
+      gfx::hud::drop(c, 104, static_cast<int16_t>(48 + 2.0f * sinf(anim_ * 3.0f)), 5,
+                     gfx::hud::kBlue);
     }
   } else {
     drawRat(c, pet_.mood(), anim_, gfx::rgb565(170, 160, 152), gfx::rgb565(226, 218, 210));
@@ -1235,14 +1246,21 @@ void App::drawMain(gfx::Canvas& c) const {
     }
 
     case Screen::Result: {
-      // A run can produce up to seven lines and the panel holds eight at scale
-      // 2, so they are collected first and laid out downwards: a plain run gets
-      // a short screen and nothing can overlap. The overlap is what happened
-      // when "new today!" and the mood bonus were added one at a time to fixed
-      // y values - 90 and 92 on top of each other.
+      // A run produces up to seven lines and the panel holds seven at scale 2,
+      // so they are collected first and laid out downwards: a plain run gets a
+      // short screen and nothing can overlap. The overlap is what happened when
+      // "new today!" and the mood bonus were added one at a time to fixed y
+      // values - 90 and 92 on top of each other.
+      //
+      // A number that has a picture gets the picture and just the number: a gold
+      // star is the score, a coin is coins, a sweet is the fight's candy, a
+      // heart is the rat's mood. Words are kept for the news - "new best!", the
+      // two ways a fight pays nothing - because no icon says those.
+      enum class Mark : uint8_t { None, Star, Coin, Sweet, Heart };
       struct Line {
         char text[28] = {};
         uint16_t colour = 0;
+        Mark mark = Mark::None;
       };
       Line lines[8];
       uint8_t count = 0;
@@ -1250,17 +1268,19 @@ void App::drawMain(gfx::Canvas& c) const {
         if (count >= 8) return;
         snprintf(lines[count].text, sizeof lines[count].text, "%s", text);
         lines[count].colour = colour;
+        lines[count].mark = Mark::None;
         ++count;
       };
-      auto addNumber = [&](uint16_t colour, const char* format, unsigned value) {
+      auto addNumber = [&](uint16_t colour, Mark mark, const char* format, unsigned value) {
         if (count >= 8) return;
         snprintf(lines[count].text, sizeof lines[count].text, format, value);
         lines[count].colour = colour;
+        lines[count].mark = mark;
         ++count;
       };
 
-      addNumber(kInk, "score %u", static_cast<unsigned>(lastScore_));
-      addNumber(kAccent, "+%u coins", static_cast<unsigned>(award_.coins));
+      addNumber(kInk, Mark::Star, "%u", static_cast<unsigned>(lastScore_));
+      addNumber(kAccent, Mark::Coin, "+%u", static_cast<unsigned>(award_.coins));
       // The fight's own two lines. A loss or a wrecked machine pays nothing, and
       // the screen has to say which, or "+0 coins" after a win looks like a bug.
       if (runWasFight_) {
@@ -1269,12 +1289,12 @@ void App::drawMain(gfx::Canvas& c) const {
         } else if (fight_.phase() == FightPhase::Lost) {
           addText(kBad, "calvin won, no pay");
         }
-        if (candyWon_ > 0) addNumber(kGood, "%u candy", static_cast<unsigned>(candyWon_));
+        if (candyWon_ > 0) addNumber(kGood, Mark::Sweet, "%u", static_cast<unsigned>(candyWon_));
       }
       // Why a cared-for rat is worth playing for: said out loud, and only ever
       // as a bonus. Hidden multipliers are the thing players do not forgive.
       if (award_.spiritCoins > 0) {
-        addNumber(kGood, "happy rat +%u", static_cast<unsigned>(award_.spiritCoins));
+        addNumber(kGood, Mark::None, "happy rat +%u", static_cast<unsigned>(award_.spiritCoins));
       }
       if (newBest_) addText(kGood, "new best!");
       if (award_.cappedByDaily) {
@@ -1286,15 +1306,39 @@ void App::drawMain(gfx::Canvas& c) const {
       // only when it happened - a rat already at full happiness gains nothing,
       // and "happy +0" reads like a bug.
       if (award_.happiness > 0) {
-        addNumber(kInk, "happy +%u", static_cast<unsigned>(award_.happiness));
+        addNumber(kInk, Mark::Heart, "+%u", static_cast<unsigned>(award_.happiness));
       }
-      addNumber(kDim, "%u coins total", static_cast<unsigned>(wallet_.coins));
+      addNumber(kDim, Mark::Coin, "%u", static_cast<unsigned>(wallet_.coins));
 
-      gfx::drawTextCentred(c, "finished!", 64, 6, kAccent, kNoteScale);
-      int16_t y = 26;
+      auto drawMark = [&c](Mark m, int16_t x, int16_t y) {
+        switch (m) {
+          case Mark::Star:
+            gfx::hud::star(c, static_cast<int16_t>(x + 5), static_cast<int16_t>(y + 5), 6, kAccent);
+            break;
+          case Mark::Coin:
+            gfx::hud::coin(c, static_cast<int16_t>(x + 5), static_cast<int16_t>(y + 5), 5);
+            break;
+          case Mark::Sweet:
+            gfx::hud::sweet(c, static_cast<int16_t>(x + 5), static_cast<int16_t>(y + 5), kAccent, 1.0f);
+            break;
+          case Mark::Heart:
+            gfx::hud::heart(c, static_cast<int16_t>(x + 5), static_cast<int16_t>(y + 5), 5, kHeart);
+            break;
+          default:
+            break;
+        }
+      };
+
+      gfx::drawTextCentred(c, "finished!", 64, 4, kAccent, kNoteScale);
+      int16_t y = 22;
       for (uint8_t i = 0; i < count; ++i) {
-        gfx::drawTextCentred(c, lines[i].text, 64, y, lines[i].colour, kNoteScale);
-        y = static_cast<int16_t>(y + 16);
+        const int16_t w = gfx::textWidth(lines[i].text, kNoteScale);
+        const int16_t gap = lines[i].mark == Mark::None ? 0 : 15;
+        const int16_t x = static_cast<int16_t>(64 - (w + gap) / 2);
+        if (gap > 0) drawMark(lines[i].mark, x, static_cast<int16_t>(y - 2));
+        gfx::drawText(c, lines[i].text, static_cast<int16_t>(x + gap), y, lines[i].colour,
+                      kNoteScale);
+        y = static_cast<int16_t>(y + 15);
       }
       gfx::drawTextCentred(c, "press to go on", 64, 146, kDim, kNoteScale);
       break;

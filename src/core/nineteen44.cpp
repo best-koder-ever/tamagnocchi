@@ -11,6 +11,7 @@
 
 #include "core/builtin_nineteen44_levels.h"
 #include "core/pack.h"
+#include "gfx/hud.h"
 #include "gfx/sprite.h"
 
 namespace tama {
@@ -616,28 +617,33 @@ class Nineteen44 final : public Minigame {
     }
   }
 
-  // The instrument column: the score, then one labelled bar per meter - F fuel,
-  // H health, A ammunition - so the three cannot be mistaken for each other.
+  // The instrument column. One picture per read-out instead of a letter: a star
+  // for the score, an hourglass for the clock, and a fuel drop, a heart and a
+  // cartridge over the three bars. F/H/A told the player nothing until they had
+  // learned the letters; a drop, a heart and a shell do not need teaching.
   void drawInstruments(gfx::Canvas& c) const {
     using namespace gfx;
     c.rect(kFieldW, 0, static_cast<int16_t>(kPanelWidth - kFieldW), kPanelHeight,
            rgb565(14, 14, 22));
+
+    hud::star(c, 120, 6, 4, hud::kGold);
     char buf[8];
     std::snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    drawTextCentred(c, buf, 120, 2, rgb565(255, 255, 255), 1);
+    drawTextCentred(c, buf, 120, 12, rgb565(255, 255, 255), 1);
+
+    hud::hourglass(c, 112, 19, 9, 10, timeLeft_ / kSeconds);
+    std::snprintf(buf, sizeof buf, "%02u", static_cast<unsigned>(timeLeft_ + 0.99f));
+    drawText(c, buf, 121, 22, rgb565(214, 214, 226), 1);
 
     const int16_t bx = 116;
     const int16_t bw = 8;
-    const int16_t bh = 34;
-    drawText(c, "F", bx + 2, 11, rgb565(255, 255, 255), 1);
-    drawBar(c, bx, 17, bw, bh, fuel_, 100.0f, rgb565(60, 230, 120));
-    drawText(c, "H", bx + 2, 55, rgb565(255, 255, 255), 1);
-    drawBar(c, bx, 61, bw, bh, health_, 100.0f, rgb565(255, 120, 160));
-    drawText(c, "A", bx + 2, 99, rgb565(255, 255, 255), 1);
-    drawBar(c, bx, 105, bw, bh, ammo_, 100.0f, rgb565(255, 220, 90));
-
-    std::snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    drawTextCentred(c, buf, 120, 148, rgb565(214, 214, 226), 1);
+    const int16_t bh = 23;
+    hud::drop(c, 120, 38, 4);
+    drawBar(c, bx, 46, bw, bh, fuel_, 100.0f, rgb565(60, 230, 120));
+    hud::heart(c, 120, 76, 4);
+    drawBar(c, bx, 83, bw, bh, health_, 100.0f, rgb565(255, 120, 160));
+    hud::bullet(c, 120, 115, 12);
+    drawBar(c, bx, 123, bw, bh, ammo_, 100.0f, rgb565(255, 220, 90));
   }
 
   static void drawBar(gfx::Canvas& c, int16_t x, int16_t y, int16_t w, int16_t h, float value,

@@ -73,14 +73,55 @@ constexpr int16_t kFieldTop    = 18;
 constexpr int16_t kFieldBottom = gfx::kPanelHeight - 14;   // 146
 ```
 
-The top rows are for score and timer, the bottom 14 for a floor band or a hint.
-Anything interactive lives inside the field.
+The top rows are the arcade band (score and clock, see below), the bottom 14 for
+a floor band, a hint or the level counter. Anything interactive lives inside the
+field.
 
 **This was a real bug, not a formality.** Cheese Rush spawned its cheese only in
 rows 20–100, so 37% of the portrait panel could never contain anything. Using the
 whole field is slightly *harsher* play — the autopilot's score fell from 1760 to
 1330, because targets are now spread further apart. That is the honest trade: a
 bigger field is harder, not easier, and it stops half the screen being scenery.
+
+## The HUD: one picture per meaning
+
+`include/gfx/hud.h` is the furniture every game draws its numbers with. The rule
+is one picture for one meaning, the same picture in every game:
+
+| Picture | Means | Where |
+| --- | --- | --- |
+| gold star + digits (scale 2) | the score | top left, `hud::score()` |
+| draining hourglass + two digits | the clock | top right, `hud::clock()` |
+| heart | a life / affection | Millipe's lives, Nuzzle's hearts |
+| flame + `xN` | a streak / multiplier | Beat Drop, Whisker Reflex, the fight |
+| flag + digits | level, maze, wave | Maze Runner's bottom strip, Millipe's banner |
+| pips | a count of something (phrase length, snake length, timed hits) | Simon, Cheese Snake, the fight |
+
+The first pass wrote the HUDs as text - "3 hit 2 miss", "%us", "length 7",
+"wave 2", "maze 2", "your turn" - and that is a stats dump, not a game: a child
+playing has to parse a sentence while something is moving underneath. Icons plus
+numbers are read in a glance and are the same in all eleven games, so the star is
+always the score and the hourglass is always the time.
+
+Things that are *not* stats stay words: the hint line, the instruction card at
+the start of a game, the fight's `catch him!`, the finish captions. A picture
+says a number; a word says what to do.
+
+Two rules came out of the shape of the panel:
+
+- **Millipe and Nineteen44 use the small band** (scale 1): Millipe's grid starts
+  at row 12 and Nineteen44's column is 16 px wide, so the same icons are drawn
+  smaller rather than dropped.
+- **The hourglass is quantised to the whole second** the digits show. The fight
+  skips a HUD redraw when nothing on the panel has changed (`hudSignature`), and
+  a sand level creeping down inside the same second is a change the digits would
+  not announce. Measured: `testTheHudSkipIsInvisible` failed by 4 px before the
+  sand was tied to the number.
+
+Panel A gets the same treatment: the rat's reaction to a run is a ring of gold
+stars when it is going well and a blue sweat drop when it is not, instead of
+`yes!` and `...`. The result screen puts a star, a coin, a sweet or a heart in
+front of the number it belongs to.
 
 ## Sizing rules for a 128 px width
 

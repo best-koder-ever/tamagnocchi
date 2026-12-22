@@ -10,6 +10,7 @@
 
 #include "core/builtin_centipede_levels.h"
 #include "core/pack.h"
+#include "gfx/hud.h"
 #include "gfx/palette.h"
 #include "gfx/sprite.h"
 
@@ -207,25 +208,26 @@ class Millipe final : public Minigame {
       c.rect(5, static_cast<int16_t>(y + 3), 3, 2, rgb565(240, 240, 250));
     }
 
-    // HUD: score, clock, and one pip per life left.
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    drawText(c, buf, 4, 3, rgb565(255, 255, 255), 1);
-    std::snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    drawText(c, buf, 56, 3, rgb565(214, 214, 226), 1);
+    // The arcade band, one row tall because the grid starts at kTop: a star for
+    // the score, a draining hourglass for the clock, and a heart for each ship
+    // left. No words.
+    hud::score(c, score_, 3, 3, 1);
+    hud::clock(c, timeLeft_, kSeconds, 125, 2, 1);
     for (uint8_t i = 0; i < kLives; ++i) {
-      const int16_t x = static_cast<int16_t>(kPanelWidth - 4 - (kLives - i) * 7);
-      c.rect(x, 2, 5, 8,
-             i < health_ ? rgb565(255, 90, 130) : rgb565(64, 60, 70));
+      hud::heart(c, static_cast<int16_t>(100 - i * 9), 7, 4, hud::kRed, i < health_);
     }
 
-    // Between waves: a banner on its own dark plate, so the text cannot land on
-    // a mushroom (the contrast guard samples just above the glyphs).
+    // Between waves: the next one announced on its own dark plate, so it cannot
+    // land on a mushroom (the contrast guard samples just above the glyphs).
+    // A flag and its number, which is a stage counter, not the word "wave".
     if (!waveActive_ && banner_ != 0) {
       c.rect(22, 66, 84, 26, rgb565(10, 8, 16));
-      char text[16];
-      std::snprintf(text, sizeof text, "wave %u", static_cast<unsigned>(banner_ + 1));
-      drawTextCentred(c, text, 64, 71, rgb565(255, 216, 120), 2);
+      char text[8];
+      std::snprintf(text, sizeof text, "%u", static_cast<unsigned>(banner_ + 1));
+      const int16_t tw = static_cast<int16_t>(14 + textWidth(text, 2));
+      const int16_t fx = static_cast<int16_t>(64 - tw / 2);
+      hud::flag(c, fx, 70, 14);
+      drawText(c, text, static_cast<int16_t>(fx + 16), 72, rgb565(255, 216, 120), 2);
       // The pause runs out on a bar: the field is empty between waves and a
       // still screen for a whole second is what the review calls a dead picture
       // (it measured 26 frames of nothing changing).

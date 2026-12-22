@@ -131,6 +131,7 @@ constexpr int16_t kMachineH = 90;
 constexpr uint8_t kSweetsForOne = 3;
 constexpr uint8_t kSweetsForTwo = 6;
 constexpr uint8_t kSweetsForThree = 9;
+constexpr uint8_t kMaxSweets = 3;   // the most the bonus stage can pay
 
 class Fight {
  public:
@@ -249,6 +250,12 @@ class Fight {
   void drawBonus(gfx::Canvas& c) const;
   // The finish scene after the whistle, driven by t = -bonusLeft_ (0..kBonusHold).
   void drawBonusFinish(gfx::Canvas& c, float t) const;
+  // The two things on panel B that move without any state changing: the flash
+  // on a full smack meter and the pop on the newest sweet socket. Both are one
+  // quantised number, and hudSignature mixes the same two - a skipped redraw
+  // cannot leave a stale frame behind.
+  bool smackReadyPulse() const;
+  uint8_t sweetPop() const;
   void tickFoe(float dt);
   void tickEffects(float dt);
   uint32_t rand();

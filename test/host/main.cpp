@@ -33,6 +33,7 @@
 #include "gfx/demo_hero.h"
 #include "gfx/demo_tiles.h"
 #include "gfx/font.h"
+#include "gfx/hud.h"
 #include "gfx/palette.h"
 #include "gfx/sprite.h"
 #include "gfx/tilemap.h"
@@ -1864,6 +1865,197 @@ void testEveryGameDrawsItsTextOnThePanel() {
              tama::minigameName(g), static_cast<unsigned>(guard.worstContrast), guard.worstText,
              static_cast<unsigned>(kMinTextContrast));
     check(guard.drawn > 0 && guard.worstContrast >= kMinTextContrast, msg);
+  }
+}
+
+// The HUDs are pictures now: the score is a gold star, the clock a draining
+// hourglass, in every game and in the fight. That is a convention rather than a
+// taste, so it is asserted - the first pass had the score as a bare number in a
+// slightly different colour, which is the "boring stats" this replaced.
+void testTheHudIsPictogramsInEveryGame() {
+  section("minigames: the score is a star and the clock is an hourglass, everywhere");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  for (uint8_t g = 0; g < tama::minigameCount(); ++g) {
+    tama::Minigame* m = tama::makeMinigame(g);
+    if (m == nullptr) continue;
+    // Little Book is a book, not a game: it has no score and no clock to draw.
+    if (std::strcmp(m->name(), "Little Book") == 0) continue;
+    m->reset(4242);
+    tama::Input in;
+    for (int i = 0; i < 90; ++i) m->update(in, 1.0f / 30.0f);
+    c.fill(0);
+    m->draw(c);
+
+    int stars = 0;
+    for (int16_t y = 0; y < tama::kFieldTop; ++y) {
+      for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+        if (c.pixelAt(x, y) == tama::gfx::hud::kGold) ++stars;
+      }
+    }
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s draws its score behind a gold star (%d px)", m->name(),
+             stars);
+    check(stars > 10, msg);
+
+    // The hourglass may be in the top band or in a side column (Nineteen44's
+    // instrument strip), so this one looks at the whole panel.
+    int glass = 0;
+    for (int16_t y = 0; y < tama::gfx::kPanelHeight; ++y) {
+      for (int16_t x = 0; x < tama::gfx::kPanelWidth; ++x) {
+        if (c.pixelAt(x, y) == tama::gfx::hud::kGlass) ++glass;
+      }
+    }
+    snprintf(msg, sizeof msg, "%s draws its clock as an hourglass (%d px)", m->name(), glass);
+    check(glass > 5, msg);
+  }
+}
+
+void testTheHudIconsReadAsWhatTheyAre() {
+  section("hud: the star, the heart and the hourglass are solid shapes");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  auto ink = [&c](int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t colour) {
+    int n = 0;
+    for (int16_t y = y0; y < y1; ++y) {
+      for (int16_t x = x0; x < x1; ++x) {
+        if (c.pixelAt(x, y) == colour) ++n;
+      }
+    }
+    return n;
+  };
+
+  c.fill(0);
+  tama::gfx::hud::star(c, 12, 12, 6);
+  check(ink(0, 0, 26, 26, tama::gfx::hud::kGold) > 60, "a star of radius 6 is a solid star");
+  check(c.pixelAt(12, 12) == tama::gfx::hud::kGold, "with its middle filled in");
+  check(c.pixelAt(4, 4) == 0, "and nothing in the corner of its box");
+
+  c.fill(0);
+  tama::gfx::hud::heart(c, 12, 12, 5);
+  check(ink(0, 0, 26, 26, tama::gfx::hud::kRed) > 40, "a heart is a heart");
+  c.fill(0);
+  tama::gfx::hud::heart(c, 12, 12, 5, tama::gfx::hud::kRed, false);
+  check(ink(0, 0, 26, 26, tama::gfx::hud::kRed) == 0, "an empty heart is not red");
+  check(ink(0, 0, 26, 26, tama::gfx::hud::kOff) > 40, "it is the same shape in the dark ink");
+
+  // The hourglass drains: the sand starts in the top bulb, ends in the bottom
+  // one, and is in both halfway down (the total does not move - that is what an
+  // hourglass is).
+  char msg[96];
+  c.fill(0);
+  tama::gfx::hud::hourglass(c, 2, 2, 11, 12, 1.0f);
+  snprintf(msg, sizeof msg, "a full hourglass has its sand on top (%d / %d px)",
+           ink(0, 0, 16, 8, tama::gfx::hud::kGold), ink(0, 8, 16, 16, tama::gfx::hud::kGold));
+  check(ink(0, 0, 16, 8, tama::gfx::hud::kGold) > 4 && ink(0, 8, 16, 16, tama::gfx::hud::kGold) == 0,
+        msg);
+  c.fill(0);
+  tama::gfx::hud::hourglass(c, 2, 2, 11, 12, 0.0f);
+  snprintf(msg, sizeof msg, "an empty one has it all at the bottom (%d / %d px)",
+           ink(0, 0, 16, 8, tama::gfx::hud::kGold), ink(0, 8, 16, 16, tama::gfx::hud::kGold));
+  check(ink(0, 0, 16, 8, tama::gfx::hud::kGold) == 0 && ink(0, 8, 16, 16, tama::gfx::hud::kGold) > 0,
+        msg);
+  c.fill(0);
+  tama::gfx::hud::hourglass(c, 2, 2, 11, 12, 0.5f);
+  snprintf(msg, sizeof msg, "halfway it is in both bulbs (%d / %d px)",
+           ink(0, 0, 16, 8, tama::gfx::hud::kGold), ink(0, 8, 16, 16, tama::gfx::hud::kGold));
+  check(ink(0, 0, 16, 8, tama::gfx::hud::kGold) > 0 && ink(0, 8, 16, 16, tama::gfx::hud::kGold) > 0,
+        msg);
+}
+
+void testTheFightHudIsPictograms() {
+  section("fight: the meter is a fist, the combo a flame, the bonus three sockets");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::Input;
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+  auto ink = [&c](int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t colour) {
+    int n = 0;
+    for (int16_t y = y0; y < y1; ++y) {
+      for (int16_t x = x0; x < x1; ++x) {
+        if (c.pixelAt(x, y) == colour) ++n;
+      }
+    }
+    return n;
+  };
+
+  Fight fight;
+  fight.begin(7);
+  Input press;
+  press.pressed = true;
+  fight.update(press, 1.0f / 30.0f);
+  fight.drawHud(c);
+  // fight.cpp's kBg, spelled out: any ink in the fist's box is the fist.
+  const uint16_t bg = tama::gfx::rgb565(18, 16, 26);
+  int fistInk = 0;
+  for (int16_t y = 110; y < 127; ++y) {
+    for (int16_t x = 6; x < 22; ++x) {
+      if (c.pixelAt(x, y) != bg) ++fistInk;
+    }
+  }
+  check(fistInk > 20, "an empty meter has a dim fist by it");
+  check(ink(6, 110, 22, 127, tama::gfx::hud::kGold) == 0, "and it is not gold yet");
+
+  // Punching him fills the meter, which is what turns the fist gold.
+  for (int i = 0; i < 60 * 30 && fight.phase() == FightPhase::Fight && fight.meter() < 100; ++i) {
+    Input in;
+    in.x = 100;
+    in.button = (i % 2) == 0;
+    fight.update(in, 1.0f / 30.0f);
+  }
+  check(fight.meter() == 100, "the meter fills by punching");
+  c.fill(0);
+  fight.drawHud(c);
+  check(ink(6, 110, 22, 127, tama::gfx::hud::kGold) > 20, "and then the fist is gold");
+  check(ink(26, 112, 123, 122, tama::gfx::hud::kGold) > 200, "with the bar gold behind it");
+  // The combo is a flame, whether it is the gold one or the red one.
+  const int flame =
+      ink(30, 122, 100, 143, tama::gfx::hud::kGold) + ink(30, 122, 100, 143, tama::gfx::rgb565(255, 120, 140));
+  char msg[96];
+  snprintf(msg, sizeof msg, "a combo shows a flame (%d px)", flame);
+  check(flame > 10, msg);
+
+  // The bonus stage: three sockets, dark until their sweet is earned, and the
+  // timed hits as pips under them.
+  Fight bonus;
+  bonus.begin(9);
+  bonus.update(press, 1.0f / 30.0f);
+  bonus.startBonus();
+  c.fill(0);
+  bonus.drawHud(c);
+  check(ink(20, 28, 110, 62, tama::gfx::rgb565(72, 68, 96)) > 100,
+        "the bonus HUD has three empty sockets under the clock");
+  check(ink(0, 0, 128, 26, tama::gfx::hud::kGold) > 10, "with the star and the hourglass above");
+
+  tama::gfx::resetTextGuard();
+  bonus.drawHud(c);
+  check(tama::gfx::textGuard().drawn > 0, "and it still says what the payout is");
+
+  // And the arena carries the combo as a flame too, so both panels agree.
+  Fight comboFight;
+  comboFight.begin(7);
+  comboFight.update(press, 1.0f / 30.0f);
+  for (int i = 0; i < 60 * 30 && comboFight.phase() == FightPhase::Fight &&
+                  comboFight.combo() < 2;
+       ++i) {
+    Input in;
+    in.x = 100;
+    in.pressed = (i % 2) == 0;
+    comboFight.update(in, 1.0f / 30.0f);
+  }
+  if (comboFight.combo() >= 2) {
+    c.fill(0);
+    comboFight.drawArena(c);
+    const int arenaFlame = ink(40, 18, 90, 40, tama::gfx::hud::kGold) +
+                           ink(40, 18, 90, 40, tama::gfx::rgb565(255, 120, 140));
+    snprintf(msg, sizeof msg, "the arena shows the combo as a flame (%d px)", arenaFlame);
+    check(arenaFlame > 10, msg);
   }
 }
 
@@ -6276,6 +6468,9 @@ int main() {
   testStickAxisMapsBothAdcWidths();
   testTextFitsEveryScreen();
   testEveryGameDrawsItsTextOnThePanel();
+  testTheHudIsPictogramsInEveryGame();
+  testTheHudIconsReadAsWhatTheyAre();
+  testTheFightHudIsPictograms();
   testEveryMazeCanBeFinished();
   testMazeLeavesBreadcrumbs();
   testMazeWallBumpFeedback();

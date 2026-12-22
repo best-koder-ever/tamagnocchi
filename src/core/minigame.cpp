@@ -7,6 +7,7 @@
 #include "core/millipe.h"
 #include "core/nineteen44.h"
 #include "core/story.h"
+#include "gfx/hud.h"
 #include "gfx/sprite.h"
 
 namespace tama {
@@ -189,13 +190,10 @@ class CheeseRush final : public Minigame {
     c.pixel(static_cast<int16_t>(px_ - 1), static_cast<int16_t>(py_ - 7), gfx::rgb565(30, 26, 26));
     c.pixel(static_cast<int16_t>(px_ + 1), static_cast<int16_t>(py_ - 7), gfx::rgb565(30, 26, 26));
 
-    // hud: score and time
-    char buf[16];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 4, gfx::rgb565(240, 210, 100), 2);
-    const int secs = static_cast<int>(timeLeft_ + 0.999f);
-    snprintf(buf, sizeof buf, "%d", secs);
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, gfx::kWhite);
+    // The top band, the same two pictures as every other game: a star for the
+    // score and a draining hourglass for the clock.
+    gfx::hud::score(c, score_);
+    gfx::hud::clock(c, timeLeft_, kSeconds);
   }
 
   bool finished() const override { return finished_; }
@@ -355,19 +353,15 @@ class Nuzzle final : public Minigame {
     c.hLine(static_cast<int16_t>(cx + 5), static_cast<int16_t>(cy - 2), 3, gfx::rgb565(30, 26, 26));
     c.circle(cx, static_cast<int16_t>(cy + 5), 2, gfx::rgb565(232, 158, 168));
 
-    // hearts earned so far
+    // The affection won so far is a row of hearts, not a number: the score is
+    // the star in the corner, and this is the picture the player actually
+    // counts. One heart per 24 points, capped at the row.
     const int hearts = static_cast<int>(score_ / 24);
     for (int i = 0; i < hearts && i < 8; ++i) {
-      c.circle(static_cast<int16_t>(12 + i * 14), 20, 3, gfx::rgb565(226, 74, 96));
-      c.circle(static_cast<int16_t>(17 + i * 14), 20, 3, gfx::rgb565(226, 74, 96));
-      c.triangle(static_cast<int16_t>(9 + i * 14), 22, static_cast<int16_t>(20 + i * 14), 22,
-                 static_cast<int16_t>(14 + i * 14), 29, gfx::rgb565(226, 74, 96));
+      gfx::hud::heart(c, static_cast<int16_t>(14 + i * 14), 24, 5);
     }
-
-    const int secs = static_cast<int>(timeLeft_ + 0.999f);
-    char buf[8];
-    snprintf(buf, sizeof buf, "%d", secs);
-    gfx::drawText(c, buf, gfx::kPanelWidth - 12, 4, gfx::kWhite);
+    gfx::hud::score(c, score_);
+    gfx::hud::clock(c, timeLeft_, kSeconds);
   }
 
   bool finished() const override { return finished_; }
@@ -489,11 +483,8 @@ class TailChase final : public Minigame {
     c.circle(static_cast<int16_t>(px_), static_cast<int16_t>(py_) - 4, 3,
              gfx::rgb565(238, 150, 160));
 
-    char buf[16];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 4, kHudInk, 2);
-    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, 104, 4, kHudDim, 1);
+    gfx::hud::score(c, score_);
+    gfx::hud::clock(c, timeLeft_, kSeconds);
   }
 
   bool finished() const override { return finished_; }
@@ -564,6 +555,9 @@ class BeatDrop final : public Minigame {
     score_ = 0;
     hits_ = 0;
     misses_ = 0;
+    combo_ = 0;
+    flash_ = 0.0f;
+    hitFlash_ = false;
     finished_ = false;
     lastPressed_ = false;
   }
@@ -571,6 +565,7 @@ class BeatDrop final : public Minigame {
   void update(const Input& in, float dt) override {
     if (finished_) return;
     timeLeft_ -= dt;
+    if (flash_ > 0.0f) flash_ -= dt;
     if (timeLeft_ <= 0.0f) {
       timeLeft_ = 0.0f;
       finished_ = true;
@@ -588,16 +583,22 @@ class BeatDrop final : public Minigame {
     if (!edge) return;
 
     const float d = fabsf(pos_ - 0.5f);   // the sweet spot is the middle
+    flash_ = 0.16f;
+    hitFlash_ = d < 0.28f;
     if (d < 0.05f) {
       score_ += 30;
       ++hits_;
+      ++combo_;
     } else if (d < 0.14f) {
       score_ += 12;
       ++hits_;
+      ++combo_;
     } else if (d < 0.28f) {
       score_ += 3;
+      ++combo_;
     } else {
       ++misses_;   // no penalty beyond the wasted press
+      combo_ = 0;
     }
   }
 
@@ -620,14 +621,36 @@ class BeatDrop final : public Minigame {
     c.rect(static_cast<int16_t>(mx - 2), static_cast<int16_t>(y - 8), 4, 26,
            gfx::rgb565(240, 200, 96));
 
-    char buf[24];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawTextCentred(c, buf, 64, 16, kHudInk, 2);
-    snprintf(buf, sizeof buf, "%u hits %u miss", static_cast<unsigned>(hits_),
-             static_cast<unsigned>(misses_));
-    gfx::drawTextCentred(c, buf, 64, 44, kHudDim, 1);
-    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawTextCentred(c, buf, 64, 130, kHudDim, 1);
+    // Every press is answered on the track itself: a ring that bursts out of
+    // the green, green when it scored and red when it was a whiff. The stats
+    // line this replaced moved on every press; without this a single press left
+    // no picture at all, which is what the review's "a push shows within six
+    // frames" is there to catch.
+    if (flash_ > 0.0f) {
+      const uint16_t col = hitFlash_ ? gfx::rgb565(150, 255, 170) : gfx::rgb565(255, 96, 110);
+      const float grow = (0.16f - flash_) * 110.0f;
+      for (uint8_t i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * 0.7853982f;
+        c.circle(static_cast<int16_t>(64 + cosf(a) * (6.0f + grow)), 101,
+                 static_cast<int16_t>(2.0f + grow * 0.06f), col);
+      }
+    }
+
+    // The star and the hourglass, and - instead of the "N hits M miss" stats
+    // line - a combo: a flame and the count of presses that have landed in a
+    // row. A streak is the thing a timing game is actually about, and a number
+    // under a flame reads at a glance where a sentence does not.
+    gfx::hud::score(c, score_);
+    gfx::hud::clock(c, timeLeft_, kSeconds);
+    if (combo_ >= 2) {
+      char buf[10];
+      snprintf(buf, sizeof buf, "x%u", static_cast<unsigned>(combo_));
+      const int16_t w = gfx::textWidth(buf, 2);
+      const int16_t left = static_cast<int16_t>(64 - (w + 14) / 2);
+      gfx::hud::flame(c, static_cast<int16_t>(left + 5), 54, 14,
+                      combo_ >= 5 ? gfx::hud::kRed : gfx::hud::kGold);
+      gfx::drawText(c, buf, static_cast<int16_t>(left + 13), 46, kHudAccent, 2);
+    }
   }
 
   bool finished() const override { return finished_; }
@@ -655,6 +678,9 @@ class BeatDrop final : public Minigame {
   uint32_t score_ = 0;
   uint16_t hits_ = 0;
   uint16_t misses_ = 0;
+  uint16_t combo_ = 0;
+  float flash_ = 0.0f;      // a press is answered for this long
+  bool hitFlash_ = false;   // and the answer is green when it scored
   bool finished_ = false;
   bool lastPressed_ = false;
 };
@@ -815,27 +841,34 @@ class SimonSqueak final : public Minigame {
     label("left", static_cast<int16_t>(x0 + w + gap + w / 2),
           static_cast<int16_t>(y0 + h + gap + 24));
 
-    char buf[24];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawTextCentred(c, buf, 64, 4, kHudInk, 2);
-    // Whose turn it is, and a pulse so the screen is never still while the
-    // player is thinking: 23% of frames used to change, and a still screen in a
-    // waiting game reads as a frozen game.
+    // The top band: the star and the number, the phrase length as a pip for
+    // each note in it, and the draining hourglass.
+    gfx::hud::score(c, score_);
+    gfx::hud::pips(c, 50, 9, length_, length_, gfx::hud::kGold, 6, 2);
+    gfx::hud::clock(c, timeLeft_, kSeconds);
+
+    // Whose turn it is, drawn rather than written: a speaker with sound coming
+    // out of it while the phrase plays, a button light pulsing when it is the
+    // player's turn, a red cross when a note was wrong. The words "listen",
+    // "your turn" and "wrong!" are what this replaces - the panel has room for
+    // one picture, not a sentence, and the picture is faster to read.
     const bool myTurn = phase_ == Phase::Wait;
     const float beat = 0.5f + 0.5f * sinf(t_ * 6.0f);
-    // Both states are bright: "listen" was a mid grey, which is the one thing
-    // that vanishes on this panel when the toy is held slightly off-axis.
-    const uint16_t turnColour = mistakeLeft_ > 0.0f
-                                    ? kMistakeColour
-                                    : (myTurn
-                                           ? gfx::rgb565(170, static_cast<uint8_t>(235 + 20 * beat), 180)
-                                           : kHudDim);
-    const char* status = mistakeLeft_ > 0.0f ? "wrong!" : (myTurn ? "your turn" : "listen");
-    gfx::drawTextCentred(c, status, 64, 146, turnColour, 1);
+    const uint16_t turnColour =
+        mistakeLeft_ > 0.0f
+            ? kMistakeColour
+            : (myTurn ? gfx::rgb565(170, static_cast<uint8_t>(235 + 20 * beat), 180) : kHudDim);
+    // The bar breathes on the same beat the old word "your turn" did, so a
+    // panel that is waiting on the player is never a still picture.
     const int16_t pulse = static_cast<int16_t>(4 + 10 * beat);
     c.rect(static_cast<int16_t>(64 - pulse), 142, static_cast<int16_t>(2 * pulse), 2, turnColour);
-    snprintf(buf, sizeof buf, "%u notes", static_cast<unsigned>(length_));
-    gfx::drawText(c, buf, 4, 4, kHudDim, 1);
+    if (mistakeLeft_ > 0.0f) {
+      gfx::hud::cross(c, 64, 152, 5, kMistakeColour);
+    } else if (myTurn) {
+      gfx::hud::buttonLight(c, 64, 152, 3, beat, turnColour);
+    } else {
+      gfx::hud::speaker(c, 59, 152, 5, kHudInk);
+    }
   }
 
   bool finished() const override { return finished_; }
@@ -932,6 +965,7 @@ class WhiskerReflex final : public Minigame {
     score_ = 0;
     hits_ = 0;
     misses_ = 0;
+    streak_ = 0;
     finished_ = false;
     target_ = 0;
     since_ = kFirstGap;
@@ -973,10 +1007,12 @@ class WhiskerReflex final : public Minigame {
         const float speed = 1.0f - since_ / kWindow;
         score_ += 20 + static_cast<uint32_t>(10.0f * (speed < 0.0f ? 0.0f : speed));
         ++hits_;
+        ++streak_;
         flash_ = 0.25f;
         hit_ = true;
       } else {
         ++misses_;
+        streak_ = 0;
         flash_ = 0.25f;
         hit_ = false;
       }
@@ -985,6 +1021,7 @@ class WhiskerReflex final : public Minigame {
     }
     if (since_ >= kWindow) {   // too slow: the whisker drops
       ++misses_;
+      streak_ = 0;
       flash_ = 0.25f;
       hit_ = false;
       endCue();
@@ -1013,7 +1050,6 @@ class WhiskerReflex final : public Minigame {
     // left. The glowing one is the cue.
     const int16_t cx[4] = {64, 108, 64, 20};
     const int16_t cy[4] = {40, 80, 120, 80};
-    const char* const names[4] = {"up", "right", "down", "left"};
     for (uint8_t i = 0; i < 4; ++i) {
       const bool on = target_ == static_cast<int8_t>(i + 1);
       const uint16_t col = on ? lit : dim;
@@ -1026,23 +1062,29 @@ class WhiskerReflex final : public Minigame {
       c.line(64, 80, bx, by, col);
       c.circle(bx, by, on ? 8 : 5, col);
       if (on) c.circle(bx, by, 3, kHudInk);
-      // Labels go above the top bulb and below the other three. Beside them
-      // does not fit: "right" is 25 px wide and the bulb is 16 px from the edge,
-      // so it was drawn two pixels off the panel.
-      const int16_t ly = static_cast<int16_t>(i == 0 ? cy[i] - 16 : cy[i] + 11);
-      gfx::drawTextCentred(c, names[i], cx[i], ly, on ? lit : dim, 1);
+      // A chevron pointing the way the whisker answers, just beyond the bulb
+      // it belongs to. The words "up", "right", "down", "left" used to sit
+      // here: they were 25 px wide on a 16 px margin and the picture already
+      // says which way it points.
+      const int16_t ax[4] = {64, 121, 64, 7};
+      const int16_t ay[4] = {24, 80, 132, 80};
+      gfx::hud::arrow(c, ax[i], ay[i], i, 4, on ? lit : dim);
     }
     (void)ink;
 
-    char buf[24];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
-    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
-    snprintf(buf, sizeof buf, "%u hit  %u miss", static_cast<unsigned>(hits_),
-             static_cast<unsigned>(misses_));
-    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10,
-                         flash_ > 0.0f ? (hit_ ? kHudGood : kHudBad) : kHudDim, 1);
+    gfx::hud::score(c, score_, 3, 2);
+    gfx::hud::clock(c, timeLeft_, kSeconds, 125, 2, 2);
+    // Instead of a "N hit M miss" tally: the streak. A flame and its count,
+    // bottom centre, which is where the player is already looking after a cue.
+    if (streak_ >= 2) {
+      char buf[10];
+      snprintf(buf, sizeof buf, "x%u", static_cast<unsigned>(streak_));
+      const int16_t w = gfx::textWidth(buf, 2);
+      const int16_t left = static_cast<int16_t>(64 - (w + 14) / 2);
+      gfx::hud::flame(c, static_cast<int16_t>(left + 5), 156, 13,
+                      streak_ >= 6 ? gfx::hud::kRed : gfx::hud::kGold);
+      gfx::drawText(c, buf, static_cast<int16_t>(left + 13), 148, kHudAccent, 2);
+    }
 
     // How long is left to answer. Without it the player has no idea whether the
     // whisker is about to drop, and a game of pure guesswork about timing is
@@ -1105,6 +1147,7 @@ class WhiskerReflex final : public Minigame {
   uint32_t score_ = 0;
   uint16_t hits_ = 0;
   uint16_t misses_ = 0;
+  uint16_t streak_ = 0;
   bool finished_ = false;
   int8_t target_ = 0;
   float t_ = 0.0f;        // run clock, for the breathing and the quiver
@@ -1216,14 +1259,19 @@ class MazeRunner final : public Minigame {
     c.circle(static_cast<int16_t>(rx - 4), static_cast<int16_t>(ry - 4), 2, coat);
     c.circle(static_cast<int16_t>(rx + 4), static_cast<int16_t>(ry - 4), 2, coat);
 
-    char buf[24];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
-    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
-    if (flash_ > 0.0f) gfx::drawTextCentred(c, "wall!", 64, 10, kHudBad, 1);
-    snprintf(buf, sizeof buf, "maze %u", static_cast<unsigned>(mazes_ + 1));
-    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 10, kHudDim, 1);
+    gfx::hud::score(c, score_, 3, 2);
+    gfx::hud::clock(c, timeLeft_, kSeconds, 125, 2, 2);
+    // A blocked push is a red burst between the two read-outs. It used to be
+    // the word "wall!", which is a word to read in the middle of a maze.
+    if (flash_ > 0.0f) gfx::hud::star(c, 64, 11, 6, kHudBad);
+    // The maze count is a flag and a number on the bottom strip, the way a
+    // stage counter is drawn - not the sentence "maze 2".
+    char buf[8];
+    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(mazes_ + 1));
+    const int16_t w = static_cast<int16_t>(12 + gfx::textWidth(buf, 1));
+    const int16_t fx = static_cast<int16_t>(64 - w / 2);
+    gfx::hud::flag(c, fx, 147, 11);
+    gfx::drawText(c, buf, static_cast<int16_t>(fx + 12), 150, kHudDim, 1);
   }
 
   bool finished() const override { return finished_; }
@@ -1497,19 +1545,18 @@ class CheeseSnake final : public Minigame {
       }
     }
 
-    char buf[24];
-    snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(score_));
-    gfx::drawText(c, buf, 4, 2, kHudInk, 2);
-    snprintf(buf, sizeof buf, "%us", static_cast<unsigned>(timeLeft_ + 0.5f));
-    gfx::drawText(c, buf, gfx::kPanelWidth - 20, 4, kHudInk, 1);
-    // Pink alone was easy to miss on the moving field. Put a short, high
-    // contrast cue between the HUD and grid when a bite cuts the tail, so the
-    // player can connect the flash to the lost length.
+    gfx::hud::score(c, score_, 3, 2);
+    gfx::hud::clock(c, timeLeft_, kSeconds, 125, 2, 2);
+    // Pink alone was easy to miss on the moving field. A red cross between the
+    // HUD and the grid is the cue that a bite cut the tail - it was the word
+    // "NIP!", and a picture in the same place says it faster.
     if (nipped_ > 0.0f) {
-      gfx::drawTextCentred(c, "NIP!", 64, 10, kHudBad, 1);
+      gfx::hud::cross(c, 64, 12, 4, kHudBad);
     }
-    snprintf(buf, sizeof buf, "length %u", static_cast<unsigned>(length_));
-    gfx::drawTextCentred(c, buf, 64, gfx::kPanelHeight - 9, kHudDim, 1);
+    // The snake's length, drawn as itself: one dot per segment, the way the
+    // animal is already drawn on the grid, instead of "length 7".
+    const int16_t lx = static_cast<int16_t>(64 - static_cast<int16_t>(length_) * 2);
+    gfx::hud::pips(c, lx, 152, length_, length_, gfx::hud::kGreen, 4, 2);
   }
 
   bool finished() const override { return finished_; }

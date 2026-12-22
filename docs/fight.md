@@ -33,7 +33,9 @@ The toy has a stick and one button, so everything is on those:
 
 The smack fires from the same button on purpose: the toy does not have a second
 one, and a special that needs a rare input is a special nobody finds. When the
-meter fills, the next press is the big one, and the HUD says `ready!`.
+meter fills, the next press is the big one, and the HUD says so as a picture: a
+gold fist at the left of the meter and the bar's frame flashing (the words
+`smack` and `ready!` were what it said before).
 
 Back is only offered outside a round, because left is how you walk in a fight —
 a held-left back would quit every time you retreated.
@@ -329,10 +331,16 @@ most eleven hits in ten seconds and could never break.
 | 9+ | 3 | kept |
 | wrecked (15 punches) | **none** | **none** |
 
-Panel B says it in words - "N sweets if you stop", "N hit M miss", "break it and
-lose it" - because a health bar on its own does not say what it is for. The
-counter and the "if you stop" promise come from the same `sweetsFor()` table the
-payout uses, so the screen cannot promise a tier the payout will not pay.
+Panel B says what is at stake as pictures. Across the top: a little cabinet and
+its bar (the cabinet is the label - the word `machine` used to do that job), and
+the draining hourglass with the clock, the same two pieces of furniture every
+minigame has. Below them **three sockets**: one sweet for each sweet the timed
+hits are worth right now, dark while it is not earned, popping when it is.
+Under the sockets, the timed hits as nine pips (nine is all three sweets), so
+the row fills as the sockets do. The sockets and the pips both come from the
+same `sweetsFor()` table the payout uses, so the screen cannot promise a tier
+the payout will not pay. A tally of misses is gone: the arena flashes the miss
+on the frame it happens, which is when the player needs to see it.
 
 ### The candy row and the finish scene
 
@@ -371,9 +379,10 @@ guard (`widestText == "3 SWEETS!"`, nothing clipped), checks the row follows
 afterwards - and for the blast counts the amber pixels in the middle of the
 panel: **18 before, thousands at the bloom** (`boom > before + 500`).
 
-Panel B gets the same verdict in the same words ("3 sweets!" / "for your rat",
-or "it blew up!" / "no sweets" / "no coins"), so the two panels do not tell
-different stories on the way to the result screen.
+Panel B gets the same verdict in the same words ("3 SWEETS!" / "for your rat",
+or "it blew up!" / "no sweets"), so the two panels do not tell different stories
+on the way to the result screen - and its three sockets are lit to `candy_`, so
+the count is a picture there too.
 
 ### Can a hand actually hit it?
 
