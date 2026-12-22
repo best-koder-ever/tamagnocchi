@@ -254,6 +254,38 @@ bool driveTo(App& app, const char* screen) {
     }
     return true;
   }
+  if (std::strcmp(screen, "fightfinish") == 0) {
+    // The finish scene of the candy machine: win the fight, tap the green nine
+    // times for the top tier, then let the whistle go and stop two seconds into
+    // the celebration, with the row of sweets landed and the caption up.
+    press(app);
+    move(app, 10);
+    press(app);
+    tama::Input start;
+    start.pressed = true;
+    app.tick(kDt, start);
+    for (int i = 0; i < 4000 && app.fight().phase() == tama::app::FightPhase::Fight; ++i) {
+      tama::Input in;
+      if (app.fight().demoInput(in)) {
+        app.tick(kDt, in);
+      } else {
+        in.button = true;
+        app.tick(kDt, in);
+      }
+    }
+    for (int i = 0; i < 20; ++i) app.tick(kDt, tama::Input{});
+    app.tick(kDt, start);   // the win -> the machine
+    // kDt is a sixtieth of a second here, so the twelve seconds are 720 frames.
+    for (int i = 0; i < 60 * 12 && app.fight().candyWon() == 0; ++i) {
+      tama::Input in;
+      const float m = app.fight().bonusMarker();
+      in.pressed = fabsf(m - 0.5f) < 0.05f;
+      in.button = in.pressed;
+      app.tick(kDt, in);
+    }
+    for (int i = 0; i < 60 * 2; ++i) app.tick(kDt, tama::Input{});
+    return true;
+  }
   if (std::strcmp(screen, "music") == 0) {
     // The card is not available to the simulator, so give the player a track list
     // and answer its load request the way main.cpp does - the screen is then the

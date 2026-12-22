@@ -100,6 +100,27 @@ void star(gfx::Canvas& c, int16_t cx, int16_t cy, int16_t r, uint16_t colour) {
              static_cast<int16_t>(cy - r), colour);
 }
 
+// The three bright colours the shelves and the candy counter use.
+const uint16_t kSweetColours[3] = {kAccent, kGood, kPoster2};
+
+// A wrapped sweet: a round body with a twisted wrapper end either side and one
+// white shine. `s` scales it - 1 is the 10 px icon on the candy row, 2 the big
+// ones in the finish scene.
+void wrappedSweet(gfx::Canvas& c, int16_t x, int16_t y, uint16_t col, float s) {
+  const int16_t r = static_cast<int16_t>(2.6f * s + 0.5f);
+  const int16_t tail = static_cast<int16_t>(2.2f * s + 0.5f);
+  // the wrapper ends, behind the body
+  c.triangle(static_cast<int16_t>(x - r - tail), y, static_cast<int16_t>(x - r + 1),
+             static_cast<int16_t>(y - r), static_cast<int16_t>(x - r + 1),
+             static_cast<int16_t>(y + r), col);
+  c.triangle(static_cast<int16_t>(x + r + tail), y, static_cast<int16_t>(x + r - 1),
+             static_cast<int16_t>(y - r), static_cast<int16_t>(x + r - 1),
+             static_cast<int16_t>(y + r), col);
+  c.ellipse(x, y, static_cast<int16_t>(r + 1), static_cast<int16_t>(r + 1), kOutline);
+  c.ellipse(x, y, r, r, col);
+  c.pixel(static_cast<int16_t>(x - r / 2), static_cast<int16_t>(y - r / 2), gfx::kWhite);
+}
+
 uint16_t healthColour(int health) {
   return health > 55 ? kGood : (health > 25 ? kWarn : kInk);
 }
@@ -126,6 +147,15 @@ void bar(gfx::Canvas& c, int16_t x, int16_t y, int16_t w, int16_t h, float fract
 void centred(gfx::Canvas& c, const char* text, int16_t cx, int16_t y, uint16_t colour,
              uint8_t scale) {
   gfx::drawTextCentred(c, text, cx, y, colour, scale);
+}
+
+// The same, outlined: over the arena the background is a picture, not a flat
+// colour, and an unoutlined word over the machine or a wall band is the
+// "just about legible" failure these panels punish.
+void centredOutline(gfx::Canvas& c, const char* text, int16_t cx, int16_t y, uint16_t colour,
+                    uint8_t scale) {
+  gfx::drawTextOutlined(c, text, static_cast<int16_t>(cx - gfx::textWidth(text, scale) / 2), y,
+                        colour, kBg, scale);
 }
 
 }  // namespace
@@ -711,6 +741,7 @@ void Fight::startBonus() {
   machineShake_ = 0.0f;
   sisBonusPunch_ = 0.0f;
   foeBonusPunch_ = kFoeBonusPunch;
+  sweetFlash_ = 0.0f;
   punchCooldown_ = 0.0f;
   mark_ = 0.5f;
   markDir_ = 1.0f;
@@ -741,6 +772,7 @@ void Fight::tickBonus(const Input& in, float dt) {
   if (sisBonusPunch_ > 0.0f) sisBonusPunch_ -= dt;
   if (foeBonusPunch_ > 0.0f) foeBonusPunch_ -= dt;
   if (machineShake_ > 0.0f) machineShake_ -= dt;
+  if (sweetFlash_ > 0.0f) sweetFlash_ -= dt;
   if (punchCooldown_ > 0.0f) punchCooldown_ -= dt;
 
   const bool live = bonusLeft_ > 0.0f && !machineBroke_;
@@ -768,8 +800,15 @@ void Fight::tickBonus(const Input& in, float dt) {
     queued_ = Sfx::Punch;
     const bool green = fabsf(seen - 0.5f) < kBonusGreen;
     if (green) {
+      const uint8_t before = sweetsFor(bonusHits_);
       ++bonusHits_;
       machineShake_ = 0.18f;
+      // A sweet is one timed hit too far for the row at the top: it pops, with
+      // the coin noise, so the reward lands on the frame it is earned.
+      if (sweetsFor(bonusHits_) > before) {
+        sweetFlash_ = 0.45f;
+        queued_ = Sfx::Coin;
+      }
     } else {
       // A punch that lands on the cabinet instead of the sweet spot: no sweet,
       // and the word says why, because "nothing happened" reads as a bug. It
@@ -792,6 +831,11 @@ void Fight::tickBonus(const Input& in, float dt) {
       machineBroke_ = true;
       machineShake_ = 0.6f;
       queued_ = Sfx::Bonk;
+      // The tenth second comes now rather than whenever the clock would have
+      // run out: the cabinet has gone, and the explosion is the finish scene.
+      // (Before, a wreck mid-stage left the player watching a dead machine for
+      // the rest of the ten seconds.)
+      bonusLeft_ = 0.0f;
     }
   }
 
@@ -818,6 +862,8 @@ void Fight::tickBonus(const Input& in, float dt) {
     candy_ = machineBroke_ ? 0 : sweetsFor(bonusHits_);
   }
 }
+
+uint8_t Fight::candySoFar() const { return sweetsFor(bonusHits_); }
 
 void Fight::update(const Input& in, float dt) {
   if (dt > 0.1f) dt = 0.1f;
@@ -951,6 +997,9 @@ const char* Fight::hint() const {
     case FightPhase::Lost:
       return "next time!";
     case FightPhase::Bonus:
+      // Once the tenth second is up the finish scene is playing and there is
+      // nothing to press: the payout screen follows on its own.
+      if (bonusLeft_ <= 0.0f) return "";
       return phaseTime_ < 4.0f ? "press on green" : "";
   }
   return "";
@@ -1035,7 +1084,6 @@ void Fight::drawBonus(gfx::Canvas& c) const {
   // Four shelves of sweets, each a coloured blob. The rows thin out as the
   // machine is emptied, which is the only progress the player can see while
   // playing rather than reading a bar.
-  const uint16_t sweetColours[3] = {kAccent, kGood, kPoster2};
   const uint16_t taken =
         static_cast<uint16_t>(kMachineHealth - machineHealth_) * 4u / kMachineHealth;
   for (uint8_t row = 0; row < 4; ++row) {
@@ -1044,7 +1092,7 @@ void Fight::drawBonus(gfx::Canvas& c) const {
     if (shelfGone) continue;
     c.rect(gx + 1, static_cast<int16_t>(sy + 4), gw - 2, 1, kInk);
     for (uint8_t i = 0; i < 5; ++i) {
-      const uint16_t col = sweetColours[(row + i) % 3];
+      const uint16_t col = kSweetColours[(row + i) % 3];
       c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 1, col);
       c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 2, col);
       c.circle(static_cast<int16_t>(gx + 3 + i * 4), sy, 1, kInk);
@@ -1064,10 +1112,21 @@ void Fight::drawBonus(gfx::Canvas& c) const {
   c.rect(mx + 6, my + 76, 22, 3, kBg);                             // the mouth, and only
                                                                    // this is dark
 
-  // A broken machine leans over its own front and stops pretending.
+  // A wrecked cabinet: the glass is out of the frame - a dark hole with the
+  // last shards still stuck in it - and a crack chevrons down the front. It
+  // stops pretending to be a machine.
   if (machineBroke_) {
-    c.line(mx + 2, my + 14, mx + 30, my + 56, kWarn);
-    c.line(mx + 30, my + 14, mx + 2, my + 56, kWarn);
+    c.rect(gx, gy, gw, gh, kBg);
+    c.frameRect(gx, gy, gw, gh, kWarn);
+    c.triangle(gx + 1, gy + 1, gx + 8, gy + 1, gx + 1, gy + 10, kPoster2);
+    c.triangle(gx + gw - 1, gy + gh - 1, gx + gw - 8, gy + gh - 1, gx + gw - 1, gy + gh - 10,
+               kPoster2);
+    c.line(mx + 4, my + 10, mx + 14, my + 24, kInk);
+    c.line(mx + 14, my + 24, mx + 6, my + 38, kInk);
+    c.line(mx + 6, my + 38, mx + 15, my + 54, kInk);
+    c.line(mx + 15, my + 54, mx + 9, my + 70, kInk);
+    // the flap hangs open
+    c.rect(mx + 4, my + 78, 26, 4, kWarn);
   }
 
   // Hers on the left, his on the right, both facing the machine.
@@ -1093,56 +1152,39 @@ void Fight::drawBonus(gfx::Canvas& c) const {
   foe.squash = foeBonusPunch_ > 0.0f ? 1.15f : 1.0f;
   drawCalvin(c, foe);
 
-  // The machine's health, at the top, because it is the only thing being hit.
-  bar(c, 20, 3, 88, 6, machineHealth_ / static_cast<float>(kMachineHealth),
-      machineHealth_ > 20 ? kGood : kWarn);
-
-  // Seconds left, in the same well as the fight's clock so the two stages read
-  // the same way.
-  char clock[8];
-  const unsigned secs = bonusLeft_ > 0.0f ? static_cast<unsigned>(bonusLeft_ + 0.99f) : 0u;
-  snprintf(clock, sizeof clock, "%02u", secs);
-  gfx::drawTextOutlined(c, clock, static_cast<int16_t>(64 - gfx::textWidth(clock, 2) / 2), 12,
-                        secs <= 3u ? kWarn : kInk, kBg, 2);
-
-  // The payoff, during the hold after the tenth second: sweets on their way out,
-  // or the machine coming apart. Both are drawn from the clock the stage is
-  // counting down, so they animate without any extra state.
   if (bonusLeft_ <= 0.0f) {
-    const float t = -bonusLeft_;
-    if (machineBroke_) {
-      // A burst: eight spikes out of the middle of the cabinet, growing and then
-      // fading by shrinking the ones that go furthest.
-      const int16_t bx = 64;
-      const int16_t by = kGroundY - kMachineH / 2;
-      for (uint8_t i = 0; i < 8; ++i) {
-        const float a = static_cast<float>(i) * 6.2831853f / 8.0f + t * 2.0f;
-        const float reach = 8.0f + t * 26.0f;
-        c.line(bx, by, static_cast<int16_t>(bx + cosf(a) * reach),
-               static_cast<int16_t>(by + sinf(a) * reach), i & 1 ? kWarn : kAccent);
-      }
-      c.circle(bx, by, static_cast<int16_t>(6 + t * 4.0f), kWarn);
-      c.circle(bx, by, static_cast<int16_t>(3 + t * 2.0f), kInk);
-    } else {
-      for (uint8_t i = 0; i < candy_; ++i) {
-        // Each sweet leaves the flap a moment after the one before it.
-        const float born = t - static_cast<float>(i) * 0.22f;
-        if (born < 0.0f) continue;
-        const int16_t cx2 = static_cast<int16_t>(mx + 10 + i * 6);
-        const int16_t cy2 = static_cast<int16_t>(kGroundY - 14 - sinf(born * 9.0f - 1.4f) * 10.0f -
-                                                 born * 6.0f);
-        const uint16_t col = sweetColours[i % 3];
-        c.circle(cx2, cy2, 3, col);
-        c.rect(static_cast<int16_t>(cx2 - 1), static_cast<int16_t>(cy2 - 1), 2, 1, kInk);
-      }
-    }
-  }
+    // The finish scene has the panel to itself: no clock, no track, no health
+    // bar - the game is over and this is what came out of it.
+    drawBonusFinish(c, -bonusLeft_);
+  } else {
+    // The machine's health, at the top, because it is the only thing being hit.
+    bar(c, 20, 3, 88, 6, machineHealth_ / static_cast<float>(kMachineHealth),
+        machineHealth_ > 20 ? kGood : kWarn);
 
-  // The timing track: the same shape as Beat Drop's, because it is the same
-  // idea and a player who has played that one should not have to learn it twice.
-  // The green is drawn exactly where it scores - kBonusGreen either side of the
-  // middle - rather than as a decoration that pays out for missing it.
-  {
+    // Seconds left, in the same well as the fight's clock so the two stages read
+    // the same way.
+    char clock[8];
+    const unsigned secs = static_cast<unsigned>(bonusLeft_ + 0.99f);
+    snprintf(clock, sizeof clock, "%02u", secs);
+    gfx::drawTextOutlined(c, clock, static_cast<int16_t>(64 - gfx::textWidth(clock, 2) / 2), 12,
+                          secs <= 3u ? kWarn : kInk, kBg, 2);
+
+    // The sweets in hand, in a row at the top right: one wrapped candy for each
+    // sweet the timed hits so far would pay (sweetsFor, the same table the
+    // payout uses, so the row cannot lie). The newest one pops for a moment when
+    // it is earned.
+    const uint8_t onCourse = candySoFar();
+    for (uint8_t i = 0; i < onCourse; ++i) {
+      const bool newest = i + 1 == onCourse && sweetFlash_ > 0.0f;
+      const float s = newest ? 1.0f + sweetFlash_ * 1.1f : 1.0f;
+      wrappedSweet(c, static_cast<int16_t>(119 - i * 13), 18, kSweetColours[i % 3], s);
+    }
+
+    // The timing track: the same shape as Beat Drop's, because it is the same
+    // idea and a player who has played that one should not have to learn it
+    // twice. The green is drawn exactly where it scores - kBonusGreen either
+    // side of the middle - rather than as a decoration that pays out for
+    // missing it.
     const int16_t tx = 20;
     const int16_t tw = 88;
     const int16_t ty = 32;
@@ -1170,6 +1212,127 @@ void Fight::drawBonus(gfx::Canvas& c) const {
     // way, so a word at x = 0 pokes off the edge six times and the text guard
     // counts every one of them.
     x = keepOnPanel(x, w.text, 1);
+  }
+}
+
+// The finish scene: the kBonusHold seconds after the tenth second, when the
+// player finds out what the machine gave them. `t` counts up from 0 and is just
+// -bonusLeft_, so it cannot get out of step with the stage. Two stories: the
+// sweets come out of the flap; or the cabinet came apart and nobody gets any.
+void Fight::drawBonusFinish(gfx::Canvas& c, float t) const {
+  const int16_t bx = 64;
+  const int16_t by = static_cast<int16_t>(kGroundY - kMachineH / 2);
+
+  if (machineBroke_) {
+    // --- the wreck ---------------------------------------------------------
+    // One white impact frame, then a fireball blooms out of the cabinet, goes
+    // from white through amber and red, and shrinks away; a ring of dots
+    // shockwaves out across the floor; bits of cabinet fly on arcs and land;
+    // smoke climbs off the wreck.
+    if (t < 0.07f) {
+      c.fill(gfx::rgb565(255, 250, 232));
+      return;
+    }
+    const float bloom = t < 0.40f ? t / 0.40f : 1.0f;
+    const float fade = t < 0.40f ? 1.0f : (t < 1.05f ? 1.0f - (t - 0.40f) / 0.65f : 0.0f);
+    if (fade > 0.0f) {
+      const float rOut = (30.0f + 30.0f * bloom) * (0.30f + 0.70f * fade);
+      const uint16_t outer = t < 0.55f ? kWarn : gfx::rgb565(255, 120, 96);
+      // The spikes first, so the ball sits on them: twelve of them, alternate
+      // long and short, turning as the ball dies.
+      for (uint8_t i = 0; i < 12; ++i) {
+        const float a = static_cast<float>(i) * 0.5235988f + t * 1.6f;
+        const float reach = rOut * (i & 1 ? 1.0f : 1.55f) + 8.0f;
+        c.line(bx, by, static_cast<int16_t>(bx + cosf(a) * reach),
+               static_cast<int16_t>(by + sinf(a) * reach), outer);
+      }
+      c.circle(bx, by, static_cast<int16_t>(rOut), outer);
+      c.circle(bx, by, static_cast<int16_t>(rOut * 0.64f), kAccent);
+      c.circle(bx, by, static_cast<int16_t>(rOut * 0.30f * fade + 1.0f), gfx::kWhite);
+    }
+    // The shockwave: a ring of dots racing out over the floor and up the wall.
+    if (t < 0.55f) {
+      const float rr = 14.0f + t * 170.0f;
+      for (uint8_t i = 0; i < 24; ++i) {
+        const float a = static_cast<float>(i) * 0.2617994f;
+        c.rect(static_cast<int16_t>(bx + cosf(a) * rr),
+               static_cast<int16_t>(by + sinf(a) * rr * 0.85f), 2, 2, i & 1 ? kInk : kWarn);
+      }
+    }
+    // Fourteen bits of cabinet, each on its own ballistic arc. The angle and
+    // speed come from the bit's index, not from the RNG, so the burst is the
+    // same every time and a test can look for it.
+    const uint16_t bits[5] = {kPoster, kInk, kAccent, kPoster2, kWarn};
+    for (uint8_t i = 0; i < 14; ++i) {
+      const float a = -3.14159f + (static_cast<float>(i) + 0.5f) * 0.2244f;   // up and out
+      const float sp = 74.0f + static_cast<float>((i * 37) % 70);
+      float px = bx + cosf(a) * sp * t;
+      float py = by + sinf(a) * sp * t + 150.0f * t * t;
+      const int16_t floorY = static_cast<int16_t>(kGroundY - 2 - (i % 3));
+      if (py > floorY) py = floorY;
+      if (py < 1.0f) continue;
+      const int16_t sz = t < 0.7f ? 3 : 2;
+      c.rect(static_cast<int16_t>(px), static_cast<int16_t>(py), sz, sz, bits[i % 5]);
+    }
+    // Smoke, once the ball has gone: three puffs climbing off the wreck.
+    if (t > 0.40f) {
+      const float u = t - 0.40f;
+      for (uint8_t i = 0; i < 3; ++i) {
+        const int16_t sx = static_cast<int16_t>(bx - 12 + i * 12 + sinf(u * 3.0f + i) * 3.0f);
+        const int16_t sy = static_cast<int16_t>(by - 8.0f - u * 17.0f - i * 5.0f);
+        const int16_t rr = static_cast<int16_t>(5.0f + u * 4.5f);
+        c.circle(sx, sy, static_cast<int16_t>(rr + 1), kOutline);
+        c.circle(sx, sy, rr, kDim);
+      }
+    }
+    // The verdict, once the blast has cleared: in the top band, over the sky,
+    // which is the one part of the panel the wreck does not reach.
+    if (t > 1.00f) centredOutline(c, "WRECKED!", 64, 5, kWarn, 2);
+    if (t > 1.25f) {
+      centredOutline(c, "no sweets", 64, 24, kInk, 1);
+      centredOutline(c, "no coins", 64, 33, kDim, 1);
+    }
+    return;
+  }
+
+  // --- the sweets ----------------------------------------------------------
+  // Each sweet leaves the flap a beat after the one before it, arcs up and
+  // settles into a row across the middle; then the caption lands and a few
+  // sparkles circle the row.
+  const uint8_t n = candy_;
+  const int16_t rowY = 34;   // in the sky band, above the machine
+  bool landed = true;
+  for (uint8_t i = 0; i < n; ++i) {
+    const float t0 = 0.15f + static_cast<float>(i) * 0.26f;
+    if (t < t0) {
+      landed = false;
+      continue;
+    }
+    const float u = t - t0;
+    const float p = u < 0.55f ? u / 0.55f : 1.0f;
+    if (p < 1.0f) landed = false;
+    const float laneX = 64.0f + (static_cast<float>(i) - (n - 1) * 0.5f) * 26.0f;
+    const float x = 64.0f + (laneX - 64.0f) * p;
+    // Up and over in an arc, then a small bounce as it settles.
+    const float bounce =
+        p >= 1.0f ? fabsf(sinf((u - 0.55f) * 9.0f)) * 4.0f * expf(-(u - 0.55f) * 4.0f) : 0.0f;
+    const float y =
+        124.0f + (rowY - 124.0f) * p - 34.0f * sinf(p * 3.14159f) - bounce;
+    wrappedSweet(c, static_cast<int16_t>(x), static_cast<int16_t>(y), kSweetColours[i % 3],
+                 1.9f);
+  }
+  if (landed && n > 0) {
+    for (uint8_t i = 0; i < 5; ++i) {
+      const float a = t * 2.0f + static_cast<float>(i) * 1.2566f;
+      const int16_t sx = static_cast<int16_t>(64.0f + cosf(a) * 44.0f);
+      const int16_t sy = static_cast<int16_t>(rowY + sinf(a) * 16.0f);
+      star(c, sx, sy, 3, i & 1 ? kInk : kAccent);
+    }
+    char buf[24];
+    snprintf(buf, sizeof buf, "%u SWEET%s!", static_cast<unsigned>(n), n == 1 ? "" : "S");
+    centredOutline(c, buf, 64, 5, kAccent, 2);
+  } else if (landed) {
+    centredOutline(c, "no sweets", 64, 5, kDim, 2);
   }
 }
 
@@ -1390,6 +1553,7 @@ uint32_t Fight::hudSignature() const {
   mix(foeBolt_ > 0.0f ? 1u : 0u);
   mix(endedOnClock_ ? 1u : 0u);
   mix(machineHealth_);
+  mix(candy_);
   mix(static_cast<uint32_t>(bonusLeft_ + 0.99f));
   mix(machineBroke_ ? 1u : 0u);
   mix(bonusHits_);
@@ -1412,6 +1576,20 @@ void Fight::drawHud(gfx::Canvas& c) const {
       centred(c, "it blew up!", 64, 48, kWarn, 2);
       centred(c, "no sweets", 64, 66, kDim, 2);
       centred(c, "no coins", 64, 82, kDim, 2);
+    } else if (bonusLeft_ <= 0.0f) {
+      // The whistle has gone: this is the payout, in the same words the result
+      // screen will use in a moment, so the two are not telling different
+      // stories.
+      char won[24];
+      if (candy_ > 0) {
+        snprintf(won, sizeof won, "%u sweet%s!", static_cast<unsigned>(candy_),
+                 candy_ == 1 ? "" : "s");
+        centred(c, won, 64, 48, kAccent, 2);
+        centred(c, "for your rat", 64, 70, kInk, 1);
+      } else {
+        centred(c, "no sweets", 64, 48, kDim, 2);
+        centred(c, "next time!", 64, 70, kDim, 1);
+      }
     } else {
       // What stopping now would be worth: the same table the payout uses.
       const uint8_t onCourse = sweetsFor(bonusHits_);

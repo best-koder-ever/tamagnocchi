@@ -334,6 +334,47 @@ lose it" - because a health bar on its own does not say what it is for. The
 counter and the "if you stop" promise come from the same `sweetsFor()` table the
 payout uses, so the screen cannot promise a tier the payout will not pay.
 
+### The candy row and the finish scene
+
+**While playing**, panel A carries the sweets in hand: up to **three wrapped
+candies in a row at the top right** (x = 119, 106, 93 at y = 18, clear of the
+two-digit clock at x 53-75). The count is `Fight::candySoFar()` = `sweetsFor(timed
+hits)`, the same table that pays out, so the row cannot show a sweet the payout
+will not give. The newest one pops for 0.45 s when it is earned (`sweetFlash_`)
+and a `Coin` plays over the punch.
+
+**After the tenth second** the panel belongs to the finish scene (`kBonusHold`
+= 2.6 s; it was 1.1 s and the result screen followed so fast the win was gone
+before it read as anything). The clock, the track and the health bar are hidden
+and the top band, over the sky, carries the caption in outlined text - amber for
+a win, amber-red for a wreck:
+
+- **Win.** Each sweet leaves the flap a beat after the one before it (0.26 s
+  apart), arcs up out of the machine and settles into a row at the top
+  (y = 34), bouncing twice as it lands; then `3 SWEETS!` appears above it
+  (y = 5) and five stars orbit the row. With no timed hits the caption says
+  `no sweets`.
+- **Wreck.** The cabinet came apart and the blast plays: one white impact frame,
+  then a fireball that blooms and cools (white core → amber → red, twelve spikes
+  turning as it dies), a ring of 24 dots shockwaving out, fourteen bits of
+  cabinet on ballistic arcs that land on the floor, and three smoke puffs
+  climbing off the wreck; then `WRECKED!`, `no sweets`, `no coins`.
+  The angles and speeds come from each bit's **index**, not the RNG, so the
+  burst is the same every time.
+- A break now ends the stage **at once**: `machineHealth_ == 0` sets
+  `bonusLeft_ = 0` so the blast *is* the finish scene. Before, a wreck in the
+  first seconds left the player watching a dead cabinet until the clock ran out.
+
+The number: `testTheCandyFinishIsShown` reads the caption back off the text
+guard (`widestText == "3 SWEETS!"`, nothing clipped), checks the row follows
+0-1-2-3 hit by hit, checks the scene is still up two seconds in and finished
+afterwards - and for the blast counts the amber pixels in the middle of the
+panel: **18 before, thousands at the bloom** (`boom > before + 500`).
+
+Panel B gets the same verdict in the same words ("3 sweets!" / "for your rat",
+or "it blew up!" / "no sweets" / "no coins"), so the two panels do not tell
+different stories on the way to the result screen.
+
 ### Can a hand actually hit it?
 
 `tools/play.sh --bonus` asks that, with six player models over eight seeds - and

@@ -52,6 +52,7 @@ SCENES = {
     "fightround": "fightround",
     "fightwon": "fightwon",
     "fightbonus": "fightbonus",
+    "fightfinish": "fightfinish",
     "tiles": "tiles",
 }
 

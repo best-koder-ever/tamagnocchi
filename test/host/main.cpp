@@ -4142,9 +4142,126 @@ void testTheBonusStage() {
     fight.startBonus();
     for (int i = 0; i < 30 * 9; ++i) fight.update(Input{}, 1.0f / 30.0f);
     check(!fight.bonusFinished(), "still going at nine seconds");
+    // Ten seconds of play, then the finish scene is held for kBonusHold so the
+    // player sees what came out of the machine before the result screen.
     for (int i = 0; i < 30 * 3; ++i) fight.update(Input{}, 1.0f / 30.0f);
-    check(fight.bonusFinished(), "and finished by twelve");
+    check(!fight.bonusFinished(), "and the finish scene is still on screen at twelve");
+    for (int i = 0; i < 30 * 3; ++i) fight.update(Input{}, 1.0f / 30.0f);
+    check(fight.bonusFinished(), "then finished by fifteen");
   }
+}
+
+// "you should see a big candy at the top ... for each candy ... and a better
+// finish screen when the user won some candy for 2-3 seconds so it is not just
+// skipped. also better explosion animation if the user hits the candy machine
+// too much."
+//
+// Three things, each with a number: the candy row is driven by the same table
+// the payout uses; the finish scene stays up for kBonusHold and says what was
+// won (read back off the text guard); and the blast really puts a fireball on
+// the panel - counted in pixels, because "an explosion happened" is otherwise a
+// matter of opinion.
+void testTheCandyFinishIsShown() {
+  section("fight: the candy row keeps score, and the finish scene says what you won");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::app::kSweetsForOne;
+  using tama::app::kSweetsForTwo;
+  using tama::app::kSweetsForThree;
+  using tama::Input;
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  // --- the candy row follows the payout table, hit by hit ---
+  Fight fight;
+  fight.begin(7);
+  Input start;
+  start.pressed = true;
+  fight.update(start, 1.0f / 30.0f);
+  fight.startBonus();
+  check(fight.candySoFar() == 0, "the candy row starts empty");
+
+  bool rowFollowed = true;
+  int hits = 0;
+  for (; hits < kSweetsForThree; ) {
+    if (!tapWhile(fight, true)) break;
+    ++hits;
+    const uint8_t want = hits >= kSweetsForThree  ? 3
+                         : hits >= kSweetsForTwo   ? 2
+                         : hits >= kSweetsForOne   ? 1
+                                                   : 0;
+    if (fight.candySoFar() != want) rowFollowed = false;
+  }
+  check(hits == kSweetsForThree, "nine timed punches land on it");
+  check(rowFollowed, "and the row fills 0-1-2-3 on the same table the payout uses");
+  check(fight.candySoFar() == 3, "three sweets in the row after nine");
+  check(fight.machineHealth() > 0, "with the machine still standing");
+
+  // --- the finish scene holds, and says what was won ---
+  int guard = 0;
+  while (fight.candyWon() == 0 && guard++ < 30 * 15) fight.update(Input{}, 1.0f / 30.0f);
+  check(fight.phase() == FightPhase::Bonus, "the whistle goes and the finish scene starts");
+  check(!fight.bonusFinished(), "the stage is not over yet");
+  check(fight.candyWon() == 3, "three sweets are banked at the whistle");
+  for (int i = 0; i < 30 * 2; ++i) fight.update(Input{}, 1.0f / 30.0f);
+  check(!fight.bonusFinished(), "two seconds into the finish scene it is still up");
+
+  tama::gfx::resetTextGuard();
+  c.fill(0);
+  fight.drawArena(c);
+  const tama::gfx::TextGuard& g = tama::gfx::textGuard();
+  char msg[160];
+  std::snprintf(msg, sizeof msg, "the finish scene says what was won (\"%s\")", g.widestText);
+  check(std::strcmp(g.widestText, "3 SWEETS!") == 0, msg);
+  check(g.clipped == 0, "and nothing is clipped off the panel");
+  for (int i = 0; i < 30 * 2; ++i) fight.update(Input{}, 1.0f / 30.0f);
+  check(fight.bonusFinished(), "then the payout screen follows");
+
+  // --- the explosion is drawn, and it is big ---
+  Fight wreck;
+  wreck.begin(7);
+  wreck.update(start, 1.0f / 30.0f);
+  wreck.startBonus();
+  const auto accentPixels = [&]() {
+    int n = 0;
+    for (int16_t y = 60; y < 130; ++y) {
+      for (int16_t x = 24; x < 104; ++x) {
+        // kAccent, the amber the fireball's inner ball is drawn in (it is a
+        // file-local colour in fight.cpp, so the value is spelled out here).
+        if (buf[y * tama::gfx::kPanelWidth + x] == tama::gfx::rgb565(255, 214, 110)) ++n;
+      }
+    }
+    return n;
+  };
+  // The "before" picture: a few punches into a stage that is still being played.
+  for (int i = 0; i < 6; ++i) {
+    Input in;
+    in.pressed = (i % 2) == 0;
+    in.button = in.pressed;
+    wreck.update(in, 1.0f / 30.0f);
+  }
+  c.fill(0);
+  wreck.drawArena(c);
+  const int before = accentPixels();
+  for (int i = 0; i < 30 * 13 && !wreck.machineBroke(); ++i) {
+    Input in;
+    in.pressed = (i % 2) == 0;
+    in.button = in.pressed;
+    wreck.update(in, 1.0f / 30.0f);
+  }
+  check(wreck.machineBroke(), "mashing wrecks the cabinet");
+  check(!wreck.bonusFinished(), "and the blast starts the moment it breaks");
+  // A fifth of a second in: the fireball is out and its inner ball is the
+  // amber accent colour.
+  for (int i = 0; i < 6; ++i) wreck.update(Input{}, 1.0f / 30.0f);
+  c.fill(0);
+  wreck.drawArena(c);
+  const int boom = accentPixels();
+  std::snprintf(msg, sizeof msg, "the blast fills the middle of the panel (%d px, was %d)", boom,
+                before);
+  check(boom > before + 500, msg);
 }
 
 void testTheBonusStageIsTimed() {
@@ -6126,6 +6243,7 @@ int main() {
   testBreakingTheMachineCostsTheLot();
   testTheClockIsACountdown();
   testBeingHitShowsOnHer();
+  testTheCandyFinishIsShown();
   testCalvinPunchesBack();
   testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();

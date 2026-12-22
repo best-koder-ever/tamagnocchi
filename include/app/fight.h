@@ -104,9 +104,11 @@ constexpr uint8_t kStars = 5;
 // The bonus stage: ten seconds of two children versus a vending machine.
 // Only her punches take its health down; his are for the noise.
 constexpr float kBonusSeconds = 10.0f;
-// How long after the tenth second the scene is held so the explosion, or the
-// machine still standing, is seen before the payout screen appears.
-constexpr float kBonusHold = 1.1f;
+// How long after the tenth second the finish scene is held: sweets flying out
+// of the flap and settling into a row with the count, or the machine coming
+// apart. The payout screen used to follow 1.1 s after the whistle, which read as
+// the result being skipped; 2.6 s is long enough to see what was won.
+constexpr float kBonusHold = 2.6f;
 // Where they stand and how big they are, published because the bonus stage has to
 // promise the machine is taller than Aurora and that is a testable number.
 constexpr int16_t kGroundY = 140;      // the floor both stages happen on
@@ -186,6 +188,9 @@ class Fight {
   uint8_t bonusHits() const { return bonusHits_; }
   uint8_t bonusMisses() const { return bonusMisses_; }
   uint8_t candyWon() const { return candy_; }
+  // What the candy row at the top of the arena is showing right now: the sweets
+  // the timed hits so far would pay, on the same table as the payout.
+  uint8_t candySoFar() const;
   bool machineBroke() const { return machineBroke_; }
   // True once the ten seconds and the hold have run: the app pays out then.
   bool bonusFinished() const { return bonusLeft_ <= -kBonusHold; }
@@ -242,6 +247,8 @@ class Fight {
   void comicWord(float x, float y);
   void tickBonus(const Input& in, float dt);
   void drawBonus(gfx::Canvas& c) const;
+  // The finish scene after the whistle, driven by t = -bonusLeft_ (0..kBonusHold).
+  void drawBonusFinish(gfx::Canvas& c, float t) const;
   void tickFoe(float dt);
   void tickEffects(float dt);
   uint32_t rand();
@@ -290,6 +297,7 @@ class Fight {
   uint8_t machineHealth_ = kMachineHealth;
   float sisBonusPunch_ = 0.0f;   // her arm, in the bonus
   float foeBonusPunch_ = 0.0f;   // his arm
+  float sweetFlash_ = 0.0f;      // the newest candy on the row pops for this long
   float machineShake_ = 0.0f;
   uint8_t candy_ = 0;
   bool machineBroke_ = false;
