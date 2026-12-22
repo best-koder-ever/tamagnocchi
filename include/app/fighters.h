@@ -88,17 +88,18 @@ constexpr uint16_t kOutline = gfx::rgb565(38, 30, 46);   // the ink every body p
 constexpr uint16_t kBlush = gfx::rgb565(255, 150, 170);
 constexpr uint16_t kAuroraEye = gfx::rgb565(74, 52, 46);
 
-// Calvin is drawn from his photo: tan skin, a dark-brown crop with a floppy
-// fringe brushed across his forehead, brown eyes, and the white shorts he is
-// wearing. His own palette, a shade deeper than his sister's - the same family of
-// browns and warm skin, not the same swatch.
-constexpr uint16_t kCalvinSkin = gfx::rgb565(226, 156, 112);
-constexpr uint16_t kCalvinSkinShade = gfx::rgb565(190, 122, 84);
+// Calvin is drawn from his photo: a dark-brown crop with a floppy fringe brushed
+// across his forehead, brown eyes, and the white shorts he is wearing. Skin is
+// his sister's (kSkin), not the tan in the photo - that read too dark on the
+// panel. His palette shares her family of browns rather than one swatch.
+// Same skin as his sister (kSkin), by request: the tan in his photo read too
+// dark on the panel.
+constexpr uint16_t kCalvinSkin = gfx::rgb565(240, 198, 176);
+constexpr uint16_t kCalvinSkinShade = gfx::rgb565(214, 164, 142);
 constexpr uint16_t kCalvinHair = gfx::rgb565(136, 88, 58);
 constexpr uint16_t kCalvinHairLit = gfx::rgb565(184, 128, 80);
 constexpr uint16_t kCalvinEye = gfx::rgb565(74, 44, 30);
 constexpr uint16_t kCalvinShorts = gfx::rgb565(232, 230, 236);
-constexpr uint16_t kCalvinBlush = gfx::rgb565(208, 116, 88);
 
 }  // namespace app
 }  // namespace tama

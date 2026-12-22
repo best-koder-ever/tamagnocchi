@@ -183,14 +183,13 @@ replay a match exactly.
 Both children are drawn to look like the kids in their photos, in the same
 manga-style primitives as before — the drawing style is the game's, the faces
 and hair are theirs. Brother and sister share a family of **browns and warm
-skin** rather than one swatch: his hair `136/88/58`, hers `146/104/78`; his
-skin `226/156/112`, hers `240/198/176` (the brother is the tanner one).
+skin**: his hair `136/88/58`, hers `146/104/78`; both have the same skin
+(`240/198/176` — Calvin's photo tan was tried first and read too dark on the
+panel, so he took his sister's).
 
-**Calvin:** **tan skin** (`kCalvinSkin`, sampled off the picture and lifted for
-the panel, which loses mid-tones), a **dark-brown short crop with a floppy
-fringe brushed across his forehead**, brown eyes and no shirt, in the white
-shorts he is wearing there. His palette is his own (`kCalvin*` in
-`fighters.h`).
+**Calvin:** **dark-brown short crop with a floppy fringe brushed across his
+forehead**, brown eyes and no shirt, in the white shorts he is wearing there.
+His palette is his own (`kCalvin*` in `fighters.h`), the skin shared.
 
 The hair is the part that had to change shape, not just colour. The old haircut
 was a soft cap plus three tufts and a cowlick, and read as a different child. It

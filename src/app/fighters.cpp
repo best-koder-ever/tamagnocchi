@@ -313,8 +313,8 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
       break;
   }
   // cheeks: two blush dots, low and wide. Children have them; adults do not.
-  c.rect(r16(X(-hr * 0.78f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kCalvinBlush);
-  c.rect(r16(X(hr * 0.55f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kCalvinBlush);
+  c.rect(r16(X(-hr * 0.78f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
+  c.rect(r16(X(hr * 0.55f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
 }
 
 void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
