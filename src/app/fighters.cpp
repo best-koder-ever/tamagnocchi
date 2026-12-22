@@ -167,10 +167,29 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
   part(c, cx, up(15.5f), 6.4f * hs * S, 5.0f * vs * S, kShirt);
   c.hLine(r16(cx - 4.4f * hs * S), r16(up(14.0f)), r16(8.8f * hs * S), gfx::kWhite);
 
-  // Arms out when he is laughing at her or terrified.
+  // The back arm: down, or flailing when he is laughing at her or terrified.
   const float armUp = (pose.mood == Foe::Shocked || pose.mood == Foe::Laugh) ? 6.0f : 0.0f;
   limb(c, X(-4.8f * S), up(18.0f), X(-6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
-  limb(c, X(4.8f * S), up(18.0f), X(6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
+
+  // The leading arm is the punch, and it has three shapes because for a long
+  // while his attack only moved a health bar on the other panel: cocked up and
+  // out during the wind-up (the HM! is over it), then a rubber arm thrown
+  // straight out with a fist on the end, then back to his side.
+  if (pose.punchReach > 0) {
+    const float reach = static_cast<float>(pose.punchReach);
+    const float hx = X((6.0f + reach) * S);
+    const float hy = up(17.5f - reach * 0.12f);
+    limb(c, X(4.8f * S), up(18.0f), hx, hy, 1.1f * S, kSkin);
+    const float fist = (1.7f + reach * 0.09f) * S;
+    part(c, hx, hy, fist, fist, kSkin);
+  } else if (pose.windup) {
+    // Up and out, clear of the head so it reads at a glance: this is the only
+    // warning the swing gets, and a wind-up nobody can see is a tax.
+    limb(c, X(4.8f * S), up(18.0f), X(10.5f * S), up(29.0f), 1.1f * S, kSkin);
+    part(c, X(11.0f * S), up(30.0f), 2.0f * S, 2.0f * S, kSkin);
+  } else {
+    limb(c, X(4.8f * S), up(18.0f), X(6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
+  }
 
   // Head. Bigger than a grown-up's, which is the single thing that makes a figure
   // read as a child rather than as a small adult.
@@ -351,6 +370,29 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
       c.line(r16(X(ex - er)), r16(ey - er * 1.1f), r16(X(ex + er)), r16(ey - er * 1.6f), kOutline);
       frown(c, cx, headY + hr * 0.62f, hr * 0.5f);
       break;
+    case Sis::Furious: {
+      // He has hit her twice. Eyes squeezed narrow, brows in a hard V, teeth
+      // bared, the red anger mark on her temple and two puffs of steam - the
+      // face a big sister makes when her little brother gets lucky.
+      mangaEye(c, X(-ex), ey, er, f * 0.5f, outward, true);
+      mangaEye(c, X(ex), ey, er, f * 0.5f, outward, true);
+      c.line(r16(X(-ex - er * 1.1f)), r16(ey - er * 1.9f), r16(X(-ex + er * 0.5f)),
+             r16(ey - er * 1.0f), kOutline);
+      c.line(r16(X(ex + er * 1.1f)), r16(ey - er * 1.9f), r16(X(ex - er * 0.5f)),
+             r16(ey - er * 1.0f), kOutline);
+      part(c, cx + f * hr * 0.05f, headY + hr * 0.74f, hr * 0.5f, hr * 0.3f,
+           gfx::rgb565(146, 46, 62));
+      c.hLine(r16(cx + f * hr * 0.05f - hr * 0.36f), r16(headY + hr * 0.62f), r16(hr * 0.72f),
+              gfx::kWhite);
+      const uint16_t angerRed = gfx::rgb565(255, 96, 96);
+      const float vx = X(hr * 1.05f);
+      const float vy = headY - hr * 0.72f;
+      c.line(r16(vx - 3.0f * S), r16(vy), r16(vx + 3.0f * S), r16(vy), angerRed);
+      c.line(r16(vx), r16(vy - 3.0f * S), r16(vx), r16(vy + 3.0f * S), angerRed);
+      part(c, X(-hr * 0.75f), headY - hr * 1.2f, 1.7f * S, 1.4f * S, gfx::kWhite);
+      part(c, X(hr * 0.5f), headY - hr * 1.32f, 1.3f * S, 1.1f * S, gfx::kWhite);
+      break;
+    }
     case Sis::Focused:
     default:
       mangaEye(c, X(-ex), ey, er, f * 0.7f, outward, false);

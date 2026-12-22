@@ -43,11 +43,13 @@ enum class Foe : uint8_t {
 };
 
 // Aurora's own expressions, which only panel B's portrait really shows.
+// Annoyed is one hit from her brother; Furious is two inside the anger window.
 enum class Sis : uint8_t {
   Focused,
   Yell,
   Smug,
   Annoyed,
+  Furious,
 };
 
 // Title -> Fight -> Won -> Bonus -> (the app pays out and leaves). A loss skips
@@ -67,6 +69,14 @@ constexpr float kBoltSeconds = 3.2f;
 // the leap: he springs clear, and from then on he is fair game.
 constexpr float kBoltGrace = 0.5f;
 constexpr float kFoeTiredSeconds = 0.8f;  // out of puff once he is caught
+// The swing, as the player sees it. The arm is at full stretch on the frame the
+// wind-up ends - the same frame the blow lands - and snaps back over this long.
+// Without it his whole attack was a health bar moving on the other panel.
+constexpr float kFoeSwing = 0.22f;
+// One hit from him is Annoyed. A second inside this window is Furious: the
+// red-hot face, the anger mark and the steam. It decays on its own.
+constexpr uint8_t kSisHitsToFury = 2;
+constexpr float kSisRageSeconds = 1.8f;
 
 // A round is about two thirds landing punches and one third chasing him, so this
 // is set from the measured rate rather than from the old trade-blows estimate: at
@@ -202,6 +212,11 @@ class Fight {
   // the player has to chase him down, and a punch that lands while he is bolting
   // ends it. Both facts are visible here so the tests can hold them.
   bool foeBolting() const { return foeBolt_ > 0.0f; }
+  // His attack, as a test can see it: the telegraph, the arm coming out, and
+  // how many hits of his she is currently angry about.
+  bool foeSwinging() const { return foeSwing_ > 0.0f; }
+  bool foeWindingUp() const { return foeWindup_ > 0.0f; }
+  uint8_t sisHitsTaken() const { return sisHitsTaken_; }
   float foePosition() const { return foeX_; }
   float sisPosition() const { return sisX_; }
   float foeStamina() const { return foeTired_; }
@@ -219,6 +234,11 @@ class Fight {
   void startRound();
   void punch(bool special);
   void hitFoe(uint8_t damage, float push);
+  // The one place that decides what it looks like when he lands one.
+  void takeSisHit(uint8_t damage, float wordX, float wordY);
+  // Focused, Annoyed or Furious, from how many of his hits she is still cross
+  // about. Every place that would otherwise write Sis::Focused asks this.
+  Sis rageMood() const;
   void comicWord(float x, float y);
   void tickBonus(const Input& in, float dt);
   void drawBonus(gfx::Canvas& c) const;
@@ -242,6 +262,8 @@ class Fight {
   float sisHurtFlash_ = 0.0f;
   uint8_t sisHealth_ = 240;
   Sis sisMood_ = Sis::Focused;
+  uint8_t sisHitsTaken_ = 0;    // his hits since she last calmed down
+  float sisRage_ = 0.0f;        // seconds of being cross left
 
   // Calvin.
   float foeX_ = 92.0f;
@@ -260,6 +282,7 @@ class Fight {
   float foeSwipe_ = 0.0f;       // cooldown on his flail
   float foeAttackCool_ = 0.0f;  // seconds before he may wind up another swing
   float foeWindup_ = 0.0f;      // >0: feet planted, the swing lands when this hits 0
+  float foeSwing_ = 0.0f;       // >0: the arm is out, counting down from kFoeSwing
   uint16_t swings_ = 0;         // swings he has thrown this round
   bool endedOnClock_ = false;   // the round ran out rather than ending in a knockout
   // The bonus stage.

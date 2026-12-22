@@ -51,6 +51,10 @@ struct CalvinPose {
   float headScale = 1.0f;   // 1 = normal, 1.6 = a head full of surprise
   float squash = 1.0f;      // >1 = squashed flat, <1 = stretched tall
   int8_t lean = 0;
+  // The punch: 0 = arm at his side, 1..14 = a rubber arm thrown out in front of
+  // him with a fist on the end. `windup` is the cocked-back telegraph.
+  int8_t punchReach = 0;
+  bool windup = false;
   bool midAir = false;
   bool lyingDown = false;   // flat on his back, for the fly-back
   float scale = 1.0f;       // 1 = 34 px tall; the arena uses 1.3, a portrait 1.9

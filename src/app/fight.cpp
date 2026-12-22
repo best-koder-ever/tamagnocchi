@@ -174,6 +174,9 @@ void Fight::begin(uint32_t seed) {
   foeTaunt_ = 0.0f;
   foeDecision_ = 0.6f;
   foeWindup_ = 0.0f;
+  foeSwing_ = 0.0f;
+  sisHitsTaken_ = 0;
+  sisRage_ = 0.0f;
   // Long enough that he is not already winding up as the round starts: the first
   // swing should be a reaction to the fight, not a greeting.
   foeAttackCool_ = 1.5f;
@@ -204,6 +207,10 @@ void Fight::startRound() {
   foeMood_ = Foe::Smirk;
   sisMood_ = Sis::Focused;
   foeDecision_ = 0.7f;
+  foeWindup_ = 0.0f;
+  foeSwing_ = 0.0f;
+  sisHitsTaken_ = 0;
+  sisRage_ = 0.0f;
 }
 
 void Fight::comicWord(float x, float y) {
@@ -224,6 +231,9 @@ void Fight::punch(bool special) {
   sisPunchTime_ = kPunchWindow;
   punchCooldown_ = special ? 0.5f : kPunchCooldown;
   sisMood_ = special ? Sis::Yell : (inRange ? Sis::Focused : Sis::Annoyed);
+  // A punch does not wipe the scowl off her face: while she is still cross about
+  // his hit, that is the face - except for the yell of the big smack itself.
+  if (sisRage_ > 0.0f && sisMood_ != Sis::Yell) sisMood_ = rageMood();
 
   if (special) {
     flash_ = 0.16f;
@@ -285,10 +295,11 @@ void Fight::hitFoe(uint8_t damage, float push) {
     }
     foeStun_ = 0.34f;
     foeSquash_ = 1.35f;
-    // Being punched cancels the swing he was winding up. Otherwise he stands
-    // there being hit and then throws it anyway, which reads as him ignoring
-    // the player entirely.
+    // Being punched cancels the swing he was winding up - and the arm he has
+    // already thrown out: otherwise he stands there being hit and finishes the
+    // punch anyway, which reads as him ignoring the player entirely.
     foeWindup_ = 0.0f;
+    foeSwing_ = 0.0f;
     // The face is the joke: always the most extreme reaction, never a small wince.
     foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
   } else if (damage >= kSpecialDamage) {
@@ -373,6 +384,34 @@ void Fight::tickEffects(float dt) {
   if (flash_ > 0.0f) flash_ -= dt;
   if (shake_ > 0.0f) shake_ -= dt * 24.0f;
   if (sisHurtFlash_ > 0.0f) sisHurtFlash_ -= dt;
+  // The cross fades on its own, so a player who peeks at her face after the
+  // round sees the ordinary one again.
+  if (phase_ == FightPhase::Fight && sisRage_ > 0.0f) {
+    sisRage_ -= dt;
+    if (sisRage_ <= 0.0f) {
+      sisRage_ = 0.0f;
+      sisHitsTaken_ = 0;
+      if (sisMood_ == Sis::Annoyed || sisMood_ == Sis::Furious) sisMood_ = Sis::Focused;
+    }
+  }
+}
+
+// The one place that decides what it looks like when Calvin lands one: her
+// health, the white impact, the comic word, and - the point of this - how cross
+// she is. One hit is Annoyed; a second inside kSisRageSeconds is Furious.
+void Fight::takeSisHit(uint8_t damage, float wordX, float wordY) {
+  sisHealth_ = static_cast<uint8_t>(sisHealth_ > damage ? sisHealth_ - damage : 0);
+  sisHurtFlash_ = 0.25f;
+  ++sisHitsTaken_;
+  sisRage_ = kSisRageSeconds;
+  sisMood_ = rageMood();
+  comicWord(wordX, wordY);
+  queued_ = Sfx::Bonk;
+}
+
+Sis Fight::rageMood() const {
+  if (sisRage_ <= 0.0f) return Sis::Focused;
+  return sisHitsTaken_ >= kSisHitsToFury ? Sis::Furious : Sis::Annoyed;
 }
 
 void Fight::tickFoe(float dt) {
@@ -386,6 +425,9 @@ void Fight::tickFoe(float dt) {
   // then never threw a single swing at a player who did not punch - which is
   // exactly the case the patience rule was written for.
   foeAttackCool_ -= dt;
+  // The arm coming back in. Decremented here, with the other clocks, so it runs
+  // down while he is stunned, bolting or anything else.
+  if (foeSwing_ > 0.0f) foeSwing_ -= dt;
   if (foeStun_ > 0.0f) {
     foeVx_ *= (1.0f - dt * 6.0f);
     foeStun_ -= dt;
@@ -498,12 +540,10 @@ void Fight::tickFoe(float dt) {
     const bool springingClear = foeBolt_ > kBoltSeconds - kBoltGrace;
     if (!springingClear && foeSwipe_ <= 0.0f && fabsf(foeX_ - sisX_) < 24.0f &&
         sisHealth_ > 0) {
-      sisHealth_ =
-          static_cast<uint8_t>(sisHealth_ > kFoeSwipeDamage ? sisHealth_ - kFoeSwipeDamage : 0);
-      sisHurtFlash_ = 0.2f;
-      sisMood_ = Sis::Annoyed;
-      comicWord(sisX_ + 4.0f, 88.0f);
-      queued_ = Sfx::Bonk;
+      takeSisHit(kFoeSwipeDamage, sisX_ + 4.0f, 88.0f);
+      // The swipe is a punch too: the arm is out, so the hit that costs her five
+      // is the same hit the player sees.
+      foeSwing_ = kFoeSwing;
       foeSwipe_ = 0.9f;
     }
 
@@ -560,14 +600,12 @@ void Fight::tickFoe(float dt) {
     foeMood_ = Foe::Smirk;
     if (foeWindup_ <= 0.0f) {
       ++swings_;
+      // The blow and the picture are the same instant: the arm is at full
+      // stretch from here, hit or miss, for kFoeSwing.
+      foeSwing_ = kFoeSwing;
       const float reach = foeX_ - sisX_;
       if (fabsf(reach) < kFoeReach && range01() < 0.6f) {
-        sisHealth_ =
-            static_cast<uint8_t>(sisHealth_ > kFoeHitDamage ? sisHealth_ - kFoeHitDamage : 0);
-        sisHurtFlash_ = 0.25f;
-        sisMood_ = Sis::Annoyed;
-        comicWord(sisX_ + 6.0f, 92.0f);
-        queued_ = Sfx::Bonk;
+        takeSisHit(kFoeHitDamage, sisX_ + 6.0f, 92.0f);
         // ...and then he gets out of range. Standing still after landing one is
         // what made him lose every exchange: she answered on the same beat.
         foeVx_ = (foeX_ >= sisX_ ? 1.0f : -1.0f) * kFoeWalkSpeed * 1.8f;
@@ -830,7 +868,7 @@ void Fight::update(const Input& in, float dt) {
   if (punchCooldown_ > 0.0f) punchCooldown_ -= dt;
   if (sisPunchTime_ > 0.0f) {
     sisPunchTime_ -= dt;
-    if (sisPunchTime_ <= 0.0f) sisMood_ = Sis::Focused;
+    if (sisPunchTime_ <= 0.0f) sisMood_ = rageMood();
   }
 
   // Walk. No jump and no duck: up and down on this stick did nothing the player
@@ -1223,10 +1261,23 @@ void Fight::drawArena(gfx::Canvas& c) const {
   foe.squash = foeSquash_;
   foe.midAir = foeY_ > 1.0f;
   foe.lyingDown = phase_ == FightPhase::Won;
-  foe.lean = static_cast<int8_t>(foeVx_ * 0.04f);
   // He looks at her, always: a brother who faced away while being punched would
   // read as a bug in the hit test.
   foe.facing = foeX_ >= sisX_ ? -1 : 1;
+  // The punch, as a pose: the arm is cocked back for the wind-up, then at full
+  // stretch on the frame the blow lands (foeSwing_ counts down from 1 to 0), and
+  // he leans into it. Before this his attack was invisible - the health bar
+  // moved on the far panel and the drawing never changed.
+  foe.windup = foeWindup_ > 0.0f && phase_ == FightPhase::Fight;
+  if (foeSwing_ > 0.0f && phase_ == FightPhase::Fight) {
+    const float t = foeSwing_ / kFoeSwing;   // 1 at the blow, 0 when it is over
+    foe.punchReach = static_cast<int8_t>(2.0f + 12.0f * sinf(t * 1.5707963f));
+  }
+  {
+    int8_t lean = static_cast<int8_t>(foeVx_ * 0.04f);
+    if (foe.punchReach > 0) lean = static_cast<int8_t>(lean + (foe.facing > 0 ? 1 : -1));
+    foe.lean = lean;
+  }
   drawCalvin(c, foe);
 
   // When he lands one, it has to show on her. `sisHurtFlash_` was set on every

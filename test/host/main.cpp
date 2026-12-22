@@ -3636,6 +3636,76 @@ void testARoundIsARound() {
 // The rule worth keeping is the one the eye is applying: a drawn character has no
 // pixels that touch nothing. Aurora keeps one, at the tip of a lash, which is a
 // line rather than a speck.
+// "Calvin does not hit back, you never see him punching" - and the health bar was
+// the only thing moving. His swing was a wind-up clock and a damage roll with no
+// drawing attached to either: the wind-up had no pose and the blow had no arm. And
+// when he did land one, Aurora looked annoyed for a moment and then went back to
+// an ordinary face while he kept hitting her.
+//
+// What this holds: every hit he lands puts the face on the panel (Annoyed on the
+// first, Furious on the second inside the window), his swing is a visible state
+// for the frames the blow is real, and the count of those frames is not zero.
+void testCalvinPunchesBack() {
+  section("fight: he swings back and she gets angrier every time he lands one");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::app::Sis;
+  using tama::Input;
+
+  bool anyWindup = false;
+  bool anySwing = false;
+  bool firstWasAnnoyed = false;
+  bool everFurious = false;
+  bool furiousAfterSecond = false;
+  int seedsWithSwing = 0;
+  int seedsWithFurious = 0;
+
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    int hits = 0;
+    bool sawSwing = false;
+    bool sawFurious = false;
+    for (int i = 0; i < 30 * 120 && fight.phase() == FightPhase::Fight; ++i) {
+      const uint8_t healthBefore = fight.sisHealth();
+      Input in;
+      if (!fight.demoInput(in)) break;
+      fight.update(in, 1.0f / 30.0f);
+      if (fight.foeWindingUp()) anyWindup = true;
+      if (fight.foeSwinging()) {
+        anySwing = true;
+        sawSwing = true;
+      }
+      if (fight.sisHealth() < healthBefore) {
+        ++hits;
+        if (hits == 1) {
+          if (fight.sisMood() == Sis::Annoyed) firstWasAnnoyed = true;
+        } else if (fight.sisMood() == Sis::Furious) {
+          furiousAfterSecond = true;
+        }
+      }
+      if (fight.sisMood() == Sis::Furious) {
+        everFurious = true;
+        sawFurious = true;
+      }
+    }
+    if (sawSwing) ++seedsWithSwing;
+    if (sawFurious) ++seedsWithFurious;
+  }
+
+  check(anyWindup, "he winds up before he swings");
+  check(anySwing, "and the arm comes out when the blow lands");
+  check(seedsWithSwing == 6, "every seed shows the swing, not just one lucky round");
+  check(firstWasAnnoyed, "the first hit he lands turns her Annoyed");
+  check(everFurious, "a second hit inside the window turns her Furious");
+  check(furiousAfterSecond, "and it is his second hit that does it, not the clock");
+  check(seedsWithFurious == 6, "she loses her temper in every seed");
+}
+
 void testNoLoosePixelsOnTheFighters() {
   section("fight: nobody is drawn as a cloud of loose pixels");
 
@@ -3672,7 +3742,7 @@ void testNoLoosePixelsOnTheFighters() {
     check(specks() == 0, msg);
   }
 
-  for (int m = 0; m < 4; ++m) {
+  for (int m = 0; m < 5; ++m) {   // Focused, Yell, Smug, Annoyed, Furious
     c.fill(0);
     tama::app::AuroraPose a;
     a.cx = 64;
@@ -3731,12 +3801,12 @@ void testNoLoosePixelsOnTheFighters() {
   }
 
   faces.clear();
-  for (int m = 0; m < 4; ++m) {
+  for (int m = 0; m < 5; ++m) {
     drawAuroraMood(m);
     faces.push_back(std::vector<uint16_t>(buf, buf + tama::gfx::kPanelWidth * tama::gfx::kPanelHeight));
   }
-  for (int i = 0; i < 4; ++i) {
-    for (int j = i + 1; j < 4; ++j) {
+  for (int i = 0; i < 5; ++i) {
+    for (int j = i + 1; j < 5; ++j) {
       int changed = 0;
       for (std::size_t p = 0; p < faces[i].size(); ++p) changed += faces[i][p] != faces[j][p];
       char msg[96];
@@ -3745,6 +3815,39 @@ void testNoLoosePixelsOnTheFighters() {
       check(changed >= 40, msg);
     }
   }
+
+  // And the punch, which is a pose rather than a mood: the wind-up and the arm
+  // thrown out must each put ink where a standing Calvin has none. The arm is
+  // measured in a box in front of him, left of his shoulder, where the ordinary
+  // hanging arm never reaches.
+  auto calvinArm = [&](int8_t reach, bool windup) {
+    c.fill(0);
+    tama::app::CalvinPose k;
+    k.cx = 64;
+    k.feetY = 132;
+    k.scale = 1.3f;
+    k.facing = -1;   // he looks left, as he does when she is on his left
+    k.punchReach = reach;
+    k.windup = windup;
+    tama::app::drawCalvin(c, k);
+    int n = 0;
+    for (int16_t y = 80; y < 126; ++y) {
+      for (int16_t x = 28; x < 54; ++x) {
+        if (buf[y * tama::gfx::kPanelWidth + x] != 0) ++n;
+      }
+    }
+    return n;
+  };
+  const int plain = calvinArm(0, false);
+  const int cocked = calvinArm(0, true);
+  const int thrown = calvinArm(14, false);
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "the wind-up cocks the arm out where he had none (%d, was %d)",
+                cocked, plain);
+  check(cocked > plain + 8, msg);
+  std::snprintf(msg, sizeof msg, "and the punch throws it out in front of him (%d, was %d)",
+                thrown, plain);
+  check(thrown > plain + 40, msg);
 }
 
 void testTheFightSurvivesSillyInput() {
@@ -6023,6 +6126,7 @@ int main() {
   testBreakingTheMachineCostsTheLot();
   testTheClockIsACountdown();
   testBeingHitShowsOnHer();
+  testCalvinPunchesBack();
   testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();

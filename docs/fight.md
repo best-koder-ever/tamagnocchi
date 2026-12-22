@@ -69,6 +69,33 @@ in range to be answered, and he waits for her recovery — he commits while
 `punchCooldown_` is running, and only takes the swing without that opening after
 0.8 s of impatience.
 
+**It is a drawn punch now.** "You never see him punching" was literally true:
+the swing was a wind-up clock and a damage roll with nothing drawn on either end.
+`CalvinPose` has a `punchReach` (1..14) and a `windup` flag, and the drawing has
+three arms — down at his side, cocked up and out beside his head during the
+0.18 s wind-up, and a rubber arm thrown straight out in front of him with a fist
+on the end for the 0.22 s after the blow (`kFoeSwing`, counting down from 1 to 0,
+`reach = 2 + 12·sin(t·π/2)` — full stretch on the frame the blow lands, snapping
+in after). The bolt's swipe through her sets the same timer, so the hit-and-run
+that costs her 5 is a punch the player sees too. Measured on the host: ink in a
+box in front of him where the hanging arm never reaches is **0** standing, **67**
+cocked, **134** thrown. Being punched now cancels a swing already in flight, not
+just the wind-up.
+
+**She gets angrier every time he lands one.** `Sis::Furious` is the fifth face:
+narrow manga eyes, brows in a hard V, bared teeth, the red anger mark on her
+temple and two puffs of steam out of her head. One hit puts her `Annoyed`; a
+second inside `kSisRageSeconds` (1.8 s) turns her `Furious`; the cross decays on
+its own back to `Focused`. Every hit he lands goes through one function,
+`Fight::takeSisHit` — health, flash, comic word and mood — because the swipe and
+the swing used to set it in two places. A punch she throws does not wipe the
+scowl off: while she is still cross, her face stays the rage mood (the big
+smack's `Yell` is the one exception). Measured across twelve seeds of the
+competent player: her two faces split the round about evenly, 300-odd frames of
+Furious and 300-odd of Annoyed, and `testCalvinPunchesBack` holds it — the
+first hit leaves her Annoyed, a second inside the window turns her Furious, and
+the swing is on screen in every one of six seeds.
+
 **Where his damage actually comes from.** A frame trace of twelve rounds split
 his time: **bolting 43%, stunned 25%, out of puff 14%, able to act 13.6%**. Half
 his round is spent running — which is the chase, and wanted — so his offence
@@ -163,6 +190,15 @@ backwards, bounces off the floor once (`Boing`), and the face goes to `Surprised
 or, for the smack, `Shocked` with a sweat bead. While dizzy, five stars orbit his
 head. Comic words (`WHAM!`, `BONK!`, `POW!`, `OOPS!`, `THWAP!`, `BOP!`) float up
 outlined in white so they read over anything.
+
+Aurora's four-plus-one faces are `Focused` (default), `Yell` (the smack), `Smug`
+(title card, victory), `Annoyed` (her whiff, or the first hit he lands) and
+`Furious` (a second hit inside the window). The same face is drawn on panel A and
+in the panel B portrait, and the portrait cache and `hudSignature()` both key off
+the mood, so the panel redraws on the frame it changes.
+
+Serial `s` prints the fight state, including the new bits:
+`FIGHT ... windup=0 swing=1 mood=annoyed/smirk taken=1`.
 
 The winning frame has him on his back with his legs in the air.
 
