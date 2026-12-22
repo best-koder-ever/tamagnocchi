@@ -403,9 +403,10 @@ competent player wins in 27-35 s, spends about 40% of the round chasing, and tak
 - Both of them were redrawn. Calvin was a 1.1-head figure - a baby - with
   shoulders wider than his head; he is 2.8 heads now with the round head, huge
   eyes, blush and soft hair that make a six-year-old, and a much smaller chin.
-  Aurora got long legs (her dress used to hang to her knees), a cropped cyan
-  jacket over the pink dress, slanted manga eyes with lash flicks, and a spiky
-  ponytail thrown the opposite way from her face.
+  Aurora got long legs (her dress used to hang to her knees), a cropped
+  jacket over the pink dress and slanted manga eyes with lash flicks. (The
+  spiky cyan-and-gold build was the first pass; both children have since been
+  redrawn from photos: see "from their photos" in docs/fight.md.)
 - The HUD portraits are head-and-shoulders crops at scale 2 now. They used to be
   whole figures at 1.55 crammed into a 50x52 box, and since Canvas has no
   clipping the shoulders ran down over the health numbers - the contrast guard

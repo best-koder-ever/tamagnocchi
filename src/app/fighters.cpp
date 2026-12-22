@@ -104,7 +104,7 @@ void mangaEye(gfx::Canvas& c, float cx, float cy, float r, float look, float out
               bool narrow) {
   const float ry = narrow ? r * 0.72f : r * 0.95f;
   part(c, cx, cy, r, ry, gfx::kWhite);
-  dot(c, cx + look, cy + ry * 0.1f, r * 0.46f, kOutline);
+  dot(c, cx + look, cy + ry * 0.1f, r * 0.46f, kAuroraEye);
   c.pixel(r16(cx + look - r * 0.2f), r16(cy - ry * 0.35f), gfx::kWhite);
   // upper lid, thicker at the outer corner, and a lash that flicks up and out
   c.line(r16(cx - r * outward), r16(cy - ry * 0.75f), r16(cx + r * outward),
@@ -115,20 +115,32 @@ void mangaEye(gfx::Canvas& c, float cx, float cy, float r, float look, float out
          r16(cy - ry * 0.55f), kOutline);
 }
 
-void spikyPonytail(gfx::Canvas& c, float cx, float headY, float hr, float anim, float f) {
-  // Four sweeps of hair thrown up and back, getting thinner. Sharp tips at the end
-  // are what read as "cool" rather than "soft".
-  const float swish = sinf(anim * 3.0f) * 2.0f;
-  for (int i = 0; i < 4; ++i) {
-    const float t = static_cast<float>(i) / 3.0f;
-    const float len = 13.0f - t * 4.0f;
-    const float bx = cx - f * (hr * 0.55f + t * 2.0f) + f * swish * t;
-    const float by = headY - hr * 0.55f - t * 3.0f;
-    c.triangle(r16(bx - 2.6f), r16(by + 2.0f), r16(bx + 2.6f), r16(by + 2.0f),
-               r16(bx - f * len), r16(by - len * 0.45f), kHairGold);
+// Aurora's hair, from her photo: long and straight. The fall down her back is
+// drawn behind everything (legs, dress, arms); the fringe and the two long locks
+// that come over her shoulders are drawn on top of the head. In head radii, so
+// the arena (S 1.3) and the portrait (S 2.0) get the same haircut.
+void auroraHairFall(gfx::Canvas& c, float cx, float headY, float hr, float anim) {
+  const float sway = sinf(anim * 2.5f) * 1.1f * hr * 0.1f;   // the tips drift a little
+  const float y0 = headY - hr * 0.30f;   // starts up inside the head, which hides it
+  const float y1 = headY + hr * 2.55f;   // tips down at the waist
+  for (float y = y0; y <= y1; y += 1.0f) {
+    const float t = (y - y0) / (y1 - y0);
+    // A little wider than her face, so a rim of hair frames it at the sides,
+    // closing to a soft point at the tips.
+    const float half = hr * (1.16f - 0.14f * t - 0.38f * t * t * t);
+    c.hLine(r16(cx - half + sway * t * t), r16(y), r16(half * 2.0f) + 1, kHairAurora);
   }
-  // the tie
-  part(c, cx - f * hr * 0.75f, headY - hr * 0.5f, 2.0f, 1.6f, kDress);
+}
+
+// One long straight lock of hair, from the temple down over the shoulder to a
+// soft point. Drawn row by row so it tapers; `sway` moves the tip with the walk.
+void hairLock(gfx::Canvas& c, float x, float y0, float y1, float w, float sway,
+              uint16_t colour) {
+  for (float y = y0; y <= y1; y += 1.0f) {
+    const float t = (y - y0) / (y1 - y0);
+    const float half = w * (1.0f - 0.62f * t * t);
+    c.hLine(r16(x + sway * t * t - half), r16(y), r16(half * 2.0f) + 1, colour);
+  }
 }
 
 // Calvin's hair, from his photo: a short dark crop with a floppy fringe brushed
@@ -318,9 +330,8 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
   const float headY = up(40.0f);
   const float hr = 7.8f * S;
 
-  // The ponytail goes behind everything and is thrown the other way from her
-  // face, which is what gives the silhouette some snap.
-  spikyPonytail(c, X(0.0f), headY, hr, pose.anim, -f);
+  // Her hair, from the photo: the long straight fall goes behind everything.
+  auroraHairFall(c, cx, headY, hr, pose.anim);
 
   // Legs and shoes
   // Long legs. The dress used to hang to her knees, which left her with a long
@@ -364,13 +375,38 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
 
   // Head
   part(c, cx, headY, hr, hr * 1.02f, kSkin);
-  dome(c, cx, headY - hr, hr, hr * 0.62f, kHairGold);
-  // side lock on the far side, and a swept fringe over the brow
-  part(c, X(-hr * 0.95f), headY + 1.5f * S, 2.4f * S, 5.6f * S, kHairGold);
-  c.triangle(r16(X(-hr * 0.9f)), r16(headY - hr * 0.75f), r16(X(hr * 0.2f)),
-             r16(headY - hr * 0.85f), r16(X(hr * 0.7f)), r16(headY + hr * 0.05f), kHairGold);
-  c.triangle(r16(X(hr * 0.2f)), r16(headY - hr * 0.85f), r16(X(hr * 0.95f)),
-             r16(headY - hr * 0.5f), r16(X(hr * 0.5f)), r16(headY + hr * 0.1f), kHairGold);
+
+  // Hair on top of it, from her photo: a straight fringe across the forehead to
+  // just above the eyes, the light catching the crown - per column, so the
+  // highlight cannot spill outside the cap - and the two long locks in front of
+  // her shoulders. (The old spiky ponytail was the "cool" version of her; this
+  // is the girl in the picture.)
+  for (float dx = -hr; dx <= hr; dx += 1.0f) {
+    const float u = dx / hr;
+    const float k = 1.0f - u * u;
+    if (k <= 0.0f) continue;
+    const float top = headY - hr * 1.02f * sqrtf(k) * 1.05f;
+    // Straight across the brow in the middle, and the outer columns carry on
+    // down the side of her face to the jaw: the hair frames the face, the way it
+    // does in the photo.
+    float bottom = headY - hr * 0.36f;
+    const float side = fabsf(u);
+    if (side > 0.72f) {
+      const float t = (side - 0.72f) / 0.28f;
+      bottom += (headY + hr * 0.95f - bottom) * t;
+    }
+    if (bottom <= top) continue;
+    c.line(r16(cx + dx), r16(top), r16(cx + dx), r16(bottom), kHairAurora);
+    const float lit = (bottom - top) * 0.34f * k;
+    if (lit >= 1.0f) {
+      c.line(r16(cx + dx), r16(top), r16(cx + dx), r16(top + lit), kHairAuroraLit);
+    }
+  }
+  const float lockSway = sinf(pose.anim * 7.0f) * 1.2f * S;
+  hairLock(c, X(-hr * 0.92f), headY + hr * 0.10f, headY + hr * 2.35f, 1.5f * S, -lockSway,
+           kHairAurora);
+  hairLock(c, X(hr * 0.92f), headY + hr * 0.10f, headY + hr * 2.35f, 1.5f * S, lockSway,
+           kHairAurora);
 
   const float ex = hr * 0.50f;
   const float ey = headY + 1.0f * S;

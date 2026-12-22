@@ -72,21 +72,26 @@ void drawCalvinPortrait(gfx::Canvas& c, int16_t x, int16_t y, Foe mood, float an
 
 // The colours, exposed so the tests can insist that faces stay lighter than the
 // fill behind them and that nothing is drawn in a colour that vanishes.
-constexpr uint16_t kSkin = gfx::rgb565(255, 218, 194);
-constexpr uint16_t kSkinShade = gfx::rgb565(232, 176, 150);
-constexpr uint16_t kHairGold = gfx::rgb565(255, 206, 108);
-constexpr uint16_t kHairGoldLit = gfx::rgb565(255, 238, 178);
-constexpr uint16_t kDress = gfx::rgb565(255, 122, 158);
+// Aurora from her photo: long straight brown hair with a fringe, fair rosy skin,
+// a light-pink top with white trim, and the navy of the backpack straps as her
+// cropped jacket. Her browns sit right next to Calvin's (kCalvinHair) - brother
+// and sister, not two different families.
+constexpr uint16_t kSkin = gfx::rgb565(240, 198, 176);
+constexpr uint16_t kSkinShade = gfx::rgb565(214, 164, 142);
+constexpr uint16_t kHairAurora = gfx::rgb565(146, 104, 78);
+constexpr uint16_t kHairAuroraLit = gfx::rgb565(194, 150, 116);
+constexpr uint16_t kDress = gfx::rgb565(246, 170, 214);
 constexpr uint16_t kDressTrim = gfx::rgb565(255, 236, 244);
 constexpr uint16_t kShoe = gfx::rgb565(230, 232, 245);
-constexpr uint16_t kJacket = gfx::rgb565(120, 214, 255);   // her cropped jacket: the "cool"
+constexpr uint16_t kJacket = gfx::rgb565(72, 76, 114);   // the navy of her backpack straps
 constexpr uint16_t kOutline = gfx::rgb565(38, 30, 46);   // the ink every body part is drawn with
 constexpr uint16_t kBlush = gfx::rgb565(255, 150, 170);
+constexpr uint16_t kAuroraEye = gfx::rgb565(74, 52, 46);
 
 // Calvin is drawn from his photo: tan skin, a dark-brown crop with a floppy
 // fringe brushed across his forehead, brown eyes, and the white shorts he is
-// wearing. His own palette - the two children are not the same colours, and his
-// sister's gold and pink are hers.
+// wearing. His own palette, a shade deeper than his sister's - the same family of
+// browns and warm skin, not the same swatch.
 constexpr uint16_t kCalvinSkin = gfx::rgb565(226, 156, 112);
 constexpr uint16_t kCalvinSkinShade = gfx::rgb565(190, 122, 84);
 constexpr uint16_t kCalvinHair = gfx::rgb565(136, 88, 58);

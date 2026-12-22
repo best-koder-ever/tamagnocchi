@@ -178,13 +178,19 @@ bright pixels in a box round her head before and after his first hit.
 His whole personality is a deterministic function of the seed, so a test can
 replay a match exactly.
 
-## Calvin, from his photo
+## The two of them, from their photos
 
-He is drawn to look like the kid in the photo: **tan skin** (`kCalvinSkin`,
-226/156/112 — sampled off the picture and lifted for the panel, which loses
-mid-tones), a **dark-brown short crop with a floppy fringe brushed across his
-forehead**, brown eyes and no shirt, in the white shorts he is wearing there.
-His palette is his own (`kCalvin*` in `fighters.h`); his sister keeps hers.
+Both children are drawn to look like the kids in their photos, in the same
+manga-style primitives as before — the drawing style is the game's, the faces
+and hair are theirs. Brother and sister share a family of **browns and warm
+skin** rather than one swatch: his hair `136/88/58`, hers `146/104/78`; his
+skin `226/156/112`, hers `240/198/176` (the brother is the tanner one).
+
+**Calvin:** **tan skin** (`kCalvinSkin`, sampled off the picture and lifted for
+the panel, which loses mid-tones), a **dark-brown short crop with a floppy
+fringe brushed across his forehead**, brown eyes and no shirt, in the white
+shorts he is wearing there. His palette is his own (`kCalvin*` in
+`fighters.h`).
 
 The hair is the part that had to change shape, not just colour. The old haircut
 was a soft cap plus three tufts and a cowlick, and read as a different child. It
@@ -198,6 +204,26 @@ haircut. It is also slightly cheaper than what it replaced (4.2 µs vs 5.0 µs a
 draw on the host — the cowlick's `limb()` discs were the expensive part), and
 the four fight goldens were refreshed for it.
 
+**Aurora:** **long straight brown hair with a straight fringe**, fair rosy skin,
+her eyes the brother's brown (`kAuroraEye`), a **light-pink top with white
+trim** (`kDress` 246/170/214 — the photo's ribbed pink) and the **navy of her
+backpack straps** as the cropped jacket (`kJacket` 72/76/114, was cyan).
+
+Her hair is the part that changed shape: the spiky ponytail and swept fringe
+triangles are gone. Three pieces, all in head radii so the arena (S 1.3) and the
+portrait (S 2.0) match:
+- `auroraHairFall` — the long fall down her back, drawn **before** the legs and
+  the dress so it sits behind everything: 1.16 head-radii wide at the top
+  (a rim of hair frames the face) closing to a soft point at the waist, the
+  tips drifting with `pose.anim`.
+- the **fringe** — one per-column fill from the crown to a straight line
+  `headY - 0.36hr` across the brow (just above the eyes, `ey - er·0.95`), with
+  the outer columns (`|u| > 0.72`) carrying on down the side of the face to the
+  jaw, and the lit band on the crown.
+- `hairLock` ×2 — the two long locks **in front of her shoulders**, drawn after
+  the arms and over the dress, tapering to a point at mid-chest.
+
+The manga eyes, the lash flicks, the blush and all five moods are unchanged.
 ## The reactions
 
 Everything is drawn from primitives, not sprite sheets. That is the same choice
