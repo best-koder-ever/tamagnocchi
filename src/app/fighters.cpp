@@ -131,6 +131,38 @@ void spikyPonytail(gfx::Canvas& c, float cx, float headY, float hr, float anim, 
   part(c, cx - f * hr * 0.75f, headY - hr * 0.5f, 2.0f, 1.6f, kDress);
 }
 
+// Calvin's hair, from his photo: a short dark crop with a floppy fringe brushed
+// across his forehead. The front of his head (u*f > 0) carries the hair lower
+// than the back - that sweep is what the old three tufts and the cowlick did not
+// have - and a band of the lighter brown on the crown is the light on top of it.
+// Measured in head radii so the arena (S 1.3) and the portrait (S 2.0) get the
+// same haircut, and per column so the highlight cannot spill outside the cap.
+void calvinHair(gfx::Canvas& c, float cx, float headY, float hw, float hh, float f) {
+  for (float dx = -hw; dx <= hw; dx += 1.0f) {
+    const float u = dx / hw;   // -1..1 across the head, his one side to the other
+    const float k = 1.0f - u * u;
+    if (k <= 0.0f) continue;
+    // Slightly fuller than the skull at the crown: his hair is not combed flat.
+    const float top = headY - hh * sqrtf(k) * (1.0f + 0.16f * k);
+    // The hairline: high at the back of his head, down across the brow at the
+    // front - the fringe is brushed forward and to one side.
+    float bottom = headY - hh * (0.40f - 0.22f * u * f);
+    // ...and the short sides hang down to the temples, at the ear end of the head.
+    const float side = fabsf(u);
+    if (side > 0.70f) {
+      const float t = (side - 0.70f) / 0.30f;
+      bottom += (headY - hh * 0.05f - bottom) * t;
+    }
+    if (bottom <= top) continue;
+    c.line(r16(cx + dx), r16(top), r16(cx + dx), r16(bottom), kCalvinHair);
+    // the crown catches the light: tall in the middle, gone at the sides
+    const float lit = (bottom - top) * 0.42f * k;
+    if (lit >= 1.0f) {
+      c.line(r16(cx + dx), r16(top), r16(cx + dx), r16(top + lit), kCalvinHairLit);
+    }
+  }
+}
+
 }  // namespace
 
 void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
@@ -145,10 +177,10 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
 
   if (pose.lyingDown) {
     // Flat on his back: legs in the air, eyes shut, an arm flung out.
-    part(c, cx, up(4.0f), 10.0f * S, 4.5f * S, kShirt);
-    part(c, X(-f * 12.0f), up(5.0f), 8.0f * S, 7.0f * S, kSkin);
-    dome(c, X(-f * 12.0f), up(12.0f), 8.0f * S, 4.5f * S, kHairBrown);
-    limb(c, X(f * 4.0f), up(9.0f), X(f * 9.0f), up(15.0f), 1.5f * S, kSkin);
+    part(c, cx, up(4.0f), 10.0f * S, 4.5f * S, kCalvinShorts);
+    part(c, X(-f * 12.0f), up(5.0f), 8.0f * S, 7.0f * S, kCalvinSkin);
+    dome(c, X(-f * 12.0f), up(12.0f), 8.0f * S, 4.5f * S, kCalvinHair);
+    limb(c, X(f * 4.0f), up(9.0f), X(f * 9.0f), up(15.0f), 1.5f * S, kCalvinSkin);
     c.line(r16(X(-f * 14.0f)), r16(up(6.0f)), r16(X(-f * 11.0f)), r16(up(6.0f)), kOutline);
     c.line(r16(X(-f * 8.0f)), r16(up(6.0f)), r16(X(-f * 5.0f)), r16(up(6.0f)), kOutline);
     return;
@@ -157,19 +189,24 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
   const float stride = pose.midAir ? 3.5f : sinf(pose.anim * 6.0f) * 2.0f;
 
   // Legs and shoes. Short and stubby: a six-year-old is mostly head.
-  limb(c, X(-2.6f * S), up(8.0f), X((-2.6f - stride) * S), up(2.5f), 1.5f * S, kSkin);
-  limb(c, X(2.6f * S), up(8.0f), X((2.6f + stride) * S), up(2.5f), 1.5f * S, kSkin);
+  limb(c, X(-2.6f * S), up(8.0f), X((-2.6f - stride) * S), up(2.5f), 1.5f * S, kCalvinSkin);
+  limb(c, X(2.6f * S), up(8.0f), X((2.6f + stride) * S), up(2.5f), 1.5f * S, kCalvinSkin);
   part(c, X((-2.6f - stride) * S), up(1.5f), 3.3f * hs * S, 1.7f * S, kShoe);
   part(c, X((2.6f + stride) * S), up(1.5f), 3.3f * hs * S, 1.7f * S, kShoe);
 
-  // Shorts and tee, both short: the head takes the top third of him.
-  part(c, cx, up(9.5f), 6.0f * hs * S, 3.0f * vs * S, kShorts);
-  part(c, cx, up(15.5f), 6.4f * hs * S, 5.0f * vs * S, kShirt);
-  c.hLine(r16(cx - 4.4f * hs * S), r16(up(14.0f)), r16(8.8f * hs * S), gfx::kWhite);
+  // A bare chest and white shorts, as in his photo. The head still takes the top
+  // third of him. The chest goes down first so the shorts sit on top of it and
+  // the waistband is where they meet.
+  part(c, cx, up(15.5f), 6.4f * hs * S, 5.0f * vs * S, kCalvinSkin);
+  part(c, cx, up(9.5f), 6.0f * hs * S, 3.0f * vs * S, kCalvinShorts);
+  // one navel and a soft line under the ribs: a bare middle needs something to
+  // read as a body rather than a flat blob
+  c.pixel(r16(cx), r16(up(13.4f)), kCalvinSkinShade);
+  c.hLine(r16(cx - 2.6f * hs * S), r16(up(16.4f)), r16(5.2f * hs * S), kCalvinSkinShade);
 
   // The back arm: down, or flailing when he is laughing at her or terrified.
   const float armUp = (pose.mood == Foe::Shocked || pose.mood == Foe::Laugh) ? 6.0f : 0.0f;
-  limb(c, X(-4.8f * S), up(18.0f), X(-6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
+  limb(c, X(-4.8f * S), up(18.0f), X(-6.2f * S), up(11.5f - armUp), 1.1f * S, kCalvinSkin);
 
   // The leading arm is the punch, and it has three shapes because for a long
   // while his attack only moved a health bar on the other panel: cocked up and
@@ -179,16 +216,16 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
     const float reach = static_cast<float>(pose.punchReach);
     const float hx = X((6.0f + reach) * S);
     const float hy = up(17.5f - reach * 0.12f);
-    limb(c, X(4.8f * S), up(18.0f), hx, hy, 1.1f * S, kSkin);
+    limb(c, X(4.8f * S), up(18.0f), hx, hy, 1.1f * S, kCalvinSkin);
     const float fist = (1.7f + reach * 0.09f) * S;
-    part(c, hx, hy, fist, fist, kSkin);
+    part(c, hx, hy, fist, fist, kCalvinSkin);
   } else if (pose.windup) {
     // Up and out, clear of the head so it reads at a glance: this is the only
     // warning the swing gets, and a wind-up nobody can see is a tax.
-    limb(c, X(4.8f * S), up(18.0f), X(10.5f * S), up(29.0f), 1.1f * S, kSkin);
-    part(c, X(11.0f * S), up(30.0f), 2.0f * S, 2.0f * S, kSkin);
+    limb(c, X(4.8f * S), up(18.0f), X(10.5f * S), up(29.0f), 1.1f * S, kCalvinSkin);
+    part(c, X(11.0f * S), up(30.0f), 2.0f * S, 2.0f * S, kCalvinSkin);
   } else {
-    limb(c, X(4.8f * S), up(18.0f), X(6.2f * S), up(11.5f - armUp), 1.1f * S, kSkin);
+    limb(c, X(4.8f * S), up(18.0f), X(6.2f * S), up(11.5f - armUp), 1.1f * S, kCalvinSkin);
   }
 
   // Head. Bigger than a grown-up's, which is the single thing that makes a figure
@@ -198,23 +235,13 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
   // 1.1 heads, a baby - and no amount of face work fixes that.
   const float hr = 7.0f * pose.headScale * S;
   const float headY = up(27.0f) - (pose.headScale - 1.0f) * 6.5f * S;
-  part(c, cx, headY, hr * hs * 0.94f, hr * vs, kSkin);
+  part(c, cx, headY, hr * hs * 0.94f, hr * vs, kCalvinSkin);
 
-  // Hair: a soft cap and three tufts, one of them a cowlick. Not spikes - spikes
-  // plus a square jaw was exactly what made him look like a grumpy old man.
-  dome(c, cx, headY - hr * vs, hr * hs, hr * vs * 0.58f, kHairBrown);
-  for (int i = 0; i < 3; ++i) {
-    const float t = static_cast<float>(i) - 1.0f;
-    const float bx = X(t * hr * 0.55f);
-    c.triangle(r16(bx - 2.2f * S), r16(headY - hr * vs * 0.5f), r16(bx + 2.2f * S),
-               r16(headY - hr * vs * 0.5f), r16(bx + t * 4.0f * S),
-               r16(headY - hr * vs - (5.0f - fabsf(t) * 2.0f) * S), kHairBrown);
-  }
-  // The cowlick, as a stroke with width rather than a single-pixel line. A 1 px
-  // diagonal on this panel is a row of separate dots, which is what made his hair
-  // look like loose pixels floating above his head when he jumped.
-  limb(c, X(-hr * 0.2f), headY - hr * vs - 1.0f, X(-hr * 0.95f),
-       headY - hr * vs - 5.0f * S, 1.1f * S, kHairBrown);
+  // Hair, from his photo: a short dark crop with the fringe brushed across his
+  // forehead - longer at the front, ending just above his eyebrows - and the
+  // light catching the crown. No spikes and no cowlick: the three tufts that
+  // were here read as a different child.
+  calvinHair(c, cx, headY, hr * hs * 0.94f, hr * vs, f);
 
   // Face. Big round eyes, high and wide apart, a tiny mouth and round cheeks:
   // that is the whole recipe for "six years old".
@@ -226,9 +253,9 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
     case Foe::Smirk:
       // one eyebrow up, one eye squinted: pleased with himself
       part(c, X(-ex), ey, er, er * 1.05f, gfx::kWhite);
-      dot(c, X(-ex + f * 0.7f), ey, er * 0.5f, kOutline);
+      dot(c, X(-ex + f * 0.7f), ey, er * 0.5f, kCalvinEye);
       part(c, X(ex), ey, er, er * 0.55f, gfx::kWhite);
-      dot(c, X(ex + f * 0.7f), ey, er * 0.45f, kOutline);
+      dot(c, X(ex + f * 0.7f), ey, er * 0.45f, kCalvinEye);
       smirk(c, cx + f * hr * 0.1f, my, hr * 0.62f, pose.facing);
       break;
     case Foe::Laugh:
@@ -241,15 +268,15 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
     case Foe::Surprised:
       part(c, X(-ex), ey, er, er * 1.1f, gfx::kWhite);
       part(c, X(ex), ey, er, er * 1.1f, gfx::kWhite);
-      dot(c, X(-ex), ey, er * 0.42f, kOutline);
-      dot(c, X(ex), ey, er * 0.42f, kOutline);
+      dot(c, X(-ex), ey, er * 0.42f, kCalvinEye);
+      dot(c, X(ex), ey, er * 0.42f, kCalvinEye);
       mouthO(c, cx, my + 1.0f, hr * 0.22f, hr * 0.26f);
       break;
     case Foe::Shocked:
       part(c, X(-ex), ey, er * 1.15f, er * 1.2f, gfx::kWhite);
       part(c, X(ex), ey, er * 1.15f, er * 1.2f, gfx::kWhite);
-      dot(c, X(-ex), ey, er * 0.36f, kOutline);
-      dot(c, X(ex), ey, er * 0.36f, kOutline);
+      dot(c, X(-ex), ey, er * 0.36f, kCalvinEye);
+      dot(c, X(ex), ey, er * 0.36f, kCalvinEye);
       mouthO(c, cx, my + 1.0f, hr * 0.3f, hr * 0.38f);
       part(c, X(f * hr * 0.85f), headY - hr * 0.5f, 1.4f * S, 2.0f * S,
            gfx::rgb565(150, 222, 255));
@@ -268,14 +295,14 @@ void drawCalvin(gfx::Canvas& c, const CalvinPose& pose) {
     default:
       part(c, X(-ex), ey, er, er * 1.05f, gfx::kWhite);
       part(c, X(ex), ey, er, er * 1.05f, gfx::kWhite);
-      dot(c, X(-ex), ey + er * 0.3f, er * 0.42f, kOutline);
-      dot(c, X(ex), ey + er * 0.3f, er * 0.42f, kOutline);
+      dot(c, X(-ex), ey + er * 0.3f, er * 0.42f, kCalvinEye);
+      dot(c, X(ex), ey + er * 0.3f, er * 0.42f, kCalvinEye);
       frown(c, cx, my, hr * 0.55f);
       break;
   }
   // cheeks: two blush dots, low and wide. Children have them; adults do not.
-  c.rect(r16(X(-hr * 0.78f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
-  c.rect(r16(X(hr * 0.55f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kBlush);
+  c.rect(r16(X(-hr * 0.78f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kCalvinBlush);
+  c.rect(r16(X(hr * 0.55f)), r16(headY + hr * 0.42f * vs), r16(2.0f * S), 1, kCalvinBlush);
 }
 
 void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {

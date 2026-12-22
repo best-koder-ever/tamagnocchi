@@ -178,6 +178,26 @@ bright pixels in a box round her head before and after his first hit.
 His whole personality is a deterministic function of the seed, so a test can
 replay a match exactly.
 
+## Calvin, from his photo
+
+He is drawn to look like the kid in the photo: **tan skin** (`kCalvinSkin`,
+226/156/112 — sampled off the picture and lifted for the panel, which loses
+mid-tones), a **dark-brown short crop with a floppy fringe brushed across his
+forehead**, brown eyes and no shirt, in the white shorts he is wearing there.
+His palette is his own (`kCalvin*` in `fighters.h`); his sister keeps hers.
+
+The hair is the part that had to change shape, not just colour. The old haircut
+was a soft cap plus three tufts and a cowlick, and read as a different child. It
+is now one per-column fill (`calvinHair`): the skull curve at that column, down
+to a hairline that is **high at the back of his head and comes down across the
+brow at the front** (that sweep is the fringe), the short sides hanging to the
+temples, and a band of lighter brown on the crown where the light hits. Column
+by column so the highlight cannot spill outside the cap at an angle; measured in
+head radii so the arena (S 1.3) and the panel B portrait (S 2.0) get the same
+haircut. It is also slightly cheaper than what it replaced (4.2 µs vs 5.0 µs a
+draw on the host — the cowlick's `limb()` discs were the expensive part), and
+the four fight goldens were refreshed for it.
+
 ## The reactions
 
 Everything is drawn from primitives, not sprite sheets. That is the same choice

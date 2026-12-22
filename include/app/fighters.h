@@ -76,15 +76,24 @@ constexpr uint16_t kSkin = gfx::rgb565(255, 218, 194);
 constexpr uint16_t kSkinShade = gfx::rgb565(232, 176, 150);
 constexpr uint16_t kHairGold = gfx::rgb565(255, 206, 108);
 constexpr uint16_t kHairGoldLit = gfx::rgb565(255, 238, 178);
-constexpr uint16_t kHairBrown = gfx::rgb565(214, 158, 104);
 constexpr uint16_t kDress = gfx::rgb565(255, 122, 158);
 constexpr uint16_t kDressTrim = gfx::rgb565(255, 236, 244);
-constexpr uint16_t kShirt = gfx::rgb565(116, 226, 236);
-constexpr uint16_t kShorts = gfx::rgb565(126, 158, 255);
 constexpr uint16_t kShoe = gfx::rgb565(230, 232, 245);
 constexpr uint16_t kJacket = gfx::rgb565(120, 214, 255);   // her cropped jacket: the "cool"
 constexpr uint16_t kOutline = gfx::rgb565(38, 30, 46);   // the ink every body part is drawn with
 constexpr uint16_t kBlush = gfx::rgb565(255, 150, 170);
+
+// Calvin is drawn from his photo: tan skin, a dark-brown crop with a floppy
+// fringe brushed across his forehead, brown eyes, and the white shorts he is
+// wearing. His own palette - the two children are not the same colours, and his
+// sister's gold and pink are hers.
+constexpr uint16_t kCalvinSkin = gfx::rgb565(226, 156, 112);
+constexpr uint16_t kCalvinSkinShade = gfx::rgb565(190, 122, 84);
+constexpr uint16_t kCalvinHair = gfx::rgb565(136, 88, 58);
+constexpr uint16_t kCalvinHairLit = gfx::rgb565(184, 128, 80);
+constexpr uint16_t kCalvinEye = gfx::rgb565(74, 44, 30);
+constexpr uint16_t kCalvinShorts = gfx::rgb565(232, 230, 236);
+constexpr uint16_t kCalvinBlush = gfx::rgb565(208, 116, 88);
 
 }  // namespace app
 }  // namespace tama
