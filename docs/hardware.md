@@ -955,7 +955,9 @@ and the Pico boots again when it closes. That is what happened when it was first
 tried. The Pico is powered from the USB cable (here, a power bank); its 5 V
 arrives at the USB socket and never goes through the switch.
 
-**Option A - switch the amp's 5 V branch.** The one switched wire is
+**Option A - switch the amp's 5 V branch.** Works with **any plain 2-tag on/off
+switch** (SPST): on joins the wire, off leaves it open, and open is fine here
+because an amp with no 5 V is simply dead. The one switched wire is
 `pin 40 (VBUS) -> switch -> PAM8403 VCC`. Pin 40 itself stays live: it is a tap
 on the board's own 5 V node, not the feed. Pin 38 `GND` goes straight to the
 amp's `GND`, never through the switch; `GP6 -> filter -> L` and the speaker are
@@ -963,13 +965,20 @@ unchanged. Open = the amp has no power: music and hiss stop, the Pico keeps
 running (the pet never notices). One small pop when it closes is the amp's own
 bias coming up, not the firmware.
 
-**Option B - mute the input instead, switch no power at all.** An SPDT (on-on)
-toggle with its centre on the amp's `L`, one throw to the filter output (as now)
-and the other to `GND`. OFF shorts the input to ground, so the hiss that lives
-on the input cannot pass; the amp stays powered (15 mA idle), so there is no
-inrush, no pop from the supply and nothing that can trip a power bank. This is
-the quietest mechanical option. Do not just open the input in series: a floating
-amp input picks up hum.
+**Option B - mute the input instead, switch no power at all.** Needs a **3-tag
+changeover (SPDT, on-on) switch**: its centre tag is the amp's `L`, one throw is
+the filter output (as now) and the other throw is `GND`. The switch moves `L`
+from the signal to ground - that is how "off" becomes grounded rather than left
+in air. A 2-tag switch cannot do this: in series with the input, off leaves the
+amp's input floating, and a floating input hums. OFF shorts the input to ground,
+so the hiss that lives on the input cannot pass; the amp stays powered (15 mA
+idle), so there is no inrush, no pop from the supply and nothing that can trip a
+power bank. This is the quietest mechanical option.
+
+A 2-tag switch can still mute without touching the power: wire it from the
+amp's `L` (the filter node) to `GND`. Closed = silent, open = music, and the amp
+stays powered - but the "on" position is the silence, which reads backwards on
+the switch.
 
 **If it still restarts when the switch closes**, it is the inrush: the amp's
 bulk capacitor (100 uF, 470 uF on some boards) charges like a short off the same

@@ -135,7 +135,7 @@
 <circle cx="795" cy="212" r="9" fill="#cbd5e1" stroke="#475569" stroke-width="2"/>
 <path d="M 634 208 L 790 181" fill="none" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/>
 <circle cx="634" cy="208" r="5" fill="#1e293b"/>
-<text x="616" y="170" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="start">SW1 - latching toggle</text>
+<text x="616" y="170" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="start">SW1 - 2-tag on/off toggle</text>
 <text x="616" y="254" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start">breaks only the amp's 5 V wire</text>
 <text x="440" y="240" font-family="DejaVu Sans" font-size="12" fill="#dc2626" font-weight="normal" text-anchor="start">5 V, through the switch</text>
 <text x="440" y="288" font-family="DejaVu Sans" font-size="12" fill="#111827" font-weight="normal" text-anchor="start">GND, never switched</text>
@@ -174,6 +174,7 @@
 <text x="1574" y="636" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">Closed  = music. The Pico never notices.</text>
 <text x="1574" y="678" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">One small pop when it closes is the amp's own bias.</text>
 <text x="1574" y="708" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">The Pico's 5 V never goes through the switch at all.</text>
+<text x="1574" y="738" font-family="DejaVu Sans" font-size="13" fill="#0f766e" font-weight="normal" text-anchor="start">Works with any plain 2-tag on/off switch.</text>
 <rect x="1545" y="805" width="620" height="320" rx="18" fill="#0f172a" opacity="0.07"/>
 <rect x="1540" y="800" width="620" height="320" rx="18" fill="#fef2f2" stroke="#fecaca"/>
 <text x="1572" y="842" font-family="DejaVu Sans" font-size="22" fill="#b91c1c" font-weight="bold" text-anchor="start">NOT this: a switch in the USB 5 V</text>
@@ -196,30 +197,32 @@
 <text x="1574" y="1432" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start">dies after a while, that is the bank's auto-off.</text>
 <rect x="865" y="805" width="660" height="650" rx="18" fill="#0f172a" opacity="0.07"/>
 <rect x="860" y="800" width="660" height="650" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
-<text x="892" y="842" font-family="DejaVu Sans" font-size="20" fill="#0f172a" font-weight="bold" text-anchor="start">Option B - mute the amp's input instead</text>
-<text x="894" y="888" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">No power is switched at all: an SPDT toggle.</text>
-<text x="894" y="918" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">centre tag -&gt; the PAM's L input;</text>
-<text x="894" y="948" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">one side -&gt; the filter output (as now);</text>
-<text x="894" y="978" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">other side -&gt; GND.</text>
-<text x="894" y="1018" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">OFF = L shorted to ground, so the hiss on the</text>
-<text x="894" y="1048" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">input cannot pass.</text>
-<text x="894" y="1078" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">The amp stays on: no inrush, no bank trip, 15 mA</text>
-<text x="894" y="1108" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">idle, one small tick when you flip it.</text>
-<path d="M 910 1180 L 1084 1180" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 910 1180 L 1084 1180" fill="none" stroke="#0891b2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 910 1270 L 1084 1270" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 910 1270 L 1084 1270" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1094" cy="1180" r="7" fill="#0891b2"/>
-<circle cx="1094" cy="1270" r="7" fill="#111827"/>
-<path d="M 1340 1225 L 1432 1225" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 1340 1225 L 1432 1225" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="1340" cy="1225" r="7" fill="#d4a017" stroke="#8a6a10"/>
-<path d="M 1330 1225 L 1100 1184" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>
-<circle cx="1330" cy="1225" r="5" fill="#1e293b"/>
-<text x="910" y="1162" font-family="DejaVu Sans" font-size="12" fill="#0b4f61" font-weight="normal" text-anchor="start">filter out (10 k / 2.2 k node)</text>
-<text x="910" y="1252" font-family="DejaVu Sans" font-size="12" fill="#111827" font-weight="normal" text-anchor="start">GND</text>
-<text x="1442" y="1230" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="start">PAM L</text>
-<text x="1120" y="1310" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">drawn ON (music). OFF is the other throw.</text>
-<text x="894" y="1380" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start">Any SPDT on-on toggle. The labels are yours to add.</text>
-<text x="894" y="1410" font-family="DejaVu Sans" font-size="11" fill="#0f766e" font-weight="normal" text-anchor="start">Quietest mechanical option with a power bank.</text>
+<text x="892" y="842" font-family="DejaVu Sans" font-size="20" fill="#0f172a" font-weight="bold" text-anchor="start">Option B - mute the input instead (3-tag SPDT)</text>
+<text x="894" y="888" font-family="DejaVu Sans" font-size="13" fill="#b91c1c" font-weight="normal" text-anchor="start">Needs a 3-tag changeover (SPDT) switch.</text>
+<text x="894" y="918" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">A 2-tag on/off switch cannot do this: off would</text>
+<text x="894" y="948" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">leave the amp input in air, and a floating input</text>
+<text x="894" y="978" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">hums.</text>
+<text x="894" y="1018" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">centre tag -&gt; the PAM's L input;</text>
+<text x="894" y="1048" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">one side -&gt; the filter output (as now);</text>
+<text x="894" y="1078" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="normal" text-anchor="start">other side -&gt; GND.</text>
+<text x="894" y="1118" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">OFF = L shorted to ground, so the hiss on the</text>
+<text x="894" y="1148" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">input cannot pass. The amp stays on: no inrush,</text>
+<text x="894" y="1178" font-family="DejaVu Sans" font-size="13" fill="#5b6b7f" font-weight="normal" text-anchor="start">no bank trip, 15 mA idle.</text>
+<path d="M 910 1244 L 1084 1244" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 910 1244 L 1084 1244" fill="none" stroke="#0891b2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 910 1334 L 1084 1334" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 910 1334 L 1084 1334" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1094" cy="1244" r="7" fill="#0891b2"/>
+<circle cx="1094" cy="1334" r="7" fill="#111827"/>
+<path d="M 1340 1289 L 1432 1289" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 1340 1289 L 1432 1289" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1340" cy="1289" r="7" fill="#d4a017" stroke="#8a6a10"/>
+<path d="M 1330 1289 L 1100 1248" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>
+<circle cx="1330" cy="1289" r="5" fill="#1e293b"/>
+<text x="910" y="1226" font-family="DejaVu Sans" font-size="12" fill="#0b4f61" font-weight="normal" text-anchor="start">filter out (10 k / 2.2 k node)</text>
+<text x="910" y="1316" font-family="DejaVu Sans" font-size="12" fill="#111827" font-weight="normal" text-anchor="start">GND</text>
+<text x="1442" y="1294" font-family="DejaVu Sans" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="start">PAM L</text>
+<text x="1120" y="1374" font-family="DejaVu Sans" font-size="12" fill="#5b6b7f" font-weight="normal" text-anchor="start">drawn ON (music). OFF is the other throw.</text>
+<text x="894" y="1408" font-family="DejaVu Sans" font-size="11" fill="#5b6b7f" font-weight="normal" text-anchor="start">Any SPDT on-on toggle. The labels are yours to add.</text>
+<text x="894" y="1432" font-family="DejaVu Sans" font-size="11" fill="#0f766e" font-weight="normal" text-anchor="start">Quietest mechanical option with a power bank.</text>
 </svg>
