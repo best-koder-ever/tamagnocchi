@@ -435,8 +435,16 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
       break;
     case Sis::Furious: {
       // He has hit her twice. Eyes squeezed narrow, brows in a hard V, teeth
-      // bared, the red anger mark on her temple and two puffs of steam - the
-      // face a big sister makes when her little brother gets lucky.
+      // bared, two puffs of steam off the top of her head - the face a big sister
+      // makes when her little brother gets lucky.
+      //
+      // This used to carry a red cross on her temple. Nobody read it: a plus
+      // sign is a plus sign, not an emotion, and it was half off the edge of the
+      // portrait. A red flush on the cheeks was tried next and was worse: the
+      // ellipses sat over the bottom of her eyes, so her eyes went red, which read
+      // as a broken palette rather than as a temper. What is left is the face
+      // itself - the V brows, the narrowed eyes, the teeth - plus the two puffs of
+      // steam, which are white and cannot be mistaken for anything else.
       mangaEye(c, X(-ex), ey, er, f * 0.5f, outward, true);
       mangaEye(c, X(ex), ey, er, f * 0.5f, outward, true);
       c.line(r16(X(-ex - er * 1.1f)), r16(ey - er * 1.9f), r16(X(-ex + er * 0.5f)),
@@ -447,13 +455,37 @@ void drawAurora(gfx::Canvas& c, const AuroraPose& pose) {
            gfx::rgb565(146, 46, 62));
       c.hLine(r16(cx + f * hr * 0.05f - hr * 0.36f), r16(headY + hr * 0.62f), r16(hr * 0.72f),
               gfx::kWhite);
-      const uint16_t angerRed = gfx::rgb565(255, 96, 96);
-      const float vx = X(hr * 1.05f);
-      const float vy = headY - hr * 0.72f;
-      c.line(r16(vx - 3.0f * S), r16(vy), r16(vx + 3.0f * S), r16(vy), angerRed);
-      c.line(r16(vx), r16(vy - 3.0f * S), r16(vx), r16(vy + 3.0f * S), angerRed);
-      part(c, X(-hr * 0.75f), headY - hr * 1.2f, 1.7f * S, 1.4f * S, gfx::kWhite);
-      part(c, X(hr * 0.5f), headY - hr * 1.32f, 1.3f * S, 1.1f * S, gfx::kWhite);
+      // The steam: outlined puffs rather than white dots, so they are clouds on
+      // the pale wall of the alley as well as on the dark arena. They bob on the
+      // animation clock; in the portrait, which does not animate, they sit still.
+      const float rise = sinf(pose.anim * 8.0f) * 1.1f * S;
+      const float sx1 = X(-hr * 0.80f);
+      const float sy1 = headY - hr * 1.30f - rise;
+      const float sx2 = X(hr * 0.62f);
+      const float sy2 = headY - hr * 1.48f + rise;
+      part(c, sx1, sy1, 1.9f * S, 1.5f * S, gfx::kWhite);
+      part(c, sx2, sy2, 1.3f * S, 1.0f * S, gfx::kWhite);
+      break;
+    }
+    case Sis::Hurt: {
+      // The hit itself, for three tenths of a second, before she has decided how
+      // she feels about it: eyes screwed shut as two chevrons, brows up, mouth
+      // open in a yelp. Annoyed and Furious are opinions; this is the thing that
+      // happened.
+      const float cr = er;
+      c.line(r16(X(-ex) - cr), r16(ey - cr), r16(X(-ex) + cr), r16(ey), kOutline);
+      c.line(r16(X(-ex) - cr), r16(ey + cr), r16(X(-ex) + cr), r16(ey), kOutline);
+      c.line(r16(X(ex) + cr), r16(ey - cr), r16(X(ex) - cr), r16(ey), kOutline);
+      c.line(r16(X(ex) + cr), r16(ey + cr), r16(X(ex) - cr), r16(ey), kOutline);
+      // Brows up at the inner end: the one brow shape that is pain rather than
+      // temper, so the face cannot be mistaken for the scowl.
+      c.line(r16(X(-ex + cr * 0.9f)), r16(ey - cr * 1.75f), r16(X(-ex - cr * 0.9f)),
+             r16(ey - cr * 1.25f), kOutline);
+      c.line(r16(X(ex - cr * 0.9f)), r16(ey - cr * 1.75f), r16(X(ex + cr * 0.9f)),
+             r16(ey - cr * 1.25f), kOutline);
+      mouthO(c, cx + f * hr * 0.05f, headY + hr * 0.70f, hr * 0.28f, hr * 0.32f);
+      c.hLine(r16(cx + f * hr * 0.05f - hr * 0.18f), r16(headY + hr * 0.56f), r16(hr * 0.36f),
+              gfx::kWhite);
       break;
     }
     case Sis::Focused:

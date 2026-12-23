@@ -3847,7 +3847,8 @@ void testCalvinPunchesBack() {
 
   bool anyWindup = false;
   bool anySwing = false;
-  bool firstWasAnnoyed = false;
+  bool firstWasHurt = false;
+  bool firstGrewAnnoyed = false;
   bool everFurious = false;
   bool furiousAfterSecond = false;
   int seedsWithSwing = 0;
@@ -3862,6 +3863,12 @@ void testCalvinPunchesBack() {
     int hits = 0;
     bool sawSwing = false;
     bool sawFurious = false;
+    // The face of the hit comes first and the opinion about it follows a third
+    // of a second later, so the mood is watched over a window after each hit
+    // rather than read off the one frame the health moved.
+    int watch = 0;
+    bool watchAnnoyed = false;
+    bool watchFurious = false;
     for (int i = 0; i < 30 * 120 && fight.phase() == FightPhase::Fight; ++i) {
       const uint8_t healthBefore = fight.sisHealth();
       Input in;
@@ -3874,11 +3881,16 @@ void testCalvinPunchesBack() {
       }
       if (fight.sisHealth() < healthBefore) {
         ++hits;
-        if (hits == 1) {
-          if (fight.sisMood() == Sis::Annoyed) firstWasAnnoyed = true;
-        } else if (fight.sisMood() == Sis::Furious) {
-          furiousAfterSecond = true;
-        }
+        // Eyes shut and a yelp on the frame it lands: that is the hit itself.
+        if (hits == 1 && fight.sisMood() == Sis::Hurt) firstWasHurt = true;
+        watch = 20;   // 0.66 s, and the hit face is 0.30 s of it
+        watchAnnoyed = fight.sisHitsTaken() == 1;
+        watchFurious = fight.sisHitsTaken() >= 2;
+      }
+      if (watch > 0) {
+        --watch;
+        if (watchAnnoyed && fight.sisMood() == Sis::Annoyed) firstGrewAnnoyed = true;
+        if (watchFurious && fight.sisMood() == Sis::Furious) furiousAfterSecond = true;
       }
       if (fight.sisMood() == Sis::Furious) {
         everFurious = true;
@@ -3892,10 +3904,246 @@ void testCalvinPunchesBack() {
   check(anyWindup, "he winds up before he swings");
   check(anySwing, "and the arm comes out when the blow lands");
   check(seedsWithSwing == 6, "every seed shows the swing, not just one lucky round");
-  check(firstWasAnnoyed, "the first hit he lands turns her Annoyed");
+  check(firstWasHurt, "the first hit he lands is the hit face: eyes shut, a yelp");
+  check(firstGrewAnnoyed, "and a moment later it has turned her Annoyed");
   check(everFurious, "a second hit inside the window turns her Furious");
   check(furiousAfterSecond, "and it is his second hit that does it, not the clock");
   check(seedsWithFurious == 6, "she loses her temper in every seed");
+}
+
+// The toy car: his answer to a big sister who will not let him get close. It is
+// worth twice a punch and it is the only thing in the fight that flies - and the
+// ring it lands on is drawn for a second and a half before it gets there, so the
+// dodge is a step rather than a guess.
+void testCalvinThrowsTheToyCar() {
+  section("fight: he lobs a toy car, and the ring on the floor is the dodge");
+
+  using tama::app::Fight;
+  using tama::app::FightPhase;
+  using tama::app::kCarDamage;
+  using tama::app::kCarReach;
+  using tama::app::kCarWindup;
+  using tama::app::kFoeHitDamage;
+  using tama::app::kMaxHealth;
+  using tama::app::Sis;
+  using tama::Input;
+
+  check(kCarDamage == 2 * kFoeHitDamage, "a toy car is worth twice one of his punches");
+
+  static uint16_t buf[tama::gfx::kPanelWidth * tama::gfx::kPanelHeight];
+  tama::gfx::Canvas c(buf, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
+
+  // --- 1. a player who never moves is hit by one ---------------------------
+  // His punch is 9 and his swipe is 5; the car is 18 and nothing else he owns
+  // does that much, so the size of the drop says whose blow it was.
+  int carHitsStill = 0;
+  int throwsStill = 0;
+  float tallest = 0.0f;
+  float firstHeight = -1.0f;
+  float lastHeight = -1.0f;
+  int fewestCarPixels = 100000;
+  int flightFramesDrawn = 0;
+  int fewestTelegraph = 0;
+  int telegraphFrames = 0;
+  bool sawWindupBeforeFlight = false;
+  bool lockedWhileWinding = false;
+  for (uint32_t seed = 1; seed <= 4; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    bool winding = false;
+    for (int i = 0; i < 30 * 45 && fight.phase() == FightPhase::Fight; ++i) {
+      const uint8_t before = fight.sisHealth();
+      const float targetBefore = fight.carTargetX();
+      const float herBefore = fight.sisPosition();
+      fight.update(Input{}, 1.0f / 30.0f);
+      const int lost = static_cast<int>(before) - static_cast<int>(fight.sisHealth());
+      if (lost >= kCarDamage) ++carHitsStill;
+      if (fight.carWindingUp() && !winding) {
+        winding = true;
+        // The ring is on the floor and it is where she is standing: the target is
+        // picked and locked when he raises the car, not when he lets go.
+        if (fabsf(fight.carTargetX() - herBefore) < 1.0f &&
+            fabsf(fight.carTargetX() - targetBefore) < 1.0f) {
+          lockedWhileWinding = true;
+        }
+        sawWindupBeforeFlight = true;
+        telegraphFrames = 0;
+      }
+      if (winding && !fight.carInFlight() && telegraphFrames < 200) ++telegraphFrames;
+      if (fight.carInFlight() && telegraphFrames > 0) {
+        // how long the car was held up, in frames: the whole of the warning
+        if (fewestTelegraph == 0 || telegraphFrames < fewestTelegraph) {
+          fewestTelegraph = telegraphFrames;
+        }
+        telegraphFrames = 0;
+      }
+      if (fight.carInFlight()) {
+        const float hNow = fight.carHeight();
+        if (firstHeight < 0.0f) firstHeight = hNow;
+        if (hNow > tallest) tallest = hNow;
+        lastHeight = hNow;
+        // and it is on the panel, in its own colour, where the player can see it
+        c.fill(0);
+        fight.drawArena(c);
+        int carPixels = 0;
+        for (int p = 0; p < tama::gfx::kPanelWidth * tama::gfx::kPanelHeight; ++p) {
+          if (buf[p] == tama::gfx::rgb565(250, 72, 84)) ++carPixels;
+        }
+        if (carPixels < fewestCarPixels) fewestCarPixels = carPixels;
+        ++flightFramesDrawn;
+      }
+      if (winding && !fight.carWindingUp() && !fight.carInFlight()) winding = false;
+    }
+    throwsStill += fight.carThrows();
+  }
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "he reaches for it when she is out of reach (%d cars in 4 rounds)",
+                throwsStill);
+  check(throwsStill >= 2, msg);
+  std::snprintf(msg, sizeof msg, "and a player who never steps out of the ring wears it (%d)",
+                carHitsStill);
+  check(carHitsStill >= 1, msg);
+  std::snprintf(msg, sizeof msg, "and it is drawn in its own colour on every frame it flies (%d px "
+                "at the thinnest of %d frames)",
+                fewestCarPixels, flightFramesDrawn);
+  check(flightFramesDrawn > 20 && fewestCarPixels >= 60, msg);
+  check(sawWindupBeforeFlight, "the car is raised before it is thrown, not lobbed out of nowhere");
+  check(lockedWhileWinding, "and the spot it lands on is locked when he raises it");
+  std::snprintf(msg, sizeof msg, "it is held up long enough to see it coming (%d frames of %.0f)",
+                fewestTelegraph, static_cast<double>(kCarWindup * 30.0f));
+  check(fewestTelegraph >= 12 && fewestTelegraph <= 22, msg);
+  std::snprintf(msg, sizeof msg,
+                "it goes up and over: %.0f px in his hand, %.0f at the top, %.0f coming down",
+                static_cast<double>(firstHeight), static_cast<double>(tallest),
+                static_cast<double>(lastHeight));
+  check(tallest > firstHeight + 8.0f && tallest > lastHeight + 8.0f, msg);
+
+  // --- 2. one step and it lands on the floor --------------------------------
+  // The dodge, played the way the game asks for it: the frame the ring appears,
+  // walk off it and stay off it. Nothing else changes - she never punches - so
+  // the only question is whether the car can be avoided by moving.
+  int carHitsDodging = 0;
+  int throwsDodging = 0;
+  int landings = 0;
+  float closestLanding = 1000.0f;
+  for (uint32_t seed = 1; seed <= 4; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    bool wasFlying = false;
+    for (int i = 0; i < 30 * 45 && fight.phase() == FightPhase::Fight; ++i) {
+      const uint8_t before = fight.sisHealth();
+      Input in;
+      if (fight.carWindingUp() || fight.carInFlight()) {
+        // off the ring, and never into a wall
+        const float off = fight.sisPosition() - fight.carTargetX();
+        float want = off >= 0.0f ? 1.0f : -1.0f;
+        if (want > 0.0f && fight.sisPosition() > 106.0f) want = -1.0f;
+        if (want < 0.0f && fight.sisPosition() < 22.0f) want = 1.0f;
+        in.x = static_cast<int8_t>(want * 80.0f);
+      }
+      const bool flying = fight.carInFlight();
+      const float gapAtLanding = fabsf(fight.sisPosition() - fight.carTargetX());
+      fight.update(in, 1.0f / 30.0f);
+      if (static_cast<int>(before) - static_cast<int>(fight.sisHealth()) >= kCarDamage) {
+        ++carHitsDodging;
+      }
+      // The frame it comes down, how far from the ring she is: that distance
+      // against kCarReach is the whole safety of the dodge.
+      if (flying && !fight.carInFlight()) {
+        ++landings;
+        if (gapAtLanding < closestLanding) closestLanding = gapAtLanding;
+      }
+      wasFlying = flying;
+    }
+    (void)wasFlying;
+    throwsDodging += fight.carThrows();
+  }
+  char dodgeMsg[192];
+  std::snprintf(dodgeMsg, sizeof dodgeMsg,
+                "stepping off the ring is all it takes (%d hits dodging, %d standing still, %d "
+                "cars, closest landing %.0f px of a %.0f px ring)",
+                carHitsDodging, carHitsStill, throwsDodging,
+                static_cast<double>(closestLanding), static_cast<double>(kCarReach));
+  check(carHitsDodging < carHitsStill, dodgeMsg);
+  check(landings >= 1 && closestLanding >= kCarReach - 0.5f,
+        "and the dodge is judged on the landing frame, not on luck");
+
+  // --- 3. hitting him while he holds it takes the car off him ----------------
+  // He is out of her reach when he raises it, so this is the reward for closing
+  // the distance rather than for mashing: walk in and punch him before he lets go.
+  int interrupted = 0;
+  for (uint32_t seed = 1; seed <= 6; ++seed) {
+    Fight fight;
+    fight.begin(seed);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    bool winding = false;
+    bool flew = false;
+    for (int i = 0; i < 30 * 45 && fight.phase() == FightPhase::Fight; ++i) {
+      Input in;
+      if (fight.carWindingUp()) {
+        if (!winding) {
+          winding = true;
+          flew = false;
+        }
+        // straight at him, punching
+        const float gap = fight.foePosition() - fight.sisPosition();
+        in.x = static_cast<int8_t>(gap > 0.0f ? 80.0f : -80.0f);
+        in.pressed = true;
+      } else {
+        if (winding && !flew) ++interrupted;
+        winding = false;
+        if (!fight.foeBolting()) {
+          const float gap = fight.foePosition() - fight.sisPosition();
+          if (fabsf(gap) > 22.0f) in.x = static_cast<int8_t>(gap > 0.0f ? 80.0f : -80.0f);
+          else in.pressed = true;
+        }
+      }
+      if (fight.carInFlight()) flew = true;
+      fight.update(in, 1.0f / 30.0f);
+    }
+  }
+  std::snprintf(msg, sizeof msg, "a punch while the car is up takes it off him (%d times)",
+                interrupted);
+  check(interrupted >= 1, msg);
+
+  // --- 4. she wears the hit first, then decides how she feels ----------------
+  {
+    Fight fight;
+    fight.begin(2);
+    Input start;
+    start.pressed = true;
+    fight.update(start, 1.0f / 30.0f);
+    bool hurtSeen = false;
+    bool calmedSeen = false;
+    int frames = 0;
+    for (int i = 0; i < 30 * 45 && fight.phase() == FightPhase::Fight; ++i) {
+      const uint8_t before = fight.sisHealth();
+      Input in;
+      if (!fight.demoInput(in)) break;
+      fight.update(in, 1.0f / 30.0f);
+      if (fight.sisHealth() < before && !hurtSeen) {
+        if (fight.sisMood() == Sis::Hurt) {
+          hurtSeen = true;
+          frames = 0;
+        }
+      } else if (hurtSeen && !calmedSeen) {
+        ++frames;
+        if (fight.sisMood() == Sis::Annoyed || fight.sisMood() == Sis::Furious) calmedSeen = true;
+      }
+    }
+    check(hurtSeen, "the hit itself shows on her face before anything else does");
+    std::snprintf(msg, sizeof msg, "and it is over in about a third of a second (%d frames)", frames);
+    check(calmedSeen && frames >= 4 && frames <= 14, msg);
+  }
+  (void)kMaxHealth;
 }
 
 void testNoLoosePixelsOnTheFighters() {
@@ -3934,7 +4182,7 @@ void testNoLoosePixelsOnTheFighters() {
     check(specks() == 0, msg);
   }
 
-  for (int m = 0; m < 5; ++m) {   // Focused, Yell, Smug, Annoyed, Furious
+  for (int m = 0; m < 6; ++m) {   // Focused, Yell, Smug, Annoyed, Furious, Hurt
     c.fill(0);
     tama::app::AuroraPose a;
     a.cx = 64;
@@ -3993,12 +4241,12 @@ void testNoLoosePixelsOnTheFighters() {
   }
 
   faces.clear();
-  for (int m = 0; m < 5; ++m) {
+  for (int m = 0; m < 6; ++m) {
     drawAuroraMood(m);
     faces.push_back(std::vector<uint16_t>(buf, buf + tama::gfx::kPanelWidth * tama::gfx::kPanelHeight));
   }
-  for (int i = 0; i < 5; ++i) {
-    for (int j = i + 1; j < 5; ++j) {
+  for (int i = 0; i < 6; ++i) {
+    for (int j = i + 1; j < 6; ++j) {
       int changed = 0;
       for (std::size_t p = 0; p < faces[i].size(); ++p) changed += faces[i][p] != faces[j][p];
       char msg[96];
@@ -4716,11 +4964,31 @@ void testTheClockIsACountdown() {
   check(changed > 8, msg);
 
   // The round is a minute: still running just before 60 s, over just after.
+  //
+  // The player here walks in and steps off the ring but never punches, so neither
+  // of them can be knocked out and the only thing that can end the round is the
+  // clock. It used to be a player who did not move at all, which quietly made a
+  // test about the timer hostage to the balance: the day the toy car went in and
+  // the idle player was knocked out at 43 s, this failed for a reason that had
+  // nothing to do with the clock.
   Fight minute;
   minute.begin(21);
   minute.update(start, 1.0f / 30.0f);
   for (int i = 0; i < 30 * 59 && minute.phase() == FightPhase::Fight; ++i) {
-    minute.update(Input{}, 1.0f / 30.0f);
+    Input in;
+    const float gap = minute.foePosition() - minute.sisPosition();
+    if (minute.carWindingUp() || minute.carInFlight()) {
+      const float off = minute.sisPosition() - minute.carTargetX();
+      float want = off >= 0.0f ? 1.0f : -1.0f;
+      if (want > 0.0f && minute.sisPosition() > 106.0f) want = -1.0f;
+      if (want < 0.0f && minute.sisPosition() < 22.0f) want = 1.0f;
+      in.x = static_cast<int8_t>(want * 80.0f);
+    } else if (gap > 22.0f) {
+      in.x = 80;
+    } else if (gap < -22.0f) {
+      in.x = -80;
+    }
+    minute.update(in, 1.0f / 30.0f);
   }
   check(minute.phase() == FightPhase::Fight, "the round is still going at 59 s");
   for (int i = 0; i < 30 * 3 && minute.phase() == FightPhase::Fight; ++i) {
@@ -6437,6 +6705,7 @@ int main() {
   testBeingHitShowsOnHer();
   testTheCandyFinishIsShown();
   testCalvinPunchesBack();
+  testCalvinThrowsTheToyCar();
   testNoLoosePixelsOnTheFighters();
   testGraveArtStaysOnThePanel();
   testGraveyardAndFuneralDraw();

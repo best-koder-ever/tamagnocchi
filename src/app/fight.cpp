@@ -56,10 +56,8 @@ constexpr uint8_t kMeterPerHit = 12;
 // has only 13.6% of it free to do anything else. It is the hit-and-run that makes
 // him a nuisance rather than a fleeing child.
 constexpr uint8_t kFoeSwipeDamage = 5;
-// The deliberate version: he plants his feet, winds up so the swing can be seen
-// coming, and lands it about half the time. Worth more than the swipe above so
-// that being hit by him registers on a 170-point bar.
-constexpr uint8_t kFoeHitDamage = 9;
+// The deliberate swing's damage (kFoeHitDamage) lives in the header, because the
+// toy car is priced against it: twice a punch.
 // Shorter than her 0.36 s punch cooldown on purpose: at a third of a second the
 // wind-up was interrupted by her next punch almost every time he started one, so
 // "being hit cancels his swing" quietly became "he never swings".
@@ -68,12 +66,14 @@ constexpr float kFoeReach = 30.0f;          // centre to centre, a little longer
 // Between swings, in seconds. He is in punching distance most of the round, so
 // the cooldown is the only thing pacing him. The first pass of the second round
 // of work was 4.5-6.5 s, which measured 3-4 swings and 36 of her 170 health gone:
-// too polite. This is roughly twice as often.
-constexpr float kFoeAttackCoolFast = 2.2f;
-constexpr float kFoeAttackCoolSlow = 3.2f;
+// too polite. The second pass was 2.2-3.2 s, which measured 4.3 swings a round;
+// asked for "30% more aggressive", and these are that 30% taken off the clock.
+constexpr float kFoeAttackCoolFast = 1.5f;
+constexpr float kFoeAttackCoolSlow = 2.2f;
 // How long he is willing to wait for her to leave an opening before he swings
-// anyway, in seconds past the end of his cooldown.
-constexpr float kFoePatience = 0.8f;
+// anyway, in seconds past the end of his cooldown. Cut with the cooldown, or the
+// same 30% would be eaten straight back up again.
+constexpr float kFoePatience = 0.55f;
 // How far he gives ground after landing one, in seconds of his walking speed.
 constexpr float kFoeBackOff = 0.35f;
 
@@ -124,6 +124,56 @@ void cabinetIcon(gfx::Canvas& c, int16_t x, int16_t y, bool wrecked) {
   }
   c.rect(x + 3, y + 12, 10, 4, frame);
   c.rect(x + 4, y + 13, 8, 2, kBg);
+}
+
+// Calvin's toy car: red, bright, outlined, and the only thing in the toy that
+// flies. It is drawn big on purpose - a projectile the player cannot see is the
+// same as one they cannot dodge. `dir` is +1 nose-right and -1 nose-left; `tilt`
+// is -1 with the nose up and +1 with the nose down, which is the whole of the
+// arc reading as a throw rather than as a sprite sliding along a line.
+void toyCar(gfx::Canvas& c, int16_t x, int16_t y, int16_t dir, float tilt) {
+  const uint16_t body = gfx::rgb565(250, 72, 84);
+  const uint16_t belly = gfx::rgb565(176, 30, 52);
+  const uint16_t glass = gfx::rgb565(180, 236, 255);
+  // A grey-blue rather than a black: at this size a black tyre and the outline
+  // round it are the same colour on this panel, and the wheel simply vanished.
+  const uint16_t tyre = gfx::rgb565(72, 72, 104);
+  // Three bands rather than a rotation matrix: at 21x17, a band lifted by its
+  // own distance from the middle is all the tilt the eye needs.
+  const auto lift = [&](int16_t off) {
+    return static_cast<int16_t>(roundf(static_cast<float>(off) * tilt * 0.35f));
+  };
+  // One slab of the car, from `a` to `b` px along the nose and `top`..`bot` px
+  // from its middle, lifted by where it sits.
+  const auto slab = [&](int16_t a, int16_t b, int16_t top, int16_t bot, uint16_t colour) {
+    const int16_t xa = static_cast<int16_t>(x + dir * a);
+    const int16_t xb = static_cast<int16_t>(x + dir * b);
+    const int16_t left = xa < xb ? xa : xb;
+    const int16_t wide = static_cast<int16_t>((xa < xb ? xb - xa : xa - xb) + 1);
+    const int16_t mid = static_cast<int16_t>((a + b) / 2);
+    c.rect(left, static_cast<int16_t>(y + lift(mid) + top), wide,
+           static_cast<int16_t>(bot - top + 1), colour);
+  };
+  // The roof first, so the body sits over its bottom edge.
+  slab(-6, 4, -9, -3, kOutline);
+  slab(-5, 3, -8, -4, body);
+  slab(-2, 2, -8, -6, glass);
+  // Then the body: the outline band, then the colour, then the dark sill.
+  slab(-10, 10, -4, 3, kOutline);
+  slab(-9, 9, -3, 2, body);
+  slab(-9, 9, 2, 2, belly);
+  // The stripe along the door, the headlight on the nose.
+  slab(-7, 6, 0, 0, kInk);
+  c.pixel(static_cast<int16_t>(x + dir * 8), static_cast<int16_t>(y + lift(8) - 1), kAccent);
+  // Two fat wheels, dark rims, a white hub each: the one detail that makes it a
+  // car and not a brick.
+  for (int16_t off = -5; off <= 5; off += 10) {
+    const int16_t cx = static_cast<int16_t>(x + dir * off);
+    const int16_t cy = static_cast<int16_t>(y + lift(off) + 4);
+    c.ellipse(cx, cy, 4, 4, kOutline);
+    c.ellipse(cx, cy, 3, 3, tyre);
+    c.pixel(cx, cy, kInk);
+  }
 }
 
 uint16_t healthColour(int health) {
@@ -212,6 +262,12 @@ void Fight::begin(uint32_t seed) {
   foeSwing_ = 0.0f;
   sisHitsTaken_ = 0;
   sisRage_ = 0.0f;
+  sisHurtFace_ = 0.0f;
+  foeCarCool_ = 0.0f;
+  foeCarWindup_ = 0.0f;
+  carT_ = -1.0f;
+  carFromX_ = carToX_ = foeX_;
+  carThrows_ = 0;
   // Long enough that he is not already winding up as the round starts: the first
   // swing should be a reaction to the fight, not a greeting.
   foeAttackCool_ = 1.5f;
@@ -246,6 +302,14 @@ void Fight::startRound() {
   foeSwing_ = 0.0f;
   sisHitsTaken_ = 0;
   sisRage_ = 0.0f;
+  sisHurtFace_ = 0.0f;
+  // The car is not the opening move: the first exchange is fists, and the first
+  // throw is a couple of seconds in.
+  foeCarCool_ = 2.5f;
+  foeCarWindup_ = 0.0f;
+  carT_ = -1.0f;
+  carLand_ = 0.0f;
+  carThrows_ = 0;
 }
 
 void Fight::comicWord(float x, float y) {
@@ -269,6 +333,9 @@ void Fight::punch(bool special) {
   // A punch does not wipe the scowl off her face: while she is still cross about
   // his hit, that is the face - except for the yell of the big smack itself.
   if (sisRage_ > 0.0f && sisMood_ != Sis::Yell) sisMood_ = rageMood();
+  // And neither does it wipe the wince: the hit is still the newest thing that
+  // happened to her.
+  if (sisHurtFace_ > 0.0f) sisMood_ = Sis::Hurt;
 
   if (special) {
     flash_ = 0.16f;
@@ -335,6 +402,13 @@ void Fight::hitFoe(uint8_t damage, float push) {
     // punch anyway, which reads as him ignoring the player entirely.
     foeWindup_ = 0.0f;
     foeSwing_ = 0.0f;
+    // The car he is holding over his head goes down with the swing: catching him
+    // winding up the throw is the reward for closing the distance. The car that
+    // is already in the air is not his any more and keeps flying.
+    if (foeCarWindup_ > 0.0f) {
+      foeCarWindup_ = 0.0f;
+      foeCarCool_ = 1.5f;
+    }
     // The face is the joke: always the most extreme reaction, never a small wince.
     foeMood_ = damage >= kSpecialDamage ? Foe::Shocked : Foe::Surprised;
   } else if (damage >= kSpecialDamage) {
@@ -419,6 +493,13 @@ void Fight::tickEffects(float dt) {
   if (flash_ > 0.0f) flash_ -= dt;
   if (shake_ > 0.0f) shake_ -= dt * 24.0f;
   if (sisHurtFlash_ > 0.0f) sisHurtFlash_ -= dt;
+  if (carLand_ > 0.0f) carLand_ -= dt;
+  // The face of the hit, and then what she thinks of it: the same pattern her
+  // punch uses. The face is done either way, so it is not clipped to the round.
+  if (sisHurtFace_ > 0.0f) {
+    sisHurtFace_ -= dt;
+    if (sisHurtFace_ <= 0.0f) sisMood_ = rageMood();
+  }
   // The cross fades on its own, so a player who peeks at her face after the
   // round sees the ordinary one again.
   if (phase_ == FightPhase::Fight && sisRage_ > 0.0f) {
@@ -426,20 +507,24 @@ void Fight::tickEffects(float dt) {
     if (sisRage_ <= 0.0f) {
       sisRage_ = 0.0f;
       sisHitsTaken_ = 0;
+      // Not while the hit itself is still on her face: that one ends by calling
+      // rageMood() itself, a frame or two later.
       if (sisMood_ == Sis::Annoyed || sisMood_ == Sis::Furious) sisMood_ = Sis::Focused;
     }
   }
 }
 
 // The one place that decides what it looks like when Calvin lands one: her
-// health, the white impact, the comic word, and - the point of this - how cross
-// she is. One hit is Annoyed; a second inside kSisRageSeconds is Furious.
+// health, the white impact, the comic word, and - the point of this - her face.
+// The hit comes first (eyes shut, mouth open), then the cross she is about to
+// become: one hit is Annoyed; a second inside kSisRageSeconds is Furious.
 void Fight::takeSisHit(uint8_t damage, float wordX, float wordY) {
   sisHealth_ = static_cast<uint8_t>(sisHealth_ > damage ? sisHealth_ - damage : 0);
   sisHurtFlash_ = 0.25f;
   ++sisHitsTaken_;
   sisRage_ = kSisRageSeconds;
-  sisMood_ = rageMood();
+  sisHurtFace_ = kSisHurtFace;
+  sisMood_ = Sis::Hurt;
   comicWord(wordX, wordY);
   queued_ = Sfx::Bonk;
 }
@@ -463,6 +548,43 @@ void Fight::tickFoe(float dt) {
   // The arm coming back in. Decremented here, with the other clocks, so it runs
   // down while he is stunned, bolting or anything else.
   if (foeSwing_ > 0.0f) foeSwing_ -= dt;
+
+  // The toy car, which is not his any more once it has left his hand. It is
+  // flown above every branch below that returns early - a car in the air while
+  // he is stunned or bolting is exactly the case a player would call a bug.
+  if (foeCarCool_ > 0.0f) foeCarCool_ -= dt;
+  if (carT_ >= 0.0f) {
+    carT_ += dt;
+    if (carT_ >= kCarFlight) {
+      // Touchdown, and the only moment it can hurt her. The ring on the floor is
+      // the hit box, which is what makes the telegraph honest: the ring is drawn
+      // for the whole 1.7 s and it is the one place the car is dangerous, so a
+      // player who is not standing on it is safe and knows it.
+      carT_ = -1.0f;
+      carLand_ = kCarLand;
+      carLandX_ = carToX_;
+      if (sisHealth_ > 0 && fabsf(sisX_ - carToX_) < kCarReach) {
+        takeSisHit(kCarDamage, carToX_ + 2.0f, 88.0f);
+      } else {
+        // Missed. It rattles on the floor, which is the sound of the dodge
+        // having worked.
+        queued_ = Sfx::Blip;
+      }
+    }
+  }
+  // The telegraph, counted down here for the same reason as the flight: a throw
+  // he is committed to does not stop because he was punched, tripped or is
+  // halfway through running away.
+  if (foeCarWindup_ > 0.0f) {
+    foeCarWindup_ -= dt;
+    if (foeCarWindup_ <= 0.0f) {
+      carFromX_ = foeX_;
+      carT_ = 0.0f;
+      ++carThrows_;
+      foeCarCool_ = kCarCool + range01() * 2.0f;
+      queued_ = Sfx::Boing;
+    }
+  }
   if (foeStun_ > 0.0f) {
     foeVx_ *= (1.0f - dt * 6.0f);
     foeStun_ -= dt;
@@ -582,6 +704,18 @@ void Fight::tickFoe(float dt) {
       foeSwipe_ = 0.9f;
     }
 
+    // Running away is when a little brother is at his most annoying: he turns
+    // and lobs a toy car over his shoulder as he goes. He does not stop for it -
+    // the bolt is the chase, and a throw that called the chase off would be a
+    // time-out. This is also where most of his cars come from: she is only ever
+    // out of his reach when he is leaving it.
+    if (foeCarCool_ <= 0.0f && foeCarWindup_ <= 0.0f && carT_ < 0.0f && foeY_ <= 0.0f &&
+        sisHealth_ > 0 && fabsf(foeX_ - sisX_) > kCarMinGap) {
+      foeCarWindup_ = kCarWindup;
+      carToX_ = sisX_;
+      queued_ = Sfx::Taunt;
+    }
+
     // While he is in the air the arc *is* the movement. Steering him mid-jump
     // was what made every bolt a bounce in place against a wall.
     if (foeY_ <= 0.0f) {
@@ -617,6 +751,30 @@ void Fight::tickFoe(float dt) {
     foeTired_ -= dt;
     foeVx_ = 0.0f;
     foeMood_ = Foe::Upset;
+    return;
+  }
+
+  // The car, raised. He plants his feet and holds it up, and the whole arc is on
+  // the floor from this moment - including the spot it will land on, which is
+  // wherever she happened to be standing. Nothing is hidden, so a player who
+  // takes one step is safe and a player who stands still is not.
+  if (foeCarWindup_ > 0.0f) {
+    foeVx_ = 0.0f;
+    foeMood_ = Foe::Smirk;
+    return;
+  }
+
+  // Out of her reach his fists are useless, so that is where the toy car comes
+  // out: the one thing a little brother has that a big sister has not. The
+  // cooldown is the only thing that rations it, so the throw is a habit of his
+  // rather than a dice roll - a test can say when it will happen.
+  if (foeCarCool_ <= 0.0f && carT_ < 0.0f && foeY_ <= 0.0f && sisHealth_ > 0 &&
+      fabsf(foeX_ - sisX_) > kCarMinGap) {
+    foeCarWindup_ = kCarWindup;
+    carToX_ = sisX_;
+    foeVx_ = 0.0f;
+    foeMood_ = Foe::Smirk;
+    queued_ = Sfx::Taunt;
     return;
   }
 
@@ -722,7 +880,7 @@ void Fight::tickFoe(float dt) {
   // punching distance 74% of the round, which is what "he just stands there"
   // looked like on the panel.
   const float away = gap >= 0.0f ? 1.0f : -1.0f;
-  const float dir = fabsf(gap) < 44.0f
+  const float dir = fabsf(gap) < 34.0f
                         ? away
                         : (fabsf(gap) > 70.0f ? -away : (roll < 0.5f ? away : -away));
   // A slow shuffle, not a sprint: he has to be walk-downable or there is nothing
@@ -919,7 +1077,9 @@ void Fight::update(const Input& in, float dt) {
   if (punchCooldown_ > 0.0f) punchCooldown_ -= dt;
   if (sisPunchTime_ > 0.0f) {
     sisPunchTime_ -= dt;
-    if (sisPunchTime_ <= 0.0f) sisMood_ = rageMood();
+    // Not over the top of the hit she is still wincing about: that one restores
+    // the mood itself when it ends.
+    if (sisPunchTime_ <= 0.0f && sisHurtFace_ <= 0.0f) sisMood_ = rageMood();
   }
 
   // Walk. No jump and no duck: up and down on this stick did nothing the player
@@ -983,6 +1143,21 @@ void Fight::update(const Input& in, float dt) {
   }
 }
 
+// The arc, in one expression, so the picture and the hit test cannot disagree:
+// a straight line across and a parabola up, with the two ends at the height of
+// his hand and of the floor.
+float Fight::carX() const {
+  if (carT_ < 0.0f) return carFromX_;
+  const float u = carT_ / kCarFlight > 1.0f ? 1.0f : carT_ / kCarFlight;
+  return carFromX_ + (carToX_ - carFromX_) * u;
+}
+
+float Fight::carHeight() const {
+  if (carT_ < 0.0f) return 0.0f;
+  const float u = carT_ / kCarFlight > 1.0f ? 1.0f : carT_ / kCarFlight;
+  return kCarHandH * (1.0f - u) + kCarApex * 4.0f * u * (1.0f - u);
+}
+
 Sfx Fight::takeSfx() {
   const Sfx s = queued_;
   queued_ = Sfx::Count;
@@ -1018,6 +1193,20 @@ bool Fight::demoInput(Input& out) const {
   if (phase_ != FightPhase::Fight) return false;
   const float gap = foeX_ - sisX_;
   out = Input{};
+  // A competent player steps off the ring. The car lands where she was standing
+  // when he raised it, so the answer is a step sideways and the same step answers
+  // the whole 1.7 s: he cannot take it back once the car is up.
+  if (carT_ >= 0.0f || foeCarWindup_ > 0.0f) {
+    const float off = sisX_ - carToX_;
+    if (fabsf(off) < kCarReach + 8.0f) {
+      float want = off >= 0.0f ? 1.0f : -1.0f;
+      // away from the ring, but a wall is a wall
+      if (want > 0.0f && sisX_ > kArenaRight - 6.0f) want = -1.0f;
+      if (want < 0.0f && sisX_ < kArenaLeft + 6.0f) want = 1.0f;
+      out.x = static_cast<int8_t>(want * 80.0f);
+      return true;
+    }
+  }
   // He leaps over her when cornered, so a competent player has to turn round.
   // The first version of this only ever walked right, which left it punching air
   // behind its own back - and made the tuning report a round that was either 10
@@ -1418,6 +1607,50 @@ void Fight::drawArena(gfx::Canvas& c) const {
     return;
   }
 
+  // The arc and the landing spot, under everything: a toy car in the air is over
+  // both of them, but the line it is going to take belongs to the floor.
+  const bool carOnShow =
+      phase_ == FightPhase::Fight && (foeCarWindup_ > 0.0f || carT_ >= 0.0f);
+  if (carOnShow) {
+    const float from = carT_ >= 0.0f ? carFromX_ : foeX_;
+    const float uNow = carT_ >= 0.0f ? carT_ / kCarFlight : 0.0f;
+    // The dots ahead of it: the whole arc while he is winding up, what is left of
+    // it once the car is out. Nothing about the throw is hidden.
+    for (int i = 1; i <= 9; ++i) {
+      const float u = static_cast<float>(i) / 10.0f;
+      if (u < uNow + 0.05f) continue;
+      const float ax = from + (carToX_ - from) * u;
+      const float ah = kCarHandH * (1.0f - u) + kCarApex * 4.0f * u * (1.0f - u);
+      c.rect(static_cast<int16_t>(ax) - 1,
+             static_cast<int16_t>(kGroundY - ah + shakeY), 2, 2, kAccent);
+    }
+    // The spot it will land on: a red ring on the floor with a mark blinking in
+    // it. It is locked when he raises the car, so the dodge is a step, not a guess.
+    const int16_t tx = static_cast<int16_t>(carToX_);
+    c.ellipse(tx, static_cast<int16_t>(kGroundY + 4), 11, 4, kPoster);
+    c.ellipse(tx, static_cast<int16_t>(kGroundY + 4), 8, 2, kFloor);
+    if (fmodf(anim_, 0.4f) < 0.2f) {
+      c.rect(tx - 1, static_cast<int16_t>(kGroundY + 3), 2, 3, kInk);
+    }
+  }
+
+  // Where the car came down, for the fifth of a second after it did: two dashes
+  // running outwards along the floor and a puff over them. It is the full stop on
+  // a throw - the car used to simply stop being drawn.
+  if (phase_ == FightPhase::Fight && carLand_ > 0.0f) {
+    const float t = 1.0f - carLand_ / kCarLand;   // 0 at the thud, 1 as it goes
+    const int16_t lx = static_cast<int16_t>(carLandX_);
+    const int16_t out = static_cast<int16_t>(5.0f + 11.0f * t);
+    c.rect(static_cast<int16_t>(lx - out), static_cast<int16_t>(kGroundY + 2 + shakeY), 4, 2,
+           kDim);
+    c.rect(static_cast<int16_t>(lx + out - 3), static_cast<int16_t>(kGroundY + 2 + shakeY), 4,
+           2, kDim);
+    if (t < 0.7f) {
+      c.rect(static_cast<int16_t>(lx - 1), static_cast<int16_t>(kGroundY - 3 - 4.0f * t + shakeY),
+             2, 3, kInk);
+    }
+  }
+
   // Fighters. Aurora is drawn second so her fist lands in front of him.
   CalvinPose foe;
   foe.scale = kFighterScale;
@@ -1436,7 +1669,9 @@ void Fight::drawArena(gfx::Canvas& c) const {
   // stretch on the frame the blow lands (foeSwing_ counts down from 1 to 0), and
   // he leans into it. Before this his attack was invisible - the health bar
   // moved on the far panel and the drawing never changed.
-  foe.windup = foeWindup_ > 0.0f && phase_ == FightPhase::Fight;
+  // The same cocked arm for the wind-up of a punch and of a throw: both are "he
+  // is about to do something, move".
+  foe.windup = (foeWindup_ > 0.0f || foeCarWindup_ > 0.0f) && phase_ == FightPhase::Fight;
   if (foeSwing_ > 0.0f && phase_ == FightPhase::Fight) {
     const float t = foeSwing_ / kFoeSwing;   // 1 at the blow, 0 when it is over
     foe.punchReach = static_cast<int8_t>(2.0f + 12.0f * sinf(t * 1.5707963f));
@@ -1473,6 +1708,32 @@ void Fight::drawArena(gfx::Canvas& c) const {
   // one to the right.
   sis.facing = foeX_ >= sisX_ ? 1 : -1;
   drawAurora(c, sis);
+
+  // The car itself, over both of them: it is the thing in flight, and if it is
+  // about to land on her head it has to be drawn in front of her head. During the
+  // telegraph it is held up over his shoulder instead, so the wind-up has a
+  // picture too.
+  if (phase_ == FightPhase::Fight) {
+    const int16_t dir = foeX_ >= sisX_ ? -1 : 1;
+    if (carT_ >= 0.0f) {
+      const float u = carT_ / kCarFlight > 1.0f ? 1.0f : carT_ / kCarFlight;
+      // The shadow on the floor, smaller the higher it is: the cheapest way to
+      // say "this thing is in the air and that is where it is above".
+      const float h = carHeight();
+      const int16_t sr = static_cast<int16_t>(8.0f - h * 0.05f);
+      c.ellipse(static_cast<int16_t>(carX()), static_cast<int16_t>(kGroundY + 5 + shakeY),
+                sr, 2, gfx::rgb565(64, 42, 82));
+      // Nose up while it climbs, level at the top, nose down as it falls: the
+      // derivative of the height, which is the arc's own slope.
+      const float slope = (u < 0.5f ? -1.0f : 1.0f) * fabsf(0.5f - u) * 2.0f;
+      toyCar(c, static_cast<int16_t>(carX()),
+             static_cast<int16_t>(kGroundY - h + shakeY), dir, slope);
+    } else if (foeCarWindup_ > 0.0f) {
+      // Held up and back, waiting to go.
+      toyCar(c, static_cast<int16_t>(foeX_ + dir * 14), static_cast<int16_t>(kGroundY - 47 + shakeY),
+             dir, -0.6f);
+    }
+  }
 
   // Stars orbiting a dizzy head. The single most important effect in the game:
   // it is the picture everyone remembers from a cartoon knockout.

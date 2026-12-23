@@ -871,11 +871,12 @@ void printState() {
     // and this line could not say whether he was winding up, swinging, or how
     // cross she was. One line per second is enough to watch the cycle from a
     // terminal.
-    static const char* const kSisMood[] = {"focused", "yell", "smug", "annoyed", "furious"};
+    static const char* const kSisMood[] = {"focused", "yell", "smug", "annoyed", "furious",
+                                           "hurt"};
     static const char* const kFoeMood[] = {"smirk", "laugh", "surprised", "shocked", "dizzy",
                                            "upset"};
     static_assert(sizeof kSisMood / sizeof kSisMood[0] ==
-                      static_cast<size_t>(tama::app::Sis::Furious) + 1,
+                      static_cast<size_t>(tama::app::Sis::Hurt) + 1,
                   "a Sis mood was added without a name here");
     static_assert(sizeof kFoeMood / sizeof kFoeMood[0] ==
                       static_cast<size_t>(tama::app::Foe::Upset) + 1,
@@ -883,7 +884,7 @@ void printState() {
     Serial.printf(
         "FIGHT phase=%s foe=%u/%u sis=%u/%u meter=%u combo=%u hits=%u swings=%u "
         "at=%u.%u/%u.%u machine=%u bh=%u bm=%u candy=%u clock=%u.%us "
-        "windup=%u swing=%u mood=%s/%s taken=%u\n",
+        "windup=%u swing=%u mood=%s/%s taken=%u car=%u/%u/%u\n",
         kPhase[static_cast<uint8_t>(f.phase())], static_cast<unsigned>(f.foeHealth()),
         static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.sisHealth()),
         static_cast<unsigned>(tama::app::kMaxHealth), static_cast<unsigned>(f.meter()),
@@ -899,7 +900,8 @@ void printState() {
         static_cast<unsigned>((f.roundLeft() - static_cast<int>(f.roundLeft())) * 10),
         f.foeWindingUp() ? 1u : 0u, f.foeSwinging() ? 1u : 0u,
         kSisMood[static_cast<uint8_t>(f.sisMood())], kFoeMood[static_cast<uint8_t>(f.foeMood())],
-        static_cast<unsigned>(f.sisHitsTaken()));
+        static_cast<unsigned>(f.sisHitsTaken()), static_cast<unsigned>(f.carThrows()),
+        f.carWindingUp() ? 1u : 0u, f.carInFlight() ? 1u : 0u);
   }
 }
 

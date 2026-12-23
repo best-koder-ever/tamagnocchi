@@ -382,6 +382,23 @@ balance measurements and the performance notes are in [docs/fight.md](docs/fight
   him against a wall.
 - Everything drawn from primitives, so a head can inflate to 1.45x on impact
   without a sprite sheet or any RAM.
+- The toy car: out of her reach he lobs it in an arc, twice a punch (18), with a
+  gold dotted arc and a red ring on the floor from the moment he raises it. The
+  ring is where it lands and where it hurts, so a step sideways is the dodge and
+  the same step answers the whole 1.7 s. The arc peaks at 95 px (a third of the
+  way up the alley) and the flight is 1.15 s, so it hangs up there long enough to
+  be watched. Thrown twice a round against a competent player, who dodges all of
+  them; a player who stands still wears 36 of 36 and loses 144 of 170.
+  `testCalvinThrowsTheToyCar`.
+- Thirty percent crosser, as asked: swing cooldown 2.2-3.2 s -> 1.5-2.2 s,
+  patience 0.8 -> 0.55 s, the distance he backs off to 44 -> 34 px, plus the car.
+  Against a player who never presses anything that is 1.7 swings -> 5.0 swings and
+  her health left after 40 s goes 155 -> 53.
+- Her face on a hit is now `Sis::Hurt` first - eyes screwed shut, brows up, mouth
+  open - for 0.30 s, and only then `Annoyed` or `Furious`. The red cross on her
+  temple is gone (it read as a plus sign rather than as an emotion) and so is the
+  red flush that replaced it (it turned her eyes red); `Furious` is now the face
+  alone - narrow eyes, V brows, bared teeth - plus two outlined steam clouds.
 - Tuned against a measurement: a competent player wins in 27-32 s across twelve
   seeds, so a human lands in the 30-45 s the brief asked for.
 

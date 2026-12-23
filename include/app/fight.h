@@ -44,12 +44,16 @@ enum class Foe : uint8_t {
 
 // Aurora's own expressions, which only panel B's portrait really shows.
 // Annoyed is one hit from her brother; Furious is two inside the anger window.
+// Hurt is the quarter second of the hit itself, and it comes before both: the
+// face she makes when something lands on her, which is not the same thing as
+// being cross about it.
 enum class Sis : uint8_t {
   Focused,
   Yell,
   Smug,
   Annoyed,
   Furious,
+  Hurt,
 };
 
 // Title -> Fight -> Won -> Bonus -> (the app pays out and leaves). A loss skips
@@ -74,9 +78,41 @@ constexpr float kFoeTiredSeconds = 0.8f;  // out of puff once he is caught
 // Without it his whole attack was a health bar moving on the other panel.
 constexpr float kFoeSwing = 0.22f;
 // One hit from him is Annoyed. A second inside this window is Furious: the
-// red-hot face, the anger mark and the steam. It decays on its own.
+// hard-eyed scowl and the steam. It decays on its own.
 constexpr uint8_t kSisHitsToFury = 2;
 constexpr float kSisRageSeconds = 1.8f;
+// How long the face of the hit itself lasts: eyes shut, mouth open. On its own
+// clock, so it plays before Annoyed or Furious rather than instead of them - the
+// hit happens, then she decides how she feels about it.
+constexpr float kSisHurtFace = 0.30f;
+// The deliberate swing: he plants his feet, winds up so the swing can be seen
+// coming, and lands it about half the time. Worth more than a swipe, so that
+// being hit by him registers on a 170-point health bar.
+constexpr uint8_t kFoeHitDamage = 9;
+
+// The toy car. Out of arm's reach his fists are useless, so he picks up the one
+// thing he owns and throws it: up over her head and down again, which is the
+// whole reason there is a stick on this toy. He raises it first with his feet
+// planted and the whole arc on the floor, and the arc lands where she was
+// standing when he raised it - so the dodge is to take a step, not to guess.
+constexpr float kCarWindup = 0.55f;     // the telegraph: car raised, arc drawn
+// Raised to 1.15 s from 0.85: at the old speed the car crossed the 96 px arena in
+// a little over half a second, which was not enough time to see it coming and get
+// out of the way even with the ring on the floor.
+constexpr float kCarFlight = 1.15f;     // and how long it hangs in the air
+constexpr uint8_t kCarDamage = kFoeHitDamage * 2;   // twice a punch, as asked
+constexpr float kCarReach = 12.0f;      // half-width of the hit box at her feet
+constexpr float kCarCool = 6.0f;        // before he may reach for another one
+constexpr float kCarLand = 0.22f;       // and the puff of dust where it comes down
+constexpr float kCarMinGap = 34.0f;     // out of her punching reach, or he would
+                                        // just hit her with his fist instead
+constexpr float kCarHandH = 42.0f;      // the height it leaves his hand, px
+constexpr float kCarApex = 72.0f;       // and how much higher the top of the arc
+// Those two put the top of the arc at 95 px - 33 px over the 62 px she stands, and
+// a third of the way up the alley - so the car sails high over her head, hangs
+// there long enough to be watched, and comes down on the spot the ring marks. It
+// was 44 (a 67 px top), which was a flat line to the eye. The ring is the hit box:
+// step out of it and the car lands on the floor.
 
 // A round is about two thirds landing punches and one third chasing him, so this
 // is set from the measured rate rather than from the old trade-blows estimate: at
@@ -222,6 +258,15 @@ class Fight {
   // how many hits of his she is currently angry about.
   bool foeSwinging() const { return foeSwing_ > 0.0f; }
   bool foeWindingUp() const { return foeWindup_ > 0.0f; }
+  // The toy car, as a test can see it. `carInFlight` is the flight itself;
+  // `carWindingUp` is the telegraph before it, when the arc and the target ring
+  // are on the floor and the dodge is still free.
+  bool carInFlight() const { return carT_ >= 0.0f; }
+  bool carWindingUp() const { return foeCarWindup_ > 0.0f; }
+  float carX() const;            // where the car is right now, px on the panel
+  float carHeight() const;       // and how far above the floor it is
+  float carTargetX() const { return carToX_; }
+  uint8_t carThrows() const { return carThrows_; }
   uint8_t sisHitsTaken() const { return sisHitsTaken_; }
   float foePosition() const { return foeX_; }
   float sisPosition() const { return sisX_; }
@@ -274,6 +319,7 @@ class Fight {
   bool sisPunching_ = false;
   float sisPunchTime_ = 0.0f;
   float sisHurtFlash_ = 0.0f;
+  float sisHurtFace_ = 0.0f;    // seconds left of the face of the hit itself
   uint8_t sisHealth_ = 240;
   Sis sisMood_ = Sis::Focused;
   uint8_t sisHitsTaken_ = 0;    // his hits since she last calmed down
@@ -298,6 +344,19 @@ class Fight {
   float foeWindup_ = 0.0f;      // >0: feet planted, the swing lands when this hits 0
   float foeSwing_ = 0.0f;       // >0: the arm is out, counting down from kFoeSwing
   uint16_t swings_ = 0;         // swings he has thrown this round
+  // The toy car: the cooldown, the telegraph, and the arc in the air. `carT_`
+  // is -1 when there is no car; otherwise it runs 0..kCarFlight. Where it
+  // started and where it is aimed are fixed when he raises it.
+  float foeCarCool_ = 0.0f;
+  float foeCarWindup_ = 0.0f;
+  float carT_ = -1.0f;
+  float carFromX_ = 0.0f;
+  float carToX_ = 0.0f;
+  uint8_t carThrows_ = 0;
+  // The dust where it came down, so a throw ends in a thud and not in a car
+  // blinking out of existence.
+  float carLand_ = 0.0f;
+  float carLandX_ = 0.0f;
   bool endedOnClock_ = false;   // the round ran out rather than ending in a knockout
   // The bonus stage.
   float bonusLeft_ = kBonusSeconds;

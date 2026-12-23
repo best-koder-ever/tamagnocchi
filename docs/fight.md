@@ -63,13 +63,71 @@ hitting.
 
 **The swing.** One attack, and it has to be readable: he plants his feet and
 winds up for 0.18 s with a `HM!` over his head, then swings; 60% of them land, for
-9 of her 170. Between swings a 2.2–3.2 s cooldown. Being punched cancels the
+9 of her 170. Between swings a **1.5–2.2 s** cooldown. Being punched cancels the
 wind-up, which is why the wind-up is shorter than her 0.36 s punch cooldown: at a
 third of a second every swing was interrupted before it finished and he appeared
 never to attack. After landing one he gives ground for 0.35 s rather than standing
 in range to be answered, and he waits for her recovery — he commits while
 `punchCooldown_` is running, and only takes the swing without that opening after
-0.8 s of impatience.
+**0.55 s** of impatience.
+
+**Thirty percent crosser.** "Make Calvin 30% more aggressive" was four changes,
+all of them clocks rather than damage: the swing cooldown 2.2–3.2 → 1.5–2.2, the
+patience 0.8 → 0.55, the distance he is willing to back off to 44 → 34 px (he
+holds his ground instead of giving the whole alley away), and — the big one — a
+toy car, below. Measured over the three idle seeds: he used to throw **1.7**
+swings at a player who never presses anything, and now throws **5.0** plus cars;
+her health left after 40 s of standing still goes 155 → **53**. Against the
+competent player the swing count barely moves — **4.2** a round — and that is not
+the lever failing, it is her 0.36 s punch locking him out for 0.34 s of every
+0.36 s: while she is in his face the only thing he can do is reach for something
+to throw.
+
+**The toy car.** Out of her reach his fists are useless, so he picks up the one
+thing he owns and lobs it. It is the only projectile in the toy, it is worth
+**18 — twice a punch** — and it is thrown as an *arc*, because an arc is a thing
+the player can see coming:
+
+- **The ring is the hit box.** When he raises the car the game picks the spot she
+  is standing on, `carToX_`, and that is where the car comes down: `|sisX - carToX|
+  < 12` at touchdown and nothing else. The ring is drawn on the floor from the
+  moment he raises it and does not move, so **a step sideways is the whole dodge**,
+  and it is the same step for the whole 1.7 s.
+- **The telegraph is 0.55 s and the flight 1.15 s.** 1.7 s of warning in total,
+  which is what the ring and the arc are for: the flight was 0.85 s first and a
+  car that crossed the 96 px alley in half a second was a car you were hit by
+  before you saw it. The whole arc is drawn in gold dots the moment the ring
+  appears, and the dots disappear behind the car as it goes; the car itself is
+  21×17 px, red, dark-outlined, with a light-blue window, a white stripe, a dark
+  sill and two fat wheels — bigger than a quarter of the arena's width, because a
+  projectile the player cannot see is the same as one they cannot dodge.
+- **It is thrown from out of reach** (`|gap| > 34`, or he would just hit her with
+  his fist), **mostly while bolting** — which is the only time he is ever out of
+  her reach, and is also the most annoying place a little brother could possibly
+  throw it from. He does not stop running to do it; the chase is the chase. A car
+  already in the air is not his any more and keeps flying through a stun, a punch
+  or the end of the bolt.
+- **A punch while it is raised takes it off him** (and starts a 1.5 s cooldown):
+  closing the distance on the wind-up is the reward, and it is the only way to
+  answer a throw with a hit. Hitting him out of range is the other way: the arc
+  does not hit anything on the way past her.
+- **The arc, in one expression**: `h(u) = 42(1−u) + 72·4u(1−u)` with
+  `u = t/1.15` — from his raised hand at 42 px, over the top at **95 px** (a third
+  of the way up the alley and 33 px clear over the 62 px she stands), down to 0 at
+  the ring. The apex was 44 first, a 67 px top that read as a flat line; at 72 the
+  car is unmistakably up in the air and hangs there. The nose tilts up while it
+  climbs and down while it falls, on the sign of that function's slope.
+- **It ends in a thud**: for 0.22 s after touchdown two dashes run outwards along
+  the floor with a puff over them, so a throw finishes instead of a car blinking
+  out of existence.
+- **6–8 s cooldown**, and the first throw is 2.5 s into the round so the opening
+  exchange is still fists. Measured: **2 cars a round**, and the competent player —
+  who steps off the ring, the same rule the game teaches — is hit by none of them.
+  `testCalvinThrowsTheToyCar` holds every clause: thrown at all, up and over (the
+  measured peak is above both ends), the target locked when he raises it, drawn in
+  its own colour on every frame it flies, a stationary player wearing it for
+  exactly twice a punch, **standing still takes more cars than stepping off the
+  ring**, and a punch while the car is up interrupting one.
 
 **It is a drawn punch now.** "You never see him punching" was literally true:
 the swing was a wind-up clock and a damage roll with nothing drawn on either end.
@@ -84,11 +142,27 @@ box in front of him where the hanging arm never reaches is **0** standing, **67*
 cocked, **134** thrown. Being punched now cancels a swing already in flight, not
 just the wind-up.
 
-**She gets angrier every time he lands one.** `Sis::Furious` is the fifth face:
-narrow manga eyes, brows in a hard V, bared teeth, the red anger mark on her
-temple and two puffs of steam out of her head. One hit puts her `Annoyed`; a
-second inside `kSisRageSeconds` (1.8 s) turns her `Furious`; the cross decays on
-its own back to `Focused`. Every hit he lands goes through one function,
+**She gets angrier every time he lands one.** Three faces, in the order a person
+actually wears them. `Sis::Hurt` comes first and lasts `kSisHurtFace` (0.30 s): eyes
+screwed shut as two chevrons, brows up at the inner end — the one brow shape that is
+pain rather than temper — and an open yelping mouth with a row of teeth in it. That
+is the hit itself; afterwards she decides how she feels about it, which is
+`Annoyed` (one hit) or `Furious` (a second inside `kSisRageSeconds`, 1.8 s), and
+the cross decays on its own back to `Focused`.
+
+`Sis::Furious` has been through two wrong versions and one right one. The first
+carried a red cross on her temple, and the request was the whole review: "a red
+cross that makes no sense" — a plus sign is a plus sign, not an emotion, and at
+that size it was half clipped by the portrait box. The second put a red flush
+ellipse on each cheek: **it sat over the bottom of her eyes and made her eyes go
+red**, which the next review called out just as fast and just as rightly. Both
+were attempts to paint heat onto a face. What is left is the face: narrow eyes,
+hard-V brows, bared teeth, and the two **outlined steam clouds** (white, so they
+cannot be mistaken for anything else) bobbing on the arena's animation clock. No
+red anywhere on her. `Hurt` had to barge in on the same machinery:
+`sisHurtFace_` runs on its own clock, `punch()` does not wipe either face
+(`sisPunchTime_` expiry skips the mood restore while the wince is still up), and
+`rageMood()` is what both paths end on. Every hit he lands goes through one function,
 `Fight::takeSisHit` — health, flash, comic word and mood — because the swipe and
 the swing used to set it in two places. A punch she throws does not wipe the
 scowl off: while she is still cross, her face stays the rage mood (the big
@@ -107,9 +181,12 @@ within 24 px of her. That is the hit-and-run that makes him a nuisance rather
 than a fleeing child, and it is where most of her damage comes from.
 
 Measured over twelve seeds, twice: **37** of her 170 lost with the polite version
-(3–4 swings, swipe worth 3), **81** with this one, worst case 96 — she still wins
-every round, in 36–41 s. The band test asserts at least 55 a round so a future
-change cannot water him down again by accident.
+(3–4 swings, swipe worth 3), **81** with the swings-and-swipe version, worst case
+96. With the toy car on top of it, and a competent player stepping off the ring,
+**78** over six seeds in 36.4 s — she still wins every round. The band test
+asserts at least 55 a round so a future change cannot water him down again by
+accident; a player who does *not* step off the ring is hit by **36 of the 36 cars
+he throws** and loses **144**.
 
 Two bugs made him look like a punching bag that never fought:
 
@@ -168,10 +245,10 @@ which is the standard rule and fills slivers properly, and
 `testNoLoosePixelsOnTheFighters` counts pixels that touch nothing: zero for
 Calvin in all six moods, and at most one for Aurora (a lash tip).
 
-He fights back: the telegraphed swing is worth 9 of her 170, and a swipe as he runs
-past is worth 5. Across twelve seeds of a competent player **81** health goes on
-average — 37 before he was made harder — and she still wins every time, in 36–41 s,
-finishing on about half her bar. When one lands it draws an impact star round her head —
+He fights back: the telegraphed swing is worth 9 of her 170, a swipe as he runs
+past is worth 5, and a thrown toy car is worth 18. Across six seeds of a competent
+player **78** health goes on average in 36.4 s — 37 before he was made harder, 81
+before the cars — and she still wins every time. When one lands it draws an impact star round her head —
 which it did not, ever: `sisHurtFlash_` was set on each of his hits and then
 decremented and never drawn, so his punches took health off on the other panel and
 did nothing on the one the player is watching. `testBeingHitShowsOnHer` counts the
@@ -238,14 +315,18 @@ or, for the smack, `Shocked` with a sweat bead. While dizzy, five stars orbit hi
 head. Comic words (`WHAM!`, `BONK!`, `POW!`, `OOPS!`, `THWAP!`, `BOP!`) float up
 outlined in white so they read over anything.
 
-Aurora's four-plus-one faces are `Focused` (default), `Yell` (the smack), `Smug`
-(title card, victory), `Annoyed` (her whiff, or the first hit he lands) and
-`Furious` (a second hit inside the window). The same face is drawn on panel A and
-in the panel B portrait, and the portrait cache and `hudSignature()` both key off
-the mood, so the panel redraws on the frame it changes.
+Aurora's faces are `Focused` (default), `Yell` (the smack), `Smug` (title card,
+victory), `Annoyed` (her whiff, or the first hit he lands), `Furious` (a second hit
+inside the window) and `Hurt` (the 0.30 s of the hit itself, before either of
+those). The same face is drawn on panel A and in the panel B portrait, and the
+portrait cache and `hudSignature()` both key off the mood, so the panel redraws on
+the frame it changes — `testNoLoosePixelsOnTheFighters` checks all six for
+leftover pixels and insists every pair is at least 40 px apart, i.e. a different
+face and not a different mouth.
 
 Serial `s` prints the fight state, including the new bits:
-`FIGHT ... windup=0 swing=1 mood=annoyed/smirk taken=1`.
+`FIGHT ... windup=0 swing=1 mood=hurt/smirk taken=1 car=2/0/1` — cars thrown, and
+whether one is being held up or is in the air.
 
 The winning frame has him on his back with his legs in the air.
 
