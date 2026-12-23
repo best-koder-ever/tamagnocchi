@@ -105,7 +105,9 @@ pins were free.
 - `3V3` is pin 36 (5th from the USB end of the right row). Pin 37 is `3V3_EN`,
   an input that powers nothing.
 - `VBUS` is pin 40: the 5 V that the USB cable supplies. It powers the PAM8403
-  amplifier and is only live while the Pico is plugged in.
+  amplifier and is only live while the Pico is plugged in. A music on/off switch
+  goes in the branch from pin 40 to the amp's `VCC` - never in the USB feed
+  itself: [hardware.md](hardware.md#switching-the-music-off-a-mechanical-onoff-for-the-amp).
 - Two modules may share a pad (the TFTs share `SCK`, `SDA` and `A0`), but check
   the current budget before stacking a third.
 

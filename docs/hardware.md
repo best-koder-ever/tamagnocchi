@@ -943,6 +943,48 @@ near **2.5 V**; ~0 V or ~5 V on one output is the dead side. Never connect a
 speaker terminal to GND and never tie `L`/`R` together - that is what kills a
 channel, because the outputs are bridged.
 
+### Switching the music off: a mechanical on/off for the amp
+
+Sheet: [wiring-pico-amp-switch.svg](wiring/wiring-pico-amp-switch.svg)
+([png](wiring/wiring-pico-amp-switch.png)) - the switch on the Pico, the two ways
+to wire it and the one that breaks the toy.
+
+**The trap first.** A switch in the USB 5 V - or in any wire between the power
+source and pin 40 - is a power switch for the *whole toy*: both screens go dark
+and the Pico boots again when it closes. That is what happened when it was first
+tried. The Pico is powered from the USB cable (here, a power bank); its 5 V
+arrives at the USB socket and never goes through the switch.
+
+**Option A - switch the amp's 5 V branch.** The one switched wire is
+`pin 40 (VBUS) -> switch -> PAM8403 VCC`. Pin 40 itself stays live: it is a tap
+on the board's own 5 V node, not the feed. Pin 38 `GND` goes straight to the
+amp's `GND`, never through the switch; `GP6 -> filter -> L` and the speaker are
+unchanged. Open = the amp has no power: music and hiss stop, the Pico keeps
+running (the pet never notices). One small pop when it closes is the amp's own
+bias coming up, not the firmware.
+
+**Option B - mute the input instead, switch no power at all.** An SPDT (on-on)
+toggle with its centre on the amp's `L`, one throw to the filter output (as now)
+and the other to `GND`. OFF shorts the input to ground, so the hiss that lives
+on the input cannot pass; the amp stays powered (15 mA idle), so there is no
+inrush, no pop from the supply and nothing that can trip a power bank. This is
+the quietest mechanical option. Do not just open the input in series: a floating
+amp input picks up hum.
+
+**If it still restarts when the switch closes**, it is the inrush: the amp's
+bulk capacitor (100 uF, 470 uF on some boards) charges like a short off the same
+5 V. Put **2.2 ohm, 1/2 W in series with `VCC`, after the switch** - the inrush
+peak drops to ~2.3 A and the amp still gets 4.1 V at 400 mA peaks (it runs down
+to 2.5 V). Or use option B.
+
+Two power-bank notes. The output of a bank can latch off on the inrush and needs
+a replug or its button pressed. And a bank cuts its output on a light load after
+a while: leave the amp off for two minutes, and if the pet dies that is the
+bank's auto-off, not the wiring.
+
+Never switch the speaker wires: `L+` and `L-` are both driven (bridged), neither
+is ground.
+
 ## Notes
 
 - **I²C address** — almost all SSD1306 modules ship at `0x3C`. If the display
