@@ -965,20 +965,35 @@ unchanged. Open = the amp has no power: music and hiss stop, the Pico keeps
 running (the pet never notices). One small pop when it closes is the amp's own
 bias coming up, not the firmware.
 
-**Option B - mute the input instead, switch no power at all.** Needs a **3-tag
-changeover (SPDT, on-on) switch**: its centre tag is the amp's `L`, one throw is
-the filter output (as now) and the other throw is `GND`. The switch moves `L`
-from the signal to ground - that is how "off" becomes grounded rather than left
-in air. A 2-tag switch cannot do this: in series with the input, off leaves the
-amp's input floating, and a floating input hums. OFF shorts the input to ground,
-so the hiss that lives on the input cannot pass; the amp stays powered (15 mA
-idle), so there is no inrush, no pop from the supply and nothing that can trip a
-power bank. This is the quietest mechanical option.
+**Option B - mute the signal instead, switch no power at all.** The switch goes
+on the **filter node** - the junction after the 4k7 where the 222, the 1k2 and
+the 1 uF meet - and **never on the amp's `L` pin itself**. The PAM8403 datasheet
+says the input coupling capacitor charges to a quiescent DC of **1/2 VDD** (2.5 V
+on a 5 V rail): short that pin to ground and the amp is driven into one rail,
+with DC through the speaker - a hot module and possibly a dead channel. The node
+on the source side of the 1 uF is the one to ground: the cap then has nothing to
+pass and the pin keeps its 2.5 V.
 
-A 2-tag switch can still mute without touching the power: wire it from the
-amp's `L` (the filter node) to `GND`. Closed = silent, open = music, and the amp
-stays powered - but the "on" position is the silence, which reads backwards on
-the switch.
+With a **3-tag changeover (SPDT, on-on)** switch: centre on the filter node, one
+throw from the 4k7 (the signal, as now), the other throw to `GND`. OFF shorts the
+node to ground, so the hiss that lives on the input cannot pass; the amp stays
+powered (15 mA idle), so there is no inrush, no pop from the supply and nothing
+that can trip a power bank. One cost the 5 V switch does not have: shorting the
+node changes the DC across the 1 uF by about 0.34 V (the node was at
+1.65 * 1.2/5.9 = 0.34 V), which the amp's 24 dB turns into a clipped step for
+one `CI x RI` = 1 uF x 20 kOhm time constant - about 20 ms. A soft low thump
+each way, not a click.
+
+A **2-tag switch** does the same mute: wire it from the filter node to `GND`.
+Closed = silent, open = music - but the "on" position is the silence, so the
+labels read backwards on the switch.
+
+And the chip has a proper one: the PAM8403's **`MUTE` pin (5)** is an active-low
+output disable with an internal pull-up ("quick disable ... without a volume
+fade"), and pin 12 is `SHDN`, a full shutdown. If the module brings either pad
+out, a switch from it to `GND` is the cleanest mute - no thump, no DC games.
+Most of the cheap boards only break out `VCC`, `GND`, `L`, `R`, `L+`, `L-`, so
+check the board before designing around it.
 
 **If it still restarts when the switch closes**, it is the inrush: the amp's
 bulk capacitor (100 uF, 470 uF on some boards) charges like a short off the same
