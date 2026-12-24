@@ -78,9 +78,10 @@ inline int32_t pwmLevel(int16_t sample) {
 // the piezo goes at the boot volume: a full-volume effect peaks at 30 800 of
 // 32 767, so the master '+' has almost no room left above 35
 // (testTheSpeakerAndTheBuzzerAreTrimmedApart says how much). The speaker has
-// since gone 30 -> 39 % (+30 %, +2.3 dB at the boot master) because "music is
-// super low", and it is the only knob that can move: the buzzer is at its rail.
-constexpr uint16_t kSpeakerTrimPercent = 39;
+// since gone 30 -> 39 -> 90 % (+9.5 dB at the boot master) because "music is
+// super low" twice, and it is the only knob that can move: the buzzer is at its
+// rail. At 90 % the speaker mix peaks at 0.90 * 35/256 = 12 % of full scale.
+constexpr uint16_t kSpeakerTrimPercent = 90;
 constexpr uint16_t kBuzzerTrimPercent = 1267;
 
 // One mixed sample scaled by a trim, saturated rather than wrapped: a wrapped

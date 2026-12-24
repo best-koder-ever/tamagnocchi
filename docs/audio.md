@@ -721,7 +721,7 @@ written back into the two constants.
 
 | | Trim | Where it ended up |
 | --- | --- | --- |
-| Speaker (PAM8403, 24 dB, 3 W) | `kSpeakerTrimPercent` | **39 %** - 30 % (half) then +30 % ("music is super low"); the only trim with room, the piezo is at its rail |
+| Speaker (PAM8403, 24 dB, 3 W) | `kSpeakerTrimPercent` | **90 %** - 30 % (half) -> 39 % (+30 %) -> 90 % ("still super low"); the only trim with room, the piezo is at its rail |
 | Buzzer (bare piezo on GP7) | `kBuzzerTrimPercent` | **1267 %** - 12.7x the mix |
 
 The history matters, because the first answer was wrong in an instructive way:
