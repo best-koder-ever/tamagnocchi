@@ -1616,60 +1616,118 @@ void testStreamMixesUnderTheMasterVolume() {
 }
 
 void testPwmDac() {
-  section("pwm dac: the duty level, and the hiss the 12th bit removes");
+  section("pwm dac: the duty level, and the hiss the modulation removes");
 
-  check(tama::kPwmSteps == 4096 && tama::kPwmCenter == 2048, "a 12-bit DAC, centred on half");
-  check(tama::pwmLevel(0) == tama::kPwmCenter, "silence is exactly the centre level");
-  check(tama::pwmLevel(32767) == 4095, "full positive is the top of the range, not past it");
-  check(tama::pwmLevel(-32768) == 0, "full negative is the bottom, not past it");
-  // Rounding, not truncation: a quarter of the way up a step still lands nearest
-  // the level it is closest to, and a small signal does not sit half a step low.
-  check(tama::pwmLevel(8) == tama::kPwmCenter + 1, "half a step up rounds up");
-  check(tama::pwmLevel(-8) == tama::kPwmCenter - 1, "half a step down rounds down");
-  check(tama::pwmLevel(7) == tama::kPwmCenter, "less than half a step stays put");
-  check(tama::pwmLevel(2047) == tama::pwmLevel(2048) ||
-            tama::pwmLevel(2047) + 1 == tama::pwmLevel(2048),
-        "one level step is one step of the DAC, not two");
+  check(tama::kDacSteps == 256 && tama::kDacCenter == 128,
+        "an 8-bit duty, centred on half");
+  check(tama::kDacTicks == 16, "sixteen PWM periods per sample: 519.5 kHz / 16 = 32.47 kHz");
 
-  // The noise measurement: a 1 kHz sine at the level a melody actually reaches
-  // (about 11 % of full scale with the master at 50), converted to duty levels
-  // both ways, then the error low-passed at 4 kHz - the part a person hears as
-  // hiss. 12 bits should be roughly 12 dB better; the test asks for 9.
+  // Silence is a constant 50 %, not a pattern: an idle engine that toggles the
+  // pin is the classic PWM hum, and the stream's fade to zero must reach it.
+  {
+    tama::DacModulator m;
+    bool steady = true;
+    for (int i = 0; i < 4096; ++i) {
+      if (m.step(0) != tama::kDacCenter) steady = false;
+    }
+    check(steady, "silence is exactly the centre duty on every period");
+    check(m.idle(), "and it leaves no error behind, so a silent block can skip the work");
+  }
+
+  // The rails: full scale in, the ends of the duty range out, never past them
+  // (a wrap there is a click at full volume).
+  {
+    tama::DacModulator hi, lo;
+    int32_t hiLo = 999, hiHi = -1, loLo = 999, loHi = -1;
+    for (int i = 0; i < 4096; ++i) {
+      const int32_t a = hi.step(32767);
+      const int32_t b = lo.step(-32768);
+      if (a < hiLo) hiLo = a;
+      if (a > hiHi) hiHi = a;
+      if (b < loLo) loLo = b;
+      if (b > loHi) loHi = b;
+    }
+    check(hiLo == 255 && hiHi == 255, "full positive is the top of the duty range");
+    check(loLo == 0 && loHi == 0, "full negative is the bottom of it");
+  }
+
+  // The point of the whole thing: at the level the toy actually plays at, the
+  // same tone has to come out of the DAC with far less noise in the band a
+  // person hears. Master 35 of 256 then the speaker trim at 30 % leaves a
+  // recording's RMS at 17 counts of the old 12-bit duty, and its step was a
+  // third of that - 32 dB of in-band SNR, heard as a crackle under the music.
+  //
+  // Measured the same way as before: a 1 kHz tone at that level through both
+  // converters, the error low-passed at 4 kHz, RMS compared. The unshaped 12-bit
+  // level is the baseline, so what the test asserts is the gain from shaping.
   const int rate = 32470;
   const int n = rate;   // one second
+  const int kTicks = tama::kDacTicks;
+  const double rmsCounts = 17.0;
+  const double amp = rmsCounts * 16.0 * std::sqrt(2.0);   // 16-bit units, at trim 30 %
   std::vector<int16_t> tone(static_cast<size_t>(n));
-  std::vector<double> ideal(static_cast<size_t>(n));
   for (int i = 0; i < n; ++i) {
-    const double x = 3712.0 * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate);
-    ideal[static_cast<size_t>(i)] = x;
+    const double x = amp * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate);
     tone[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(x));
   }
-  auto hissOf = [&](bool twelveBit) {
-    const double step = twelveBit ? 16.0 : 64.0;   // sample units per DAC count
-    const double a = 1.0 - std::exp(-2.0 * 3.14159265358979 * 4000.0 / rate);
-    double lp = 0.0, acc = 0.0;
-    int count = 0;
-    for (int i = 0; i < n; ++i) {
-      const double want = ideal[static_cast<size_t>(i)] / step;
-      const double got = twelveBit
-                             ? static_cast<double>(tama::pwmLevel(tone[static_cast<size_t>(i)]) -
-                                                   tama::kPwmCenter)
-                             : static_cast<double>(tone[static_cast<size_t>(i)] >> 6);
-      lp += a * ((got - want) - lp);
-      if (i > n / 10) {
-        acc += lp * lp;
-        ++count;
-      }
+  // The measurement is one thing for both converters: the error through a
+  // 4-pole low-pass at 8 kHz - the top of the band a person hears in this
+  // speaker - then its RMS. One pole was not enough to be a fair test of the
+  // shaped converter: second-order shaping leaves a great deal of noise up at
+  // 250 kHz and a single pole only takes 34 dB off it, which read as if the
+  // modulation had made things worse.
+  struct LowPass {
+    double pole, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0;
+    explicit LowPass(double p) : pole(p) {}
+    double feed(double x) {
+      s1 += pole * (x - s1);
+      s2 += pole * (s1 - s2);
+      s3 += pole * (s2 - s3);
+      s4 += pole * (s3 - s4);
+      return s4;
     }
-    return std::sqrt(acc / count);
   };
-  const double oldHiss = hissOf(false);
-  const double newHiss = hissOf(true);
-  const double gainDb = 20.0 * std::log10(oldHiss / newHiss);
-  char msg[128];
-  std::snprintf(msg, sizeof msg, "12-bit duty is quieter than the old 10-bit (%0.1f dB, want >= 9)",
-                gainDb);
-  check(oldHiss > 0.0 && gainDb >= 9.0, msg);
+
+  // The old converter: one 12-bit level per sample, rounded.
+  LowPass plainLp(1.0 - std::exp(-2.0 * 3.14159265358979 * 8000.0 / rate));
+  double acc = 0.0;
+  int count = 0;
+  for (int i = 0; i < n; ++i) {
+    // The signal each converter is given is the 16-bit sample; the error is
+    // what it made of it. (Comparing against the unrounded sine instead charged
+    // the modulator for the tone's own rounding - 16-bit LSBs, which no DAC can
+    // know about.)
+    const double want = tone[static_cast<size_t>(i)] / 16.0;        // 12-bit counts
+    const double got = std::round(want);
+    const double f = plainLp.feed(got - want);
+    if (i > n / 10) { acc += f * f; ++count; }
+  }
+  const double plainHiss = std::sqrt(acc / count);
+
+  // The new one: sixteen modulated 8-bit duties per sample, the same filter at
+  // the tick rate - which is what the amplifier's input filter does to the
+  // shaped noise in the end.
+  LowPass shapedLp(1.0 - std::exp(-2.0 * 3.14159265358979 * 8000.0 / (rate * kTicks)));
+  tama::DacModulator mod;
+  double acc2 = 0.0;
+  count = 0;
+  for (int i = 0; i < n; ++i) {
+    const double want = tone[static_cast<size_t>(i)] / 16.0;        // 12-bit counts
+    double f = 0.0;
+    for (int t = 0; t < kTicks; ++t) {
+      // A duty step is sixteen counts of the old 12-bit scale.
+      const double got = (mod.step(tone[static_cast<size_t>(i)]) - tama::kDacCenter) * 16.0;
+      f = shapedLp.feed(got - want);
+    }
+    if (i > n / 10) { acc2 += f * f; ++count; }
+  }
+  const double shapedHiss = std::sqrt(acc2 / count);
+  const double gainDb = 20.0 * std::log10(plainHiss / shapedHiss);
+  char msg[160];
+  std::snprintf(msg, sizeof msg,
+                "the modulated duty is quieter than the 12-bit one at this level "
+                "(%0.1f dB, want >= 25)", gainDb);
+  check(plainHiss > 0.0 && gainDb >= 25.0, msg);
 
   // And the volume the user asked for: 30 % down from 50.
   tama::Mixer m;

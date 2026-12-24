@@ -4,6 +4,45 @@ One page: where the build stands, newest first. Facts that must not be
 rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 [audio.md](audio.md); this file is the index of them plus what is blocked.
 
+## 2026-12-24 (second pass)
+
+### Where it stands
+
+| Part | State |
+| --- | --- |
+| DAC | **8-bit PWM at 519.5 kHz, 16 periods per sample, 2nd-order error feedback.** Sample rate unchanged at 32,470 Hz. In-band SNR at the level the toy plays at: **67.8 dB** against 31.8 dB for the old 12-bit DAC (simulated on a real track; the host test measures +35 dB on a 1 kHz tone at the same level) |
+| Carrier | 519.5 kHz now, not 32 kHz - 16x further into the 15 kHz filter's stop band, which is also the hiss |
+| Cost | drawing 9.2 ms -> 11.6 ms a frame, governor still level 0 (30 fps), stream ring 3840-4032 of 4096, 0 underruns over 4 s |
+
+### What was learned
+
+**"Crackle" under the streamed music was the DAC's resolution, not the stream.**
+The stream was already clean - 0 underruns, ring full, gain steady - so the noise
+had to be downstream of the ring. It was arithmetic: master 35 of 256 then the
+speaker trim at 30 % leaves a recording's RMS at 17 counts of the 12-bit duty,
+and the step is 1 count. In-band SNR 32 dB, about six bits. Moving the level was
+not allowed (the volume is where the user set it by ear), so the converter was
+made finer instead: 8 bits of duty at 519.5 kHz with the rounding error carried
+forward twice. 67.8 dB in band, same loudness.
+
+**Noise shaping at the sample rate does not work.** 12-bit with 2nd-order error
+feedback at 32.47 kHz only reached 34 dB: the shaping gain scales with the
+oversampling ratio, and there is none when one period carries one sample. The
+oversampling has to come from the PWM rate.
+
+**A probe that polls a hardware flag at 519 kHz measures itself.** Both the old
+counter-rollover probe and the new wrap-flag probe read 433-439 kHz against
+519.5 kHz; a PWM period is 1.9 us and the loop is slower than that. The honest
+measurement is the DMA's own pace (1013 blocks/s x 512 words = 518,692 words/s),
+which is what `measuredPwmHz` now reports. A first attempt at that reported 0,
+because the compiler cached a non-volatile `blocksFilled_` across the busy-wait:
+the counter is written by the interrupt and read by the loop, so it is volatile.
+
+**A test can lie about the converter it is measuring.** Comparing the modulated
+output against the *unrounded* sine charged it for the 16-bit input's own
+rounding - a bigger error than the shaped noise it was supposed to show. Both
+converters are now compared against the same 16-bit sample the DAC is given.
+
 ## 2026-12-24
 
 ### Where it stands

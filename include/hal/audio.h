@@ -92,6 +92,10 @@ class AudioEngine {
   // system clock, so an overclock changes the pitch rather than the timing.
   uint32_t sampleRate() const { return mixer_.rateHz(); }
   uint32_t blocksFilled() const { return blocksFilled_; }
+  // How many audio samples one refill makes, and how many PWM words that is.
+  // The on-board suite turns a count of refills into a sample rate with these.
+  static constexpr uint16_t kBlockSamples = 32;
+  static constexpr uint16_t kWordsPerBlock = kBlockSamples * static_cast<uint16_t>(kDacTicks);
   uint32_t isrCount() const;
   uint32_t spuriousIrqs() const;
   uint16_t level() const;
@@ -119,12 +123,19 @@ class AudioEngine {
   volatile uint32_t underruns_ = 0;
   uint16_t streamGain_ = 0;     // 8.8 fade, so a start or a pause is a ramp
   int16_t pcm_[256];            // the stream's block, kept off the interrupt stack
+  // One error-feedback history per output: the speaker's and the buzzer's
+  // duties are modulated independently, on the same slice clock.
+  DacModulator modA_;
+  DacModulator modB_;
   uint8_t pin_ = 0;
   uint8_t slice_ = 0;
   bool channelB_ = false;
   int8_t second_ = -1;      // the buzzer pin, or -1 for none
   bool busy_ = false;
-  uint32_t blocksFilled_ = 0;
+  // Written by the DMA interrupt and read by the main loop (and by the timer
+  // that counts periods), so it has to be volatile: without it the compiler
+  // cached the read across the busy-wait and reported a PWM rate of 0.
+  volatile uint32_t blocksFilled_ = 0;
   struct VoiceMemo {
     uint16_t hz = 0xFFFF;   // forces the first call to act
     uint8_t volume = 0;
