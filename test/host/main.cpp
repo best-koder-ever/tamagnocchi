@@ -1429,6 +1429,52 @@ void testPwmDac() {
   check(tama::kDefaultVolumePercent == 35, "which is 30 % below the 50 it used to be");
 }
 
+// The two outputs are nothing alike - an amplifier and a bare piezo - so each
+// half of the compare word carries its own trim under the master volume. The
+// user asked for the speaker 20 % down and the buzzer 20 % up, and both have to
+// stay trims: the master still has to move them together.
+void testTheSpeakerAndTheBuzzerAreTrimmedApart() {
+  section("pwm dac: the speaker trimmed down, the buzzer trimmed up");
+
+  using tama::kBuzzerTrimPercent;
+  using tama::kSpeakerTrimPercent;
+  using tama::trimSample;
+
+  check(kSpeakerTrimPercent == 80, "the speaker is 20 % below full scale");
+  check(kBuzzerTrimPercent == 480, "the piezo gets 4.8x, which is 20 % above the 4x it had");
+  check(kBuzzerTrimPercent * 100 / 400 >= 119 && kBuzzerTrimPercent * 100 / 400 <= 121,
+        "and that is 20 % up from what it used to be");
+
+  // A sample comes out scaled, not shifted: the shape of the waveform is the
+  // same, which is what makes this a volume and not a tone control.
+  check(trimSample(1000, kSpeakerTrimPercent) == 800, "80 % of a sample is 80 %");
+  check(trimSample(-1000, kSpeakerTrimPercent) == -800, "and it is symmetric");
+  check(trimSample(0, kBuzzerTrimPercent) == 0, "silence stays exact silence");
+  check(trimSample(500, kBuzzerTrimPercent) == 2400, "the buzzer gets 4.8 times");
+
+  // Full scale saturates instead of wrapping: a wrapped sample is a full-scale
+  // step between two samples, which is a click.
+  check(trimSample(32000, kBuzzerTrimPercent) == 32767, "full positive clips to the top");
+  check(trimSample(-32000, kBuzzerTrimPercent) == -32768, "full negative clips to the bottom");
+
+  // The level the buzzer actually reaches at the boot volume: the loudest
+  // effect is volume 180 of 255, a square at 26000. After the master (35 %) and
+  // the trim, it must still sit under the clip point - the 20 % has to be heard
+  // as loudness, not as clipping.
+  const int32_t loudest = (26000 * ((255 * 180 >> 8) * 35 >> 8)) >> 8;
+  const int32_t driven = loudest * kBuzzerTrimPercent / 100;
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "the loudest effect peaks at %ld of 32767 (no clipping at boot)",
+                static_cast<long>(driven));
+  check(driven > 9000 && driven < 32767, msg);
+
+  // And the speaker, scaled the same way, is 20 % quieter than it was for the
+  // same mix.
+  const int16_t before = 2000;
+  check(trimSample(before, kSpeakerTrimPercent) == before * 4 / 5,
+        "the speaker mix comes out 20 % quieter");
+}
+
 void testSfx() {
   section("sfx: melodies that cannot be silent or shrill");
 
@@ -5485,6 +5531,65 @@ void testStickAxisMapsBothAdcWidths() {
   check(spike.span == tama::hal::kStickHalfRange, "a nonsense reading is clamped to the ADC range");
 }
 
+// The KY-023 sits a quarter turn anticlockwise in the case, so the module's two
+// pots are no longer the screen's two axes. Measured on the board: after the
+// quarter turn, the module's X pot (GP26) is the screen's up and its Y pot
+// (GP27) the screen's right - and the Y pot counts down in the module's own
+// frame, which is the bench note the S3 firmware inverted. A quarter turn is a
+// rotation, so a full push is still a full push.
+void testStickIsTurnedWithTheCase() {
+  section("input: the joystick is turned a quarter turn anticlockwise");
+
+  using tama::hal::StickTurn;
+  using tama::hal::StickVector;
+  using tama::hal::turnStick;
+
+  // At the reference position the X pot counts right and the Y pot counts down:
+  // "lower when pushed away", as measured on the bench.
+  const StickVector none = turnStick({100, 40}, StickTurn::None);
+  check(none.x == 100 && none.y == -40, "the unturned Y pot counts down, not up");
+
+  // Turned anticlockwise: the module's X pot (the one on GP26) is now the
+  // screen's up, and its Y pot the screen's right. This is the orientation the
+  // board was measured in - "up and down is good but left and right is
+  // opposite" was a plain rotation without the flipped Y.
+  const StickVector xPot = turnStick({100, 0}, StickTurn::Ccw90);
+  check(xPot.x == 0 && xPot.y == 100, "the module's X pot is the screen's up");
+  const StickVector xPotBack = turnStick({-100, 0}, StickTurn::Ccw90);
+  check(xPotBack.x == 0 && xPotBack.y == -100, "and pushing it the other way is down");
+  const StickVector yPot = turnStick({0, 100}, StickTurn::Ccw90);
+  check(yPot.x == 100 && yPot.y == 0, "the module's Y pot is the screen's right");
+  const StickVector yPotBack = turnStick({0, -100}, StickTurn::Ccw90);
+  check(yPotBack.x == -100 && yPotBack.y == 0, "and its other end is left");
+
+  // A diagonal push stays a diagonal push of the same size: this must not turn
+  // into a loss of range or a slant.
+  const StickVector diag = turnStick({70, 70}, StickTurn::Ccw90);
+  check(diag.x == 70 && diag.y == 70, "a diagonal is turned, not squashed");
+  check(diag.x * diag.x + diag.y * diag.y == 70 * 70 + 70 * 70, "the length is kept");
+
+  // Half a turn is the module upside down, clockwise is the other quarter.
+  const StickVector half = turnStick({100, 40}, StickTurn::Half);
+  check(half.x == -100 && half.y == 40, "half a turn is the module upside down");
+  const StickVector cw = turnStick({100, 0}, StickTurn::Cw90);
+  check(cw.x == 0 && cw.y == -100, "clockwise puts the X pot on the screen's down");
+  // Four quarter turns return to the reference frame the pots live in.
+  StickVector round = {37, -64};
+  for (int i = 0; i < 4; ++i) round = turnStick(round, StickTurn::Ccw90);
+  check(round.x == 37 && round.y == -64, "four quarter turns return to the start");
+
+  // The whole path, from counts to the screen: a full push of the module's Y
+  // pot is what the menu hears as full right, and it must come out on x alone.
+  const int8_t potY = tama::hal::stickAxis(4095, 2048, 2048);
+  const StickVector screen = turnStick({0, potY}, StickTurn::Ccw90);
+  check(screen.x >= 95 && screen.y == 0, "a full push of the Y pot is full scale right");
+  // And a wobble stays zero after the turn, rather than leaking into the other
+  // axis.
+  const StickVector wobble =
+      turnStick({0, tama::hal::stickAxis(2048 + 120, 2048, 2048)}, StickTurn::Ccw90);
+  check(wobble.x == 0 && wobble.y == 0, "a wobble in the module's frame is still zero");
+}
+
 // Simon Squeak is the game the mixer was built for: the phrase is heard as well
 // as seen, so the pitches have to be right, distinct, and only sound when the
 // game says so.
@@ -6717,6 +6822,7 @@ int main() {
   testMixerMixesAndClips();
   testMixerRouting();
   testPwmDac();
+  testTheSpeakerAndTheBuzzerAreTrimmedApart();
   testSfx();
   testGovernorPercentiles();
   testGovernorWarmup();
@@ -6735,6 +6841,7 @@ int main() {
   testBuiltinSongs();
   testSimonSqueak();
   testStickAxisMapsBothAdcWidths();
+  testStickIsTurnedWithTheCase();
   testTextFitsEveryScreen();
   testEveryGameDrawsItsTextOnThePanel();
   testTheHudIsPictogramsInEveryGame();

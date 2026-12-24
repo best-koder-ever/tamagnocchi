@@ -416,6 +416,48 @@ Send `j` over serial to watch the stick for two seconds: it prints the raw
 counts and what the app would see, which is the difference between "the stick is
 broken" and "the stick is fine and the scale is wrong".
 
+### Which way up the stick is
+
+A KY-023 is two pots on a square board, so how the module sits in the case
+decides which pot is horizontal and which way each one counts. Ours is mounted
+a quarter turn anticlockwise, and the board says what that did to the axes:
+
+| Push | Pot that moves | Counts |
+| --- | --- | --- |
+| up (away from you) | `VRx` - GP26, the module's X pot | up |
+| right | `VRy` - GP27, the module's Y pot | right |
+
+So the module's X pot is the screen's up and its Y pot the screen's right. That
+turn is applied once, in `hal::turnStick` ([include/hal/stick.h](../include/hal/stick.h)),
+and the product says which turn it is in one line:
+
+```cpp
+constexpr tama::hal::StickTurn kStickTurn = tama::hal::StickTurn::Ccw90;
+```
+
+One trap, measured twice: in the module's own frame **the Y pot counts down** -
+it reads lower when the stick is pushed away (the bench note under "Screen test"
+that made the `pico_screen` firmware set `kInvertY`). A plain rotation of the
+quarter turn therefore came out with the vertical axis right and the horizontal
+one mirrored ("up and down is good but left and right is opposite"); the
+reference frame is flipped first, so Ccw90 is `(x, y) -> (y, x)` and not
+`(-y, x)`. That also means the product's vertical axis is no longer inverted the
+way the old build was.
+
+`None`, `Ccw90`, `Half` and `Cw90` are the four ways up and
+`testStickIsTurnedWithTheCase` pins the measured one down; if the stick ever
+feels wrong in a new case, that constant is the only thing to change. The serial
+watch prints both frames - the pots as the module reads them, and the pair the
+app is given after the turn:
+
+```
+  raw x=4063 y=2046 -> pots x=100 y=0 screen x=0 y=100 sw=0
+stick centre x=2060 y=2064 span x=2047 y=2047 (adc 12-bit)
+```
+
+That is the quickest way to tell a swapped axis from an inverted one: push the
+stick up and `screen y` should be the number that goes positive.
+
 ### Is the board even powered?
 
 The firmware answers that from its own ADC — GPIO29 is `VSYS` through a 3:1

@@ -66,6 +66,26 @@ inline int32_t pwmLevel(int16_t sample) {
   return level;
 }
 
+// The balance between the two outputs, as a percentage of the mixed sample. The
+// master volume moves both together; these are the trims underneath it, because
+// the two transducers are nothing alike: the speaker is a 3 W driver behind
+// 24 dB of amplifier, and the piezo has no gain stage at all and needs several
+// times the swing to be heard. Both were adjusted by ear on the bench: the
+// speaker 20 % down from full scale (was 100) and the buzzer 20 % up from the
+// four times it used to get (was 400).
+constexpr uint16_t kSpeakerTrimPercent = 80;
+constexpr uint16_t kBuzzerTrimPercent = 480;
+
+// One mixed sample scaled by a trim, saturated rather than wrapped: a wrapped
+// sample is a full-scale step and a click, which is the one thing the mixer
+// exists to prevent.
+inline int16_t trimSample(int16_t sample, uint16_t percent) {
+  const int32_t scaled = static_cast<int32_t>(sample) * percent / 100;
+  if (scaled > 32767) return 32767;
+  if (scaled < -32768) return -32768;
+  return static_cast<int16_t>(scaled);
+}
+
 class Mixer {
  public:
   // The rate the engine runs at, by default. 133 MHz / 4096 PWM steps, so one

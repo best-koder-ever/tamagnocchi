@@ -51,5 +51,46 @@ struct StickRange {
   int8_t map(int raw, int centre) const { return stickAxis(raw, centre, span); }
 };
 
+// A KY-023 is two pots on a square board, so a quarter turn of the module swaps
+// which pot is horizontal and which way each one counts. That is a property of
+// the case, not of the app: the pots are turned once, here, into the screen's
+// (+x right, +y up) and everything downstream keeps its sign.
+//
+// The reference position (turn None) is the one the module's own pots describe:
+// its X pot horizontal and counting to the right, its Y pot vertical and
+// counting *down*. Down is not a mistake - this module's Y pot reads lower when
+// the stick is pushed away, which is the bench note that made the S3 firmware
+// invert Y, and a plain rotation of the quarter turn in the case came out with
+// the horizontal axis mirrored until this was written down. The reference frame
+// is therefore mirrored, which is why the turn is a rotation of a flipped pair
+// and not just a rotation.
+enum class StickTurn : uint8_t {
+  None = 0,   // pots at the reference: X counts right, Y counts down
+  Ccw90 = 1,  // turned a quarter turn anticlockwise in the case
+  Half = 2,   // upside down
+  Cw90 = 3,   // turned a quarter turn clockwise
+};
+
+struct StickVector {
+  int8_t x = 0;
+  int8_t y = 0;
+};
+
+// The pots in the screen's axes. The reference position is turned into a
+// right-handed pair first (negate the Y pot, which counts down), and that pair
+// is rotated a quarter turn anticlockwise per step: (x, y) -> (-y, x). So
+// Ccw90 is (x, y) -> (y, x) - the module's X pot is the screen's up, the module's
+// Y pot the screen's right. A rotation keeps the length, so a full push stays a
+// full push and a wobble stays inside the deadzone stickAxis already applied.
+inline StickVector turnStick(StickVector module, StickTurn turn) {
+  StickVector v = {module.x, static_cast<int8_t>(-module.y)};
+  for (uint8_t i = 0; i < static_cast<uint8_t>(turn); ++i) {
+    const int8_t nx = static_cast<int8_t>(-v.y);
+    v.y = v.x;
+    v.x = nx;
+  }
+  return v;
+}
+
 }  // namespace hal
 }  // namespace tama

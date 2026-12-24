@@ -25,16 +25,9 @@ constexpr uint16_t kCenter = static_cast<uint16_t>(kPwmCenter);  // silence is a
 
 // A piezo is not an amplifier: it gets the same duty the PAM8403's input does
 // (which is already scaled down for 24 dB of gain, 35 % master at boot) and
-// turns it into sound with no gain stage behind it. Four times the sample, and
-// saturating, puts the buzzer at about 1 V peak-to-peak at the default volume
-// and at the rails by master 100 - loud enough to be a beeper, quiet enough not
-// to be a smoke alarm.
-inline int16_t buzzerGain(int16_t s) {
-  const int32_t g = static_cast<int32_t>(s) * 4;
-  if (g > 32767) return 32767;
-  if (g < -32768) return -32768;
-  return static_cast<int16_t>(g);
-}
+// turns it into sound with no gain stage behind it, so it needs several times
+// the swing. That is kBuzzerTrimPercent in core/mixer.h, next to the speaker's
+// trim, so the balance between the two outputs can be asserted from the host.
 
 // The interrupt handlers are C functions, so they need a way back to the object.
 AudioEngine* g_engine = nullptr;
@@ -209,7 +202,9 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
     for (uint32_t i = 0; i < count; ++i) {
       // Silence must land exactly on the centre, so an idle engine writes a
       // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
-      dest[i] = static_cast<uint32_t>(pwmLevel(samples_[i])) << spShift;
+      dest[i] = static_cast<uint32_t>(
+                    pwmLevel(trimSample(samples_[i], kSpeakerTrimPercent)))
+                << spShift;
     }
     ++blocksFilled_;
     return;
@@ -217,11 +212,13 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   // Two outputs, two different mixes in one word: channel A's compare in the
   // lower 16 bits, channel B's in the upper 16. The speaker gets what is routed
   // to it, the buzzer gets what is routed to that - so a beep and a tune do not
-  // have to be the same sound.
+  // have to be the same sound. Each half carries its own trim.
   mixer_.mixTwo(samples_, buzzSamples_, count);
   for (uint32_t i = 0; i < count; ++i) {
-    const uint32_t sp = static_cast<uint32_t>(pwmLevel(samples_[i]));
-    const uint32_t bz = static_cast<uint32_t>(pwmLevel(buzzerGain(buzzSamples_[i])));
+    const uint32_t sp =
+        static_cast<uint32_t>(pwmLevel(trimSample(samples_[i], kSpeakerTrimPercent)));
+    const uint32_t bz =
+        static_cast<uint32_t>(pwmLevel(trimSample(buzzSamples_[i], kBuzzerTrimPercent)));
     dest[i] = (sp << spShift) | (bz << bzShift);
   }
   ++blocksFilled_;

@@ -452,18 +452,33 @@ void calibrateStick() {
 tama::hal::StickRange g_rangeX;
 tama::hal::StickRange g_rangeY;
 
+// The KY-023 sits a quarter turn anticlockwise in the case, so its pots are
+// turned into the screen's axes in one place: see hal::turnStick.
+constexpr tama::hal::StickTurn kStickTurn = tama::hal::StickTurn::Ccw90;
+
 int8_t axis(int raw, int centre) { return tama::hal::stickAxis(raw, centre); }
 
-// Joystick -> the app's -100..100 normalised input.
-void readInput(tama::Input& in) {
+// The two pots as the module itself sees them, still -100..100 in the module's
+// own frame.
+tama::hal::StickVector readStickModule() {
   const int rawX = analogRead(kJoyX);
   const int rawY = analogRead(kJoyY);
   // Learn how far this stick actually travels, so "pushed all the way" is 100
-  // whatever the module's swing turns out to be.
+  // whatever the module's swing turns out to be. Per pot, so a turn of the
+  // module does not mix one pot's span into the other's.
   g_rangeX.observe(rawX, g_centreX);
   g_rangeY.observe(rawY, g_centreY);
-  in.x = g_rangeX.map(rawX, g_centreX);
-  in.y = g_rangeY.map(rawY, g_centreY);
+  return {g_rangeX.map(rawX, g_centreX), g_rangeY.map(rawY, g_centreY)};
+}
+
+// The same reading in the screen's axes: +x right, +y up.
+tama::hal::StickVector readStick() { return tama::hal::turnStick(readStickModule(), kStickTurn); }
+
+// Joystick -> the app's -100..100 normalised input.
+void readInput(tama::Input& in) {
+  const tama::hal::StickVector v = readStick();
+  in.x = v.x;
+  in.y = v.y;
 
   const bool down = digitalRead(kJoySw) == LOW;
   in.pressed = down && !g_prevButton;
@@ -1022,8 +1037,12 @@ bool handleSerial(tama::Input& in) {
         // wired in parallel with it shows up here the same way, which is how a
         // new button is checked without guessing.
         const int sw = digitalRead(kJoySw) == LOW ? 1 : 0;
-        Serial.printf("  raw x=%d y=%d -> x=%d y=%d sw=%d\n", rx, ry, axis(rx, g_centreX),
-                      axis(ry, g_centreY), sw);
+        // pots = the module's own frame, screen = after the quarter turn the
+        // case gives it, which is what the app sees.
+        const tama::hal::StickVector v = tama::hal::turnStick(
+            {axis(rx, g_centreX), axis(ry, g_centreY)}, kStickTurn);
+        Serial.printf("  raw x=%d y=%d -> pots x=%d y=%d screen x=%d y=%d sw=%d\n", rx, ry,
+                      axis(rx, g_centreX), axis(ry, g_centreY), v.x, v.y, sw);
         delay(80);
       }
       Serial.printf("stick centre x=%d y=%d span x=%d y=%d (adc %d-bit)\n", g_centreX,
@@ -1203,7 +1222,7 @@ void setup() {
     uint32_t held = 0;
     const uint32_t start = millis();
     while (millis() - start < 1200) {
-      if (axis(analogRead(kJoyY), g_centreY) >= 60) {
+      if (readStick().y >= 60) {
         held += 10;
       } else if (held > 0) {
         held = 0;

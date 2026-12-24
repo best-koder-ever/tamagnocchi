@@ -712,6 +712,16 @@ at 35); the mixer scales the samples, so the PWM stays a full 12 bits at every
 volume. That is exactly why the hiss at low volume is a resolution problem: the
 signal sits in the bottom of the range and only the converter's steps are left.
 
+Under the master sit two **trims**, one per output (`core/mixer.h`): the master
+is a single knob that moves both outputs together, but the two transducers are
+nothing alike and their balance is a property of the hardware. Asked for on the
+bench — the speaker 20 % quieter, the buzzer 20 % louder — they are
+`kSpeakerTrimPercent = 80` and `kBuzzerTrimPercent = 480` (the piezo used to get
+four times the mix; 4.8 is that plus 20 %). `trimSample()` scales and saturates,
+so the loudest effect at the boot volume stays under the clip point and the
+master still turns both up and down: `testTheSpeakerAndTheBuzzerAreTrimmedApart`
+asserts the two percentages, the saturation and that peak.
+
 ## Who plays what: one PWM word, two mixes
 
 The speaker (GP6, slice 3 channel A) and the piezo on GP7 (channel B) were first
@@ -725,7 +735,7 @@ voice carries a **route**:
 | `Out` | Where the voice goes |
 | --- | --- |
 | `Speaker` | the speaker's half of the word only |
-| `Buzzer` | the piezo's half only (x4 saturating gain: no amplifier behind it) |
+| `Buzzer` | the piezo's half only (no amplifier behind it, so it gets the `kBuzzerTrimPercent` drive) |
 | `Both` | both halves, at their own gains |
 
 `core/mixer` has `setRoute(voice, out)` / `route(voice)`; `mixTwo(speaker, buzzer,
@@ -734,7 +744,8 @@ outputs are two genuinely different mixes computed in one pass. The HAL's refill
 then packs them into the one 32-bit compare word it was already writing:
 
 ```cpp
-dest[i] = (pwmLevel(speaker[i]) << spShift) | (pwmLevel(buzzerGain(buzzer[i])) << bzShift);
+dest[i] = (pwmLevel(trimSample(speaker[i], kSpeakerTrimPercent)) << spShift) |
+          (pwmLevel(trimSample(buzzer[i], kBuzzerTrimPercent)) << bzShift);
 ```
 
 Who is routed where, as defaults (the app decides, the HAL only obeys):
