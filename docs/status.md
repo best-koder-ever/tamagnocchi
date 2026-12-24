@@ -4,6 +4,31 @@ One page: where the build stands, newest first. Facts that must not be
 rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 [audio.md](audio.md); this file is the index of them plus what is blocked.
 
+## 2026-12-24 - streaming music tried, then reverted
+
+Streamed 16-bit mono 32.47 kHz WAV off the microSD (`ec26f97`), five
+royalty-free 2:30 tracks on the card, upload by a non-blocking serial state
+machine. Then an 8-bit PWM at 519 kHz with second-order error feedback
+(`2f90733`) after a crackle report.
+
+**Reverted in `cf1127c` - the tree is byte-identical to `4f14c1b` again**
+(verified: same tree hash). The toy is the three .sng chiptunes, 12-bit PWM at
+32.47 kHz, no SD streaming. The board reports `AUDIO blocks=403 rate=32470
+pwm=29600`, `music: 3 track(s)`, `screen=home`.
+
+**Why, measured:** the stream itself was clean - ring 3840-4032 of 4096, 0
+underruns over 4 s, 1018.9 refills/s, and the WAV data is free of clicks, DC
+and rail clipping. A +36 dB DAC noise-shaping (host test: +35 dB measured,
+1511 checks green) produced **no audible change**. Cause: the PAM8403 input is
+wired **straight to GP6** - no `4k7` + `222` RC filter - so the full 3.3 V PWM
+carrier arrives at the amp whatever the carrier frequency (the amp's input is
+a high-pass, it passes 32 kHz and 519 kHz alike). That cannot be fixed in
+firmware; the carrier needs the RC filter (see audio.md, "The PWM carrier
+cannot be removed in software").
+
+The 5 `.wav` files are still on the card (48 MB, ignored by this firmware).
+Both commits are in history - `git revert cf1127c` brings the feature back.
+
 ## 2026-12-03
 
 ### Where it stands
