@@ -339,6 +339,25 @@ tools/case/enclosure.py  parametric case generator, writes base.stl + lid.stl
 - [ ] Growth stages and evolution
 - [ ] Battery, enclosure and a case design
 
+## Music credits
+
+The streamed tracks in `data/music/wavs.txt` are by **Kevin MacLeod**
+([incompetech.com](https://incompetech.com)), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are converted
+for this device (mono, 32,470 Hz, 16-bit, level-matched, cut to 2:30) and are not
+part of the MIT-licensed source:
+
+| File on the card | Title | Artist |
+| --- | --- | --- |
+| `JazzBrunch.wav` | Jazz Brunch | Kevin MacLeod |
+| `Airport.wav` | Airport Lounge | Kevin MacLeod |
+| `StudyRelax.wav` | Study And Relax | Kevin MacLeod |
+| `CoolVibes.wav` | Cool Vibes | Kevin MacLeod |
+| `Bossa.wav` | Bossa Antigua | Kevin MacLeod |
+
+The built-in `.sng` tracks (`meadow`, `sleepy`, `aurora`) are written for this
+project by `tools/make_songs.py` and are under the same MIT licence as the code.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

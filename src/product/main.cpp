@@ -17,7 +17,10 @@
 #include "app/builtin_comic.h"
 #include "core/builtin_packs.h"
 #include "core/builtin_story.h"
+#include "core/crc32.h"
+#include "core/pcm.h"
 #include "core/story.h"
+#include "core/wav.h"
 #include "hal/backlight.h"
 #include "hal/flashid.h"
 #include "app/builtin_songs.h"
@@ -92,6 +95,17 @@ tama::gfx::Canvas g_canvasA(g_bufA, tama::gfx::kPanelWidth, tama::gfx::kPanelHei
 tama::gfx::Canvas g_canvasB(g_bufB, tama::gfx::kPanelWidth, tama::gfx::kPanelHeight);
 
 bool g_mounted = false;
+
+// A track is twenty megabytes, so the room left on the card decides whether an
+// upload can work. Rounded down: "0 MB free" is the honest answer under a
+// megabyte, and the only question being asked is "is there space for a song".
+uint32_t cardFreeMb() {
+  if (!g_mounted) return 0;
+  const uint32_t clusters = static_cast<uint32_t>(sd.freeClusterCount());
+  return static_cast<uint32_t>((static_cast<uint64_t>(clusters) * sd.bytesPerCluster()) /
+                               (1024ull * 1024ull));
+}
+
 uint8_t g_writeSlot = 0;
 uint16_t g_sequence = 0;
 uint32_t g_lastSaveMs = 0;
@@ -325,13 +339,26 @@ uint8_t scanSongs() {
     entry.getName(name, sizeof name);
     entry.close();
     const size_t len = strlen(name);
-    if (len < 5 || strcmp(name + len - 4, ".sng") != 0) continue;
+    // Two kinds of track share the folder: a .sng is notes and loads in one
+    // read, a .wav is a recording and is streamed off the card while it plays.
+    // The player does not care which; main.cpp picks the reader by extension.
+    if (len < 5 || (strcmp(name + len - 4, ".sng") != 0 && strcmp(name + len - 4, ".wav") != 0)) {
+      continue;
+    }
     snprintf(g_songNames[n], tama::app::kSongNameLength, "%s", name);
     g_songNamePtrs[n] = g_songNames[n];
     ++n;
   }
   dir.close();
   return n;
+}
+
+// Which reader a track needs: a .wav is streamed, anything else is parsed as a
+// .sng.
+bool isWavName(uint8_t index) {
+  if (index >= tama::app::kMaxSongs) return false;
+  const size_t len = strlen(g_songNames[index]);
+  return len >= 4 && strcmp(g_songNames[index] + len - 4, ".wav") == 0;
 }
 
 // Loads track `index` into `out`. Returns false with a printed reason, because a
@@ -360,6 +387,191 @@ bool loadSong(uint8_t index, tama::Song& out) {
   Serial.printf("music: %s ok, %u notes, %lu ms\n", path, static_cast<unsigned>(out.count),
                 static_cast<unsigned long>(out.durationMs()));
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// streamed tracks
+//
+// A .sng is notes and lives in RAM; a WAV is a recording of a few dozen
+// megabytes and is read while it plays. The card cannot be touched from the
+// audio interrupt (7.9 ms per block), so the main loop reads the file into a
+// ring (core/pcm.h) and the interrupt takes a block per refill. Between the two
+// there is no lock: one index each.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kDacRateHz = 32470;   // 133 MHz / 4096: the only rate the DAC has
+constexpr uint32_t kPcmChunk = 256;      // samples per card read (one DMA block)
+
+tama::PcmRing g_ring;
+int16_t g_pcmBuf[kPcmChunk];
+
+struct WavTrack {
+  bool open = false;
+  bool feeding = false;      // the ring is being filled because the app wants sound
+  FsFile file;
+  uint32_t dataOffset = 0;   // where the samples start in the file
+  uint32_t dataBytes = 0;    // how many of them there are
+  uint32_t rate = 0;
+  uint32_t fileRead = 0;     // bytes read out of the data chunk since the open
+  uint32_t poppedAtOpen = 0; // g_ring.popped() when this file was opened
+  uint32_t pumpUs = 0;       // how long the last ring refill took
+  uint32_t pumpMaxUs = 0;    // and the worst one since the track started
+  uint32_t pumps = 0;        // calls that found work to do
+  uint32_t pushed = 0;       // samples handed to the ring since the open
+  uint32_t calls = 0;        // every call, including the ones that found the ring full
+  uint16_t ringAfter = 0;    // the ring right after the last refill
+  uint32_t starts = 0;       // how often the stream was (re)started
+  uint32_t stops = 0;        // and how often it was paused or left
+  uint32_t fullSkips = 0;    // calls that found the ring with no room
+  uint32_t readUs = 0;       // time spent in the card read
+  uint32_t lowCalls = 0;     // calls that found the ring below half
+  uint32_t lastWorkUs = 0;   // when the last refill actually read something
+  uint32_t maxGapUs = 0;     // and the longest wait between two of those
+};
+WavTrack g_wav;
+
+void closeWav() {
+  if (!g_wav.open) return;
+  buzzer.enableStream(false);
+  g_wav.file.close();
+  g_ring.reset();
+  g_wav = WavTrack{};
+}
+
+// Opens track `index` as a stream. Returns its duration in ms, or 0 with the
+// reason printed - the same contract loadSong has for a broken .sng.
+uint32_t openWav(uint8_t index) {
+  if (index >= tama::app::kMaxSongs || g_songNames[index][0] == '\0') return 0;
+  char path[64];
+  snprintf(path, sizeof path, "%s/%s", kMusicDir, g_songNames[index]);
+  closeWav();
+  if (!g_wav.file.open(path, O_RDONLY)) {
+    Serial.printf("music: cannot open %s\n", path);
+    return 0;
+  }
+  uint8_t head[96];
+  const int n = g_wav.file.read(head, sizeof head);
+  tama::WavInfo info;
+  const char* err = "";
+  if (n <= 0 || !tama::parseWavHeader(head, static_cast<size_t>(n), info, &err)) {
+    Serial.printf("music: %s: %s\n", path, n <= 0 ? "empty" : err);
+    g_wav.file.close();
+    return 0;
+  }
+  const uint32_t fileBytes = static_cast<uint32_t>(g_wav.file.fileSize());
+  uint32_t bytes = info.dataBytes;
+  if (bytes == 0 || bytes > fileBytes - info.dataOffset) bytes = fileBytes - info.dataOffset;
+  bytes &= ~1u;   // whole 16-bit samples only
+  if (bytes < 2) {
+    Serial.printf("music: %s: no samples\n", path);
+    g_wav.file.close();
+    return 0;
+  }
+  if (!g_wav.file.seekSet(info.dataOffset)) {
+    Serial.printf("music: %s: cannot seek to the samples\n", path);
+    g_wav.file.close();
+    return 0;
+  }
+  g_wav.dataOffset = info.dataOffset;
+  g_wav.dataBytes = bytes;
+  g_wav.rate = info.rate;
+  g_wav.poppedAtOpen = g_ring.popped();
+  g_wav.fileRead = 0;
+  g_wav.open = true;
+  g_wav.feeding = false;
+  g_ring.reset();
+  buzzer.attachStream(&g_ring);
+  buzzer.clearStreamStats();
+  const uint32_t ms = g_wav.dataBytes / 2 * 1000u / g_wav.rate;
+  Serial.printf("music: %s ok, %lu Hz %s, %lu ms (%lu KB streamed)\n", path,
+                static_cast<unsigned long>(g_wav.rate),
+                g_wav.rate == kDacRateHz ? "= the DAC" : "PLAYS AT THE DAC RATE - not converted",
+                static_cast<unsigned long>(ms), static_cast<unsigned long>(bytes / 1024));
+  return ms;
+}
+
+// Samples the audio has actually played since this file was opened, wrapped at
+// the end of the track: the file loops, and this is also the position the
+// screen shows - one clock, the audio's.
+uint32_t wavPlayedSamples() {
+  if (!g_wav.open || g_wav.dataBytes == 0) return 0;
+  const uint32_t total = g_wav.dataBytes / 2;
+  return (g_ring.popped() - g_wav.poppedAtOpen) % total;
+}
+
+// Keep the ring full: read from wherever the file is, wrap at the end of the
+// track, and never more than the ring has room for.
+void pumpWav() {
+  if (!g_wav.open || !g_wav.feeding) return;
+  ++g_wav.calls;
+  const uint32_t t0 = micros();
+  uint32_t room = g_ring.space();
+  if (room < kPcmChunk) ++g_wav.fullSkips;
+  if (g_ring.buffered() < 2048) ++g_wav.lowCalls;
+  while (room >= kPcmChunk) {
+    if (g_wav.fileRead >= g_wav.dataBytes) {
+      // Loop: the end of the track is the start of the next one. The ring keeps
+      // what is left of the old pass, so the seam has no silence in it.
+      if (!g_wav.file.seekSet(g_wav.dataOffset)) {
+        Serial.printf("music: cannot rewind the stream\n");
+        g_wav.feeding = false;
+        return;
+      }
+      g_wav.fileRead = 0;
+    }
+    uint32_t want = g_wav.dataBytes - g_wav.fileRead;
+    if (want > kPcmChunk * 2) want = kPcmChunk * 2;
+    const uint32_t rd0 = micros();
+    const int got = g_wav.file.read(g_pcmBuf, want);
+    g_wav.readUs += micros() - rd0;
+    if (got <= 0 || (got & 1) != 0) {
+      Serial.printf("music: read error at %lu of %lu\n", static_cast<unsigned long>(g_wav.fileRead),
+                    static_cast<unsigned long>(g_wav.dataBytes));
+      g_wav.feeding = false;
+      return;
+    }
+    g_wav.fileRead += static_cast<uint32_t>(got);
+    const uint32_t pushed = g_ring.push(g_pcmBuf, static_cast<uint32_t>(got) / 2);
+    g_wav.pushed += pushed;
+    room = g_ring.space();
+    if (pushed == 0) break;
+    ++g_wav.pumps;
+  }
+  g_wav.ringAfter = static_cast<uint16_t>(g_ring.buffered());
+  if (g_ring.pushed() != 0) {
+    const uint32_t nowUs = micros();
+    if (g_wav.lastWorkUs != 0 && nowUs - g_wav.lastWorkUs > g_wav.maxGapUs) {
+      g_wav.maxGapUs = nowUs - g_wav.lastWorkUs;
+    }
+    g_wav.lastWorkUs = nowUs;
+  }
+  g_wav.pumpUs = micros() - t0;
+  if (g_wav.pumpUs > g_wav.pumpMaxUs) g_wav.pumpMaxUs = g_wav.pumpUs;
+}
+
+// The device side of a streamed track: the app says whether it should sound and
+// where it is; this seeks, feeds and reports back. Called once per frame.
+void serviceWavStream() {
+  if (!g_wav.open) return;
+  const bool want = app.streamWanted();
+  if (want && !g_wav.feeding) {
+    ++g_wav.starts;
+    // Start or resume: go to where the audio got to, drop whatever the ring
+    // still held from before, then let the interrupt have it.
+    const uint32_t at = g_wav.dataOffset + wavPlayedSamples() * 2;
+    if (g_wav.file.seekSet(at)) g_wav.fileRead = at - g_wav.dataOffset;
+    g_ring.reset();
+    buzzer.clearStreamStats();
+    g_wav.feeding = true;
+    buzzer.enableStream(true);
+  } else if (!want && g_wav.feeding) {
+    ++g_wav.stops;
+    // Pause, or the screen was left: the interrupt fades out within a block and
+    // stops popping. The ring keeps its contents, which the resume path drops.
+    g_wav.feeding = false;
+    buzzer.enableStream(false);
+  }
+  pumpWav();
+  app.setStreamPosition(wavPlayedSamples() * 1000u / g_wav.rate);
 }
 
 bool mountCard() {
@@ -856,7 +1068,7 @@ void printState() {
   const unsigned clean = static_cast<unsigned>(app.pet().hygiene() + 0.5f);
   Serial.printf("STATE screen=%s game=%s stage=%s state=%s mood=%s hearts=%u coins=%u day=%u "
                 "earned=%u spirit=%u spiritcoins=%u score=%u hunger=%u happy=%u energy=%u "
-                "clean=%u frame=%luus\n",
+                "clean=%u sel=%u frame=%luus heap=%u\n",
                 screenName(app.screen()),
                 app.screen() == tama::app::Screen::Game ? tama::minigameName(app.gameIndex()) : "-",
                 tama::stageName(app.pet().stage()),
@@ -867,7 +1079,9 @@ void printState() {
                 static_cast<unsigned>(app.pet().spiritPercent()),
                 static_cast<unsigned>(app.award().spiritCoins),
                 static_cast<unsigned>(app.lastScore()), hunger, happy, energy, clean,
-                static_cast<unsigned long>(g_lastFrameUs));
+                static_cast<unsigned>(app.selection()),
+                static_cast<unsigned long>(g_lastFrameUs),
+                static_cast<unsigned>(rp2040.getFreeHeap()));
   if (app.screen() == tama::app::Screen::Fight) {
     const tama::app::Fight& f = app.fight();
     // One name per FightPhase, in order. The bonus stage was added to the enum
@@ -943,6 +1157,237 @@ void reportOurFlash() {
   }
 }
 
+// --- putting a file on the card over the serial port -------------------------
+//
+// The card is on SPI1 and never appears as a host drive, so this is the only
+// way a track that is too big for the firmware's flash gets onto it. The host
+// says how many bytes and what CRC-32 they have, the device writes them to
+// <name>.part and only renames the file into place once every byte has arrived
+// and the CRC matches: a track interrupted halfway is a file the scanner never
+// sees, not a track that plays as noise.
+//
+// It is a state machine pumped from the main loop, not a blocking read. A 20 MB
+// track takes minutes over this connection, and the first version sat in a loop
+// for all of them - the toy stopped drawing, the stick did nothing and the music
+// player froze mid-note. Now the toy keeps running while the file arrives.
+constexpr uint32_t kPutMaxBytes = 64u * 1024u * 1024u;
+// The USB side only ever hands over 256 bytes at a time, but the card is the
+// slow end: a sector costs milliseconds, and the library only uses its
+// multi-sector write when it is given whole sectors at once. So the bytes are
+// gathered here and written out in one go, which is what makes a track take
+// minutes instead of an hour.
+constexpr uint32_t kPutChunk = 4096;
+constexpr uint32_t kPutReportBytes = 4u * 1024u * 1024u;
+// A call to the pump reads at most this much before it hands the frame back.
+// Without a limit it read the whole file in one call and the toy froze for the
+// minutes the transfer took - the same freeze the blocking version had, just
+// hidden inside a "non-blocking" one. 4 kB is one card write: about 37 ms, so
+// the toy keeps drawing at twenty frames a second while a track arrives.
+constexpr uint32_t kPutSlice = 4096;
+constexpr uint32_t kPutHeaderMs = 20000;   // a host that announced and went away
+constexpr uint32_t kPutSilenceMs = 10000;  // mid-payload and no bytes
+
+struct PutJob {
+  bool active = false;
+  bool parsing = false;      // still collecting the header line
+  FsFile file;
+  char line[96] = {0};
+  uint32_t lineAt = 0;
+  char name[40] = {0};
+  char path[64] = {0};
+  char part[64] = {0};
+  uint32_t bytes = 0;
+  uint32_t got = 0;
+  uint32_t crc = 0;
+  uint32_t wantCrc = 0;
+  uint32_t lastMs = 0;
+  uint32_t startMs = 0;   // for the rate in the report
+  uint32_t bufAt = 0;     // how much of the write buffer is filled
+  uint32_t nextReport = kPutReportBytes;
+  uint32_t writeUs = 0;   // where the time goes, so "it is slow" has a number
+  uint32_t calls = 0;
+  uint32_t framesAtStart = 0;   // the toy's frame rate is the price of the pump
+};
+PutJob g_put;
+
+void putAbort(const char* why) {
+  if (g_put.file.isOpen()) g_put.file.close();
+  if (g_put.part[0] != '\0' && sd.exists(g_put.part)) sd.remove(g_put.part);
+  Serial.printf("put: %s - nothing kept\n", why);
+  g_put = PutJob{};
+}
+
+// 'F' from the host: arm the job and ask for the header line.
+void putBegin() {
+  if (g_put.active) {
+    Serial.println("put: busy (a file is already arriving)");
+    return;
+  }
+  g_put = PutJob{};
+  g_put.active = true;
+  g_put.parsing = true;
+  g_put.lastMs = millis();
+  Serial.println("put: send \"<name> <bytes> <crc32 hex>\" - name goes in /tama/music");
+}
+
+// Reads `n` bytes from the serial port, or as many as are there.
+uint32_t serialRead(uint8_t* dst, uint32_t n) {
+  uint32_t at = 0;
+  while (at < n) {
+    const int c = Serial.read();
+    if (c < 0) break;
+    dst[at++] = static_cast<uint8_t>(c);
+  }
+  return at;
+}
+
+void putPayload();
+
+void servicePut() {
+  if (!g_put.active) return;
+
+  if (g_put.parsing) {
+    while (Serial.available() && g_put.lineAt + 1 < sizeof g_put.line) {
+      const int c = Serial.read();
+      if (c < 0) break;
+      if (c == '\n' || c == '\r') {
+        if (g_put.lineAt == 0) continue;
+        g_put.line[g_put.lineAt] = '\0';
+        g_put.parsing = false;
+        break;
+      }
+      g_put.line[g_put.lineAt++] = static_cast<char>(c);
+    }
+    if (g_put.parsing) {
+      if (millis() - g_put.lastMs > kPutHeaderMs) putAbort("no header");
+      return;
+    }
+    unsigned long bytes = 0, wantCrc = 0;
+    if (sscanf(g_put.line, "%39s %lu %lx", g_put.name, &bytes, &wantCrc) != 3) {
+      Serial.printf("put: cannot read \"%s\"\n", g_put.line);
+      g_put = PutJob{};
+      return;
+    }
+    g_put.bytes = static_cast<uint32_t>(bytes);
+    g_put.wantCrc = static_cast<uint32_t>(wantCrc);
+    for (const char* p = g_put.name; *p != '\0'; ++p) {
+      const char c = *p;
+      const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                      (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+      if (!ok) {
+        Serial.printf("put: bad character '%c' in the name\n", c);
+        g_put = PutJob{};
+        return;
+      }
+    }
+    if (g_put.bytes == 0 || g_put.bytes > kPutMaxBytes) {
+      Serial.printf("put: %lu bytes is not a size this will take (max %lu)\n",
+                    static_cast<unsigned long>(g_put.bytes),
+                    static_cast<unsigned long>(kPutMaxBytes));
+      g_put = PutJob{};
+      return;
+    }
+    snprintf(g_put.path, sizeof g_put.path, "%s/%s", kMusicDir, g_put.name);
+    snprintf(g_put.part, sizeof g_put.part, "%s/%s.part", kMusicDir, g_put.name);
+    if (sd.exists(g_put.part)) sd.remove(g_put.part);
+    if (!g_put.file.open(g_put.part, O_WRONLY | O_CREAT | O_TRUNC)) {
+      Serial.printf("put: cannot create %s\n", g_put.part);
+      g_put = PutJob{};
+      return;
+    }
+    // Claim the clusters up front. Left to itself SdFat extends the file one
+    // 512-byte sector at a time, and a card takes milliseconds per sector, which
+    // is what made a track take minutes; with the run already allocated the
+    // writes go out in blocks.
+    g_put.file.preAllocate(g_put.bytes);
+    g_put.lastMs = millis();
+    g_put.startMs = g_put.lastMs;
+    g_put.framesAtStart = g_gov.frames();
+    Serial.printf("put: ready for %lu bytes (%s)\n", static_cast<unsigned long>(g_put.bytes),
+                  g_put.path);
+    return;
+  }
+
+  putPayload();
+}
+
+bool flushPut(const uint8_t* buf) {
+  if (g_put.bufAt == 0) return true;
+  const uint32_t n = g_put.bufAt;
+  g_put.bufAt = 0;
+  const uint32_t t0 = micros();
+  if (g_put.file.write(buf, n) != n) {
+    putAbort("card write failed");
+    return false;
+  }
+  g_put.writeUs += micros() - t0;
+  return true;
+}
+
+void putPayload() {
+  if (!g_put.file.isOpen()) {
+    putAbort("the file went away");
+    return;
+  }
+  static uint8_t buf[kPutChunk];
+  ++g_put.calls;
+  if (!Serial.available()) {
+    if (millis() - g_put.lastMs > kPutSilenceMs) putAbort("timed out mid-file");
+    return;
+  }
+  const uint32_t budget = g_put.got + kPutSlice;
+  while (g_put.got < g_put.bytes && g_put.got < budget) {
+    const int avail = Serial.available();
+    if (avail <= 0) break;
+    uint32_t want = g_put.bytes - g_put.got;
+    if (want > kPutChunk - g_put.bufAt) want = kPutChunk - g_put.bufAt;
+    if (want > static_cast<uint32_t>(avail)) want = static_cast<uint32_t>(avail);
+    const uint32_t n = serialRead(buf + g_put.bufAt, want);
+    if (n == 0) break;
+    g_put.crc = tama::crc32Update(g_put.crc, buf + g_put.bufAt, n);
+    g_put.bufAt += n;
+    g_put.got += n;
+    g_put.lastMs = millis();
+    if (g_put.bufAt == kPutChunk && !flushPut(buf)) return;
+    if (g_put.got >= g_put.nextReport) {
+      Serial.printf("put: %lu of %lu\n", static_cast<unsigned long>(g_put.got),
+                    static_cast<unsigned long>(g_put.bytes));
+      g_put.nextReport += kPutReportBytes;
+    }
+  }
+  if (g_put.got < g_put.bytes) return;
+  if (!flushPut(buf)) return;
+
+  if (g_put.crc != g_put.wantCrc) {
+    putAbort("crc mismatch");
+    return;
+  }
+  g_put.file.close();
+  if (sd.exists(g_put.path)) sd.remove(g_put.path);
+  FsFile done;
+  if (done.open(g_put.part, O_RDONLY) && done.rename(g_put.path)) {
+    done.close();
+  } else {
+    if (done.isOpen()) done.close();
+    putAbort("cannot rename into place");
+    return;
+  }
+  const uint32_t took = millis() - g_put.startMs;
+  Serial.printf("put: ok %s, %lu bytes, crc %08lx, %lu ms (%lu kB/s), "
+                "%lu frame(s), card %lu us in %lu look(s)\n", g_put.path,
+                static_cast<unsigned long>(g_put.bytes), static_cast<unsigned long>(g_put.crc),
+                static_cast<unsigned long>(took),
+                static_cast<unsigned long>(took ? g_put.bytes / took : 0),
+                static_cast<unsigned long>(g_gov.frames() - g_put.framesAtStart),
+                static_cast<unsigned long>(g_put.writeUs),
+                static_cast<unsigned long>(g_put.calls));
+  g_put = PutJob{};
+  // The player's list is a scan of this folder, so take it again.
+  g_songCount = scanSongs();
+  app.setSongList(g_songNamePtrs, g_songCount);
+  Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
+}
+
 void printTrims() {
   Serial.printf("trim speaker=%u buzzer=%u (volume %u)\n",
                 static_cast<unsigned>(buzzer.trim(tama::Out::Speaker)),
@@ -973,12 +1418,87 @@ bool handleSerial(tama::Input& in) {
     // means the amplifier, not the player.
     case 'm': {
       const tama::app::App::VoiceWish& w = app.voiceWish();
-      Serial.printf("music: %u track(s), index %u, playing=%d tone=%u/%u/%u route=%c/%c/%c/%c\n",
+      Serial.printf("music: %u track(s), index %u (%s), playing=%d tone=%u/%u/%u "
+                    "route=%c/%c/%c/%c\n",
                     static_cast<unsigned>(g_songCount), static_cast<unsigned>(app.songIndex()),
+                    app.songIndex() < g_songCount ? g_songNames[app.songIndex()] : "-",
                     app.songPlaying() ? 1 : 0, static_cast<unsigned>(w.hz[1]),
                     static_cast<unsigned>(w.hz[2]), static_cast<unsigned>(w.hz[3]),
                     routeChar(g_fxRoute), routeChar(w.route[1]), routeChar(w.route[2]),
                     routeChar(w.route[3]));
+      if (g_mounted) {
+        Serial.printf("card: %lu MB free\n", static_cast<unsigned long>(cardFreeMb()));
+      }
+      if (g_wav.open) {
+        Serial.printf("wav: %s, read %lu of %lu bytes, ring %lu of %u, popped %lu, "
+                      "underruns %lu, feeding=%d, pump %lu/%lu us\n",
+                      g_songNames[app.songIndex()],
+                      static_cast<unsigned long>(g_wav.fileRead),
+                      static_cast<unsigned long>(g_wav.dataBytes),
+                      static_cast<unsigned long>(g_ring.buffered()),
+                      static_cast<unsigned>(tama::PcmRing::kCapacity),
+                      static_cast<unsigned long>(g_ring.popped()),
+                      static_cast<unsigned long>(buzzer.streamUnderruns()),
+                      g_wav.feeding ? 1 : 0, static_cast<unsigned long>(g_wav.pumpUs),
+                      static_cast<unsigned long>(g_wav.pumpMaxUs));
+        Serial.printf("wav ring: head %lu tail %lu buffered %lu space %lu, "
+                      "on=%d gain=%u\n",
+                      static_cast<unsigned long>(g_ring.pushed()),
+                      static_cast<unsigned long>(g_ring.popped()),
+                      static_cast<unsigned long>(g_ring.buffered()),
+                      static_cast<unsigned long>(g_ring.space()),
+                      buzzer.streamEnabled() ? 1 : 0,
+                      static_cast<unsigned>(buzzer.streamGain()));
+        Serial.printf("wav pump: %lu call(s), %lu chunk(s) read, %lu sample(s) pushed, "
+                      "ring after the last one %u, %lu start(s), %lu stop(s)\n",
+                      static_cast<unsigned long>(g_wav.calls),
+                      static_cast<unsigned long>(g_wav.pumps),
+                      static_cast<unsigned long>(g_wav.pushed),
+                      static_cast<unsigned>(g_wav.ringAfter),
+                      static_cast<unsigned long>(g_wav.starts),
+                      static_cast<unsigned long>(g_wav.stops));
+        Serial.printf("wav room: %lu call(s) found the ring full, %lu found it below half, "
+                      "%lu us in the card, longest gap %lu us\n",
+                      static_cast<unsigned long>(g_wav.fullSkips),
+                      static_cast<unsigned long>(g_wav.lowCalls),
+                      static_cast<unsigned long>(g_wav.readUs),
+                      static_cast<unsigned long>(g_wav.maxGapUs));
+      }
+      return false;
+    }
+    // 'q' is the stream ring, and nothing else: a handful of bytes that can be
+    // polled hundreds of times a second without the reply itself perturbing what
+    // it measures (a full 'm' report is longer than the USB buffer and the wait
+    // for room in it is long enough to starve the sound it is asking about).
+    case 'q':
+      Serial.printf("q %lu %u %lu %u\n", static_cast<unsigned long>(g_ring.buffered()),
+                    static_cast<unsigned>(buzzer.streamGain()),
+                    static_cast<unsigned long>(buzzer.streamUnderruns()),
+                    static_cast<unsigned>(tama::PcmRing::kCapacity));
+      return false;
+    // 'X' removes the track the player is pointing at. There is no card reader
+    // in this house, so a test tone or an upload that produced a file the toy
+    // will not play has to be takeable back over the same wire it came in on.
+    case 'X': {
+      if (app.songIndex() >= g_songCount) {
+        Serial.println("card: no track selected");
+        return false;
+      }
+      char path[64];
+      snprintf(path, sizeof path, "%s/%s", kMusicDir, g_songNames[app.songIndex()]);
+      closeWav();
+      if (!sd.remove(path)) {
+        Serial.printf("card: cannot remove %s\n", path);
+        return false;
+      }
+      Serial.printf("card: removed %s\n", path);
+      g_songCount = scanSongs();
+      app.setSongList(g_songNamePtrs, g_songCount);
+      // Point the player at whatever it is now showing, so a deleted track
+      // cannot leave the screen offering a file that is gone.
+      app.provideStream(0);
+      app.reloadSong();
+      Serial.printf("music: %u track(s) on the card\n", static_cast<unsigned>(g_songCount));
       return false;
     }
     // Where the one-shot effects go: the buzzer (the piezo), both, or the
@@ -1168,6 +1688,9 @@ bool handleSerial(tama::Input& in) {
     case 'k': stepTrim(tama::Out::Buzzer, -40); return false;
     case 'K': stepTrim(tama::Out::Buzzer, 40); return false;
     case 'v': printTrims(); return false;
+    // A file in, over this cable: the card cannot be mounted anywhere, so this
+    // is how a streamed track gets to it (tools/push_music.py is the host end).
+    case 'F': putBegin(); return false;
     default: break;
   }
   return false;
@@ -1266,6 +1789,17 @@ void setup() {
   g_bootMs = millis();
   Serial.printf("tamagnocchi up: sd=%s free=%uB\n", g_mounted ? "yes" : "no",
                 static_cast<unsigned>(rp2040.getFreeHeap()));
+  if (g_mounted) {
+    // The card's size, because a track is twenty megabytes: the question that
+    // matters when an upload runs out of room.
+    const uint32_t sectors = sd.card()->sectorCount();
+    Serial.printf("sd: card %lu MB (%lu sectors), cluster %lu bytes, %lu clusters\n",
+                  static_cast<unsigned long>(sectors / 2048),
+                  static_cast<unsigned long>(sectors),
+                  static_cast<unsigned long>(sd.bytesPerCluster()),
+                  static_cast<unsigned long>(sd.clusterCount()));
+    Serial.printf("sd: %lu MB free\n", static_cast<unsigned long>(cardFreeMb()));
+  }
 }
 
 // Reachable without a serial monitor, because a handheld with two screens and a
@@ -1327,7 +1861,7 @@ void loop() {
   readInput(in);
   // Serial command injection also works inside the tuner, which is how the
   // tuner itself can be tested without physically moving the stick.
-  handleSerial(in);
+  if (!g_put.active) handleSerial(in);
 
   if (g_tune) {
     tuneStep(in);
@@ -1362,7 +1896,9 @@ void loop() {
     return;
   }
 
-  if (handleSerial(in)) {
+  // A file arriving owns the port: its bytes are payload, not commands.
+  servicePut();
+  if (!g_put.active && handleSerial(in)) {
     // Inject exactly this frame, then continue as normal next time.
   }
 
@@ -1380,16 +1916,27 @@ void loop() {
   // The app only names a sound; this is the only place that touches the pin.
   const tama::Sfx wanted = app.takeSfx();
   if (wanted != tama::Sfx::Count) buzzer.play(wanted);
-  // The player asked for a track: read it, parse it, hand it back.
+  // The player asked for a track: read it, parse it, hand it back. A .sng is
+  // parsed into RAM; a .wav is opened and streamed, and the app is told how long
+  // it is.
   {
     const uint8_t want = app.takeSongRequest();
     if (want != 0xFF) {
       g_gov.markSection(tama::Section::Sd);
       static tama::Song song;
-      if (loadSong(want, song)) app.provideSong(song);
+      if (isWavName(want)) {
+        const uint32_t ms = openWav(want);
+        if (ms > 0) app.provideStream(ms);
+      } else {
+        closeWav();
+        if (loadSong(want, song)) app.provideSong(song);
+      }
       g_gov.markSection(tama::Section::SpiB);
     }
   }
+  // A streamed track is fed here, once a frame: fill the ring and tell the app
+  // how far the audio has got.
+  serviceWavStream();
   // The player picked a comic: read it into the buffer and open it.
   {
     const uint8_t want = app.takeComicRequest();
@@ -1462,12 +2009,42 @@ void loop() {
   }
   g_lastFrameUs = micros() - nowUs;
   g_gov.addFrame(g_lastFrameUs);
+  // A frame this long is not a slow frame, it is a stall - and a stall is what
+  // empties the stream ring and puts a hole in the music. Say so when it
+  // happens, with the section that was running, because "the music stutters"
+  // needs a name and a number to be fixed.
+  if (g_lastFrameUs > 100000) {
+    static const char* const kSecName[] = {"none", "sd", "spiA", "spiB", "phys", "audio"};
+    Serial.printf("frame: %lu us in %s\n", static_cast<unsigned long>(g_lastFrameUs),
+                  kSecName[static_cast<uint8_t>(g_gov.culprit())]);
+  }
 
   digitalWrite(kLed, (nowMs / 500) % 2);
 
   // Hold the frame rate rather than spin: the bus is the budget, not the CPU.
   // The interval comes from the governor, which lengthens it when it has to.
-  const uint32_t spent = micros() - nowUs;
+  // The wait is not slept through: it is the time an upload and a streamed
+  // track are fed with. Once per frame was not enough - the audio interrupt
+  // takes a block every 7.9 ms and the ring only holds 126 ms, so a frame that
+  // ran long left a hole in the sound. Filling the ring here, where nothing
+  // else is happening, is what makes the record continuous.
   const uint32_t target = g_gov.targetFrameUs();
-  if (spent < target) delayMicroseconds(target - spent);
+  for (;;) {
+    const uint32_t spentNow = micros() - nowUs;
+    if (spentNow >= target) break;
+    const uint32_t left = target - spentNow;
+    if (g_put.active) {
+      servicePut();        // an upload: every byte in the wait is a byte sooner
+      continue;
+    }
+    if (g_wav.feeding) {
+      const uint32_t before = g_ring.pushed();
+      pumpWav();
+      if (g_ring.pushed() != before) continue;   // it did work, go again
+    }
+    // Nothing to do for the moment: sleep a short slice and look again rather
+    // than the whole remainder, because the ring is emptying while this sleeps.
+    delayMicroseconds(left > 2000 ? 2000 : left);
+    if (left <= 2000) break;
+  }
 }

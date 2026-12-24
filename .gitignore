@@ -1,2 +1,6 @@
 build/
 .pio/
+
+# Downloaded and converted audio: ~10 MB per track, rebuilt by tools/prep_music.py
+data/music/cache/
+data/music/wav/

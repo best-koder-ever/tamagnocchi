@@ -262,12 +262,51 @@ uint8_t App::takeSongRequest() {
 void App::provideSong(const Song& song) {
   song_ = song;
   songLoaded_ = true;
+  streamLoaded_ = false;
   player_.play(&song_);
+}
+
+void App::provideStream(uint32_t durationMs) {
+  player_.stop();
+  songLoaded_ = false;
+  streamLoaded_ = durationMs > 0;
+  streamPlaying_ = streamLoaded_;
+  streamPaused_ = false;
+  streamDurationMs_ = durationMs;
+  streamPositionMs_ = 0;
+}
+
+void App::setStreamPosition(uint32_t ms) { streamPositionMs_ = ms; }
+
+bool App::streamWanted() const {
+  return streamLoaded_ && streamPlaying_ && !streamPaused_ && screen_ == Screen::Music;
+}
+
+uint32_t App::trackDurationMs() const {
+  if (streamLoaded_) return streamDurationMs_;
+  return songLoaded_ ? player_.durationMs() : 0;
+}
+
+uint32_t App::trackPositionMs() const {
+  if (streamLoaded_) return streamPositionMs_;
+  return songLoaded_ ? player_.positionMs() : 0;
+}
+
+bool App::trackPaused() const { return streamLoaded_ ? streamPaused_ : player_.paused(); }
+
+bool App::trackPlaying() const {
+  if (streamLoaded_) return streamPlaying_ && !streamPaused_;
+  return player_.playing() && !player_.paused();
 }
 
 void App::requestSong(uint8_t index) {
   player_.stop();
   songLoaded_ = false;
+  streamLoaded_ = false;
+  streamPlaying_ = false;
+  streamPaused_ = false;
+  streamDurationMs_ = 0;
+  streamPositionMs_ = 0;
   songIndex_ = index;
   songRequest_ = index;
 }
@@ -285,6 +324,18 @@ void App::tickMusic(float dt, const Input& in) {
       requestSong(static_cast<uint8_t>((songIndex_ + songCount_ - 1) % songCount_));
       sfx_ = Sfx::Blip;
     }
+  }
+
+  // A streamed track has no notes to hand the mixer: the samples are already
+  // being read off the card by the device, and this only decides whether they
+  // should be sounding. The device loops the file, so it never "finishes".
+  if (streamLoaded_) {
+    if (in.pressed) {
+      streamPaused_ = !streamPaused_;
+      streamPlaying_ = true;
+      sfx_ = Sfx::Blip;
+    }
+    return;
   }
 
   if (in.pressed && songLoaded_) {
@@ -1399,7 +1450,7 @@ void App::drawMain(gfx::Canvas& c) const {
 
       if (songCount_ == 0) {
         gfx::drawTextCentred(c, "no songs yet", 64, 56, kInk, kNoteScale);
-        gfx::drawTextCentred(c, "put .sng files in", 64, 78, kDim, kNoteScale);
+        gfx::drawTextCentred(c, "put .sng or .wav", 64, 78, kDim, kNoteScale);
         gfx::drawTextCentred(c, "the music folder", 64, 90, kDim, kNoteScale);
         gfx::drawTextCentred(c, "on the card", 64, 102, kDim, kNoteScale);
         gfx::drawTextCentred(c, "left = back", 64, 146, kDim, kNoteScale);
@@ -1417,19 +1468,19 @@ void App::drawMain(gfx::Canvas& c) const {
       snprintf(name, sizeof name, "%.14s", songNames_[songIndex_]);
       gfx::drawTextCentred(c, name, 64, 40, kInk, kNoteScale);
 
-      const uint32_t total = songLoaded_ ? player_.durationMs() : 0;
-      const uint32_t here = songLoaded_ ? player_.positionMs() : 0;
+      const uint32_t total = trackDurationMs();
+      const uint32_t here = trackPositionMs();
       c.frameRect(8, 66, 112, 9, kDim);
       if (total > 0) {
         const int16_t fill = static_cast<int16_t>(112 * here / total);
         if (fill > 1) c.rect(9, 67, static_cast<int16_t>(fill - 1), 7, kAccent);
       }
 
-      if (!songLoaded_) {
+      if (!trackLoaded()) {
         gfx::drawTextCentred(c, "loading...", 64, 90, kDim, kNoteScale);
-      } else if (player_.paused()) {
+      } else if (trackPaused()) {
         gfx::drawTextCentred(c, "paused", 64, 90, kAccent, kNoteScale);
-      } else if (player_.playing()) {
+      } else if (trackPlaying()) {
         gfx::drawTextCentred(c, "playing", 64, 90, kGood, kNoteScale);
       } else {
         gfx::drawTextCentred(c, "finished", 64, 90, kDim, kNoteScale);

@@ -1,19 +1,32 @@
 # Music
 
-A track is a short text file on the card. The board plays it through the same
-mixer as the sound effects, on its own three voices - a lead, a bass and a noise
-hit - so a menu blip never stops the music.
+Two kinds of track are offered in the player, and the player does not care which
+is which:
+
+- a **`.sng`** is a few hundred bytes of notes. It is read once, parsed into RAM
+  and played through the same mixer as the sound effects, on its own three
+  voices - a lead, a bass and a noise hit.
+- a **`.wav`** is a recording - a real song. It is far bigger than the board's
+  RAM, so it is read off the card *while it plays* (see [Streaming a
+  recording](#streaming-a-recording) below).
+
+The file extension decides which reader is used, and both appear together in the
+track list, twelve entries at most.
 
 ## Where tracks live
 
     /tama/music/*.sng
+    /tama/music/*.wav
 
-Anything with a `.sng` extension is offered in the player, eight at most. Every
+Every
 built-in track that is missing from the card is written there at boot
 (`meadow.sng`, `sleepy.sng`, `aurora.sng`), because the card is on SPI1 and never
 appears as a host drive - there is no other way to put a file on it without a
 card reader. A file that is already there is left alone, so an edited track wins
 over the built-in one.
+
+A `.wav` is put there over the same serial port by `tools/push_music.py`; see
+"Putting a recording on the card" at the end of this file.
 
 ## The format
 
@@ -67,6 +80,77 @@ adds up to sixteen sixteenths, that no voice overlaps itself, that a track fits
 the 8 KB loader buffer and the 254-event parser limit, and (`--check`, run by
 `tools/check.sh`) that the embedded header still matches the `.sng` files.
 
+## Streaming a recording
+
+A `.wav` is a real song: 32,470 samples a second, 16-bit mono, which is 65 kB
+every second and 10 MB for two and a half minutes. The board has 74 kB of heap.
+So the file stays on the card and is read as it is played.
+
+    main loop --(reads 512 B at a time)--> PcmRing (4096 samples) --> DMA interrupt --> PWM
+
+| Piece | Why it is that way |
+| --- | --- |
+| format | 16-bit PCM, mono, **32,470 Hz**. That rate is not a choice: it is 133 MHz / 4096, the only sample rate the PWM DAC on GP6 has, and the firmware has no resampler. A file at 44.1 kHz plays slow and flat, and the firmware says so on the serial log ("PLAYS AT THE DAC RATE - not converted"). |
+| ring | 4096 samples = 126 ms, 8 kB. The audio interrupt takes one 256-sample block every 7.9 ms; the main loop fills the ring from the card. One producer, one consumer, one index each - no lock, so the interrupt never waits on the card. |
+| pacing | the ring is filled from the idle part of the frame, in 2 ms slices. Once per frame was not enough: a frame that ran long emptied the ring and put a hole in the sound. |
+| loop | at the end of the file the reader seeks back to the first sample, so a track repeats until another is chosen. |
+| pause | the button fades the stream out over one block, stops taking samples, and on resume the file is seeked to the sample the audio had reached. Nothing is dropped and nothing repeats. |
+| level | a recording has a crest factor of 12 where a square wave has 1.7, so at the same peak it is about 5 dB quieter. Every track is normalised by `tools/prep_music.py` to -13.5 dBFS RMS with the peaks held at -1 dBFS: the loudness of the built-in `.sng` tunes, the same peaks, no clipping. |
+| position | the screen shows the audio's own clock (`samples played / rate`), not a guess from the frame count. |
+
+The card side is one 512-byte read at a time, which is what SdFat is good at: a
+read costs about 0.5 ms, and two seconds of music needs a quarter of a second of
+card time. The serial console has two diagnostics for it: `q` prints the ring
+level and the underrun count in six bytes (pollable many times a second), and
+`m` prints the full report - but a full report is longer than the USB buffer, so
+polling `m` fast enough *is itself* a stall. Use `q` to measure, `m` to look.
+
+## The streamed tracks
+
+`data/music/wavs.txt` lists them: file on the card, title, artist, licence and
+where the original came from. The five recordings are Kevin MacLeod's, CC BY 4.0
+(attribution is the licence's condition - the artist and the title are in the
+manifest, and belong in the README if these are ever published).
+
+| File on the card | Title | Length |
+| --- | --- | --- |
+| `JazzBrunch.wav` | Jazz Brunch | 2:30 |
+| `Airport.wav` | Airport Lounge | 2:30 |
+| `StudyRelax.wav` | Study And Relax | 2:30 |
+| `CoolVibes.wav` | Cool Vibes | 2:30 |
+| `Bossa.wav` | Bossa Antigua | 2:30 |
+
+Each is cut to 2:30 with a 2.5 s fade-out (`tools/prep_music.py --seconds`), which
+keeps one upload to a few minutes and the whole set to about 48 MB.
+
+## Putting a recording on the card
+
+    tools/prep_music.py             # download, convert, normalise -> data/music/wav/
+    tools/push_music.py             # send every .wav there to the toy over serial
+    tools/push_music.py --only Bossa.wav
+
+The serial link runs at about 75 kB/s, so a 2:30 track takes about 2.5 minutes.
+**The toy is not frozen while it arrives**: the upload is a state machine pumped
+from the main loop and from the idle part of the frame, so the screen redraws,
+the stick works and the music plays. (The first version read the whole file in
+one blocking loop and the toy stopped dead for the three minutes it took - which
+is what "the music stutters" turned out to be.)
+
+The protocol, for the record:
+
+    host: F
+    toy:  put: send "<name> <bytes> <crc32 hex>" - name goes in /tama/music
+    host: <name> <bytes> <crc32 hex>\n
+    toy:  put: ready for <bytes> bytes (/tama/music/<name>)
+    host: <the file, exactly that many bytes>
+    toy:  put: ok /tama/music/<name>, <bytes> bytes, crc <hex>, <ms> (<kB/s>), <frames> frame(s)
+
+The bytes go to `<name>.part` and are only renamed into place when the CRC-32
+matches, so an interrupted upload is a file the player never sees rather than a
+track that plays as noise. `X` on the serial console deletes the track the player
+is pointing at, which is how a bad upload or a test tone is taken back off the
+card again.
+
 ## Playing
 
 Menu, then **Music** (the last item).
@@ -99,8 +183,12 @@ cover each of those cases so the messages stay truthful.
 
 ## What is not there yet
 
-- **No SD streaming.** A track is read and parsed once, then lives in RAM. That is
-  right for short loops and would need changing for a five-minute piece.
+- **No resampling.** A `.wav` must already be 32,470 Hz mono 16-bit; anything
+  else is refused with a printed reason rather than played at the wrong speed.
+- **No seeking within a track.** Pause and resume are exact, but there is no way
+  to skip forward in a five-minute piece.
+- **No per-track gain.** All tracks are normalised to the same loudness by
+  `tools/prep_music.py`; the master volume is the only control.
 - **No mixing of music and games on one output.** A game takes voice 1, so the
   two would fight - which is why a game's note is routed to the buzzer and the
   songs stay on the speaker (see "Who plays what" in [audio.md](audio.md)).

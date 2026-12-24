@@ -17,6 +17,7 @@
 #include <Arduino.h>
 
 #include "core/mixer.h"
+#include "core/pcm.h"
 #include "core/sfx.h"
 
 namespace tama {
@@ -60,6 +61,18 @@ class AudioEngine {
   void setVolume(uint8_t percent);
   uint8_t volume() const { return mixer_.volume(); }
 
+  // Streaming: a WAV on the card is read by the main loop into this ring and
+  // mixed into the speaker's half, one block per refill. The interrupt never
+  // touches the card. `enableStream(false)` fades the stream out within a block
+  // and leaves the ring alone, so a pause resumes exactly where it stopped once
+  // the device has seeked and reset the ring.
+  void attachStream(PcmRing* ring) { ring_ = ring; }
+  void enableStream(bool on) { streamOn_ = on; }
+  bool streamEnabled() const { return streamOn_; }
+  uint16_t streamGain() const { return streamGain_; }
+  uint32_t streamUnderruns() const { return underruns_; }
+  void clearStreamStats() { underruns_ = 0; }
+
   // The balance between the two outputs, in percent of the mixed sample (see
   // core/mixer.h). Adjustable at runtime because it can only be set by ear:
   // the piezo wants several times the swing the speaker does, and how much is
@@ -101,6 +114,11 @@ class AudioEngine {
   // whole 16-bit words only: a percent that changed mid-word would be a click.
   volatile uint16_t speakerTrim_ = kSpeakerTrimPercent;
   volatile uint16_t buzzerTrim_ = kBuzzerTrimPercent;
+  PcmRing* ring_ = nullptr;
+  volatile bool streamOn_ = false;
+  volatile uint32_t underruns_ = 0;
+  uint16_t streamGain_ = 0;     // 8.8 fade, so a start or a pause is a ramp
+  int16_t pcm_[256];            // the stream's block, kept off the interrupt stack
   uint8_t pin_ = 0;
   uint8_t slice_ = 0;
   bool channelB_ = false;
@@ -119,6 +137,7 @@ class AudioEngine {
   uint32_t startMs_ = 0;
   uint32_t durationMs_ = 0;
   uint16_t hz_ = 0;
+  void addStream(uint32_t count);
   int16_t samples_[256];        // the speaker's mix
   int16_t buzzSamples_[256];    // the buzzer's mix
 };

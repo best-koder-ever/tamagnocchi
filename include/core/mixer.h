@@ -66,6 +66,25 @@ inline int32_t pwmLevel(int16_t sample) {
   return level;
 }
 
+// A block of streamed samples - a real recording off the card - added into a
+// block of the mixer's own output: the speaker's half, at the master volume and
+// saturating. The stream is much hotter than a note (a WAV is mastered at a
+// fraction of full scale, a square wave at volume 150 is 6 % of it), so the sum
+// really can reach the rails and must clamp there rather than wrap into a click.
+// `masterPercent` is scaled the way the mixer scales it: master_ * x >> 8, so
+// the same knob moves the music and the notes together.
+inline void mixStream(int16_t* mix, const int16_t* pcm, uint32_t n, uint8_t masterPercent) {
+  const int32_t master = masterPercent > 100 ? 100 : masterPercent;
+  for (uint32_t i = 0; i < n; ++i) {
+    // /256, not >>8: a negative sample shifted rounds towards minus infinity,
+    // which leaves a one-unit DC offset on a quiet block - inaudible, and free
+    // to avoid.
+    const int32_t s = (static_cast<int32_t>(pcm[i]) * master) / 256;
+    const int32_t sum = static_cast<int32_t>(mix[i]) + s;
+    mix[i] = sum > 32767 ? 32767 : (sum < -32768 ? -32768 : static_cast<int16_t>(sum));
+  }
+}
+
 // The balance between the two outputs, as a percentage of the mixed sample. The
 // master volume moves both together; these are the trims underneath it, because
 // the two transducers are nothing alike: the speaker is a 3 W driver behind

@@ -811,3 +811,35 @@ Two things the split does *not* do: it does not let any one voice go to a
 different level per output (the x4 is the piezo's fixed compensation, not a
 mix), and it does not let a song go to the buzzer - that would be a setting, and
 nothing has asked for one.
+
+## A recording in the speaker's mix
+
+A `.wav` track is not notes: it is 16-bit samples at the DAC's own rate (32,470 Hz,
+mono - see [music.md](music.md) for why those and not anything else). It comes
+from the card, not from RAM, so it is added to the speaker's half of the block
+separately from the mixer's voices:
+
+| Step | Where | What it does |
+| --- | --- | --- |
+| read | main loop, `pumpWav` | 512 bytes at a time off the card into `PcmRing` (4096 samples, 126 ms), wrapping to the start of the file at the end |
+| mix | `AudioEngine::addStream`, in the DMA interrupt | pops up to one 256-sample block, ramps a one-block gain (256 = fully in, 0 = out), zero-fills the tail on an underrun, then `mixStream` scales it by the master volume and adds it to the speaker's samples |
+| trim | the same block | the finished mix goes through `trimSample` with the speaker's trim exactly as a note would - the stream gets no private gain stage |
+| report | `buzzer.streamUnderruns()` | blocks that found the ring empty; zero is the claim, and `q` over serial is how you read it (ring level, gain, underruns - six bytes, so polling it cannot starve what it measures) |
+
+Three things this is careful about:
+
+- **The interrupt never touches the card.** It only reads the ring. The ring's
+  two indices belong to one side each (main loop pushes, interrupt pops), so
+  there is no lock and no state the interrupt can catch half-written.
+- **A pause is a fade, not a cut.** `enableStream(false)` ramps the gain to zero
+  over one block (7.9 ms) and stops popping; the ring keeps what it held. On
+  resume the file is seeked to the sample the audio got to and the ring is reset,
+  so nothing is played twice and nothing is lost.
+- **The gain follows whether the stream is on**, not whether a block happened to
+  get samples. Tied to the samples, an empty ring dropped the gain and the next
+  full block ramped it back up, which is a click every time the card drew breath.
+
+The stream's level is matched to the chip tunes at the source rather than in
+firmware: `tools/prep_music.py` normalises every recording to -13.5 dBFS RMS with
+its peaks at -1 dBFS, so the same master volume means the same loudness whichever
+kind of track is playing.

@@ -4,6 +4,40 @@ One page: where the build stands, newest first. Facts that must not be
 rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 [audio.md](audio.md); this file is the index of them plus what is blocked.
 
+## 2026-12-24
+
+### Where it stands
+
+| Part | State |
+| --- | --- |
+| SD streaming | **works.** `.wav` tracks are read off the card while they play: 16-bit mono 32,470 Hz, 4096-sample ring (126 ms), refilled from the idle part of the frame in 2 ms slices. Ring 3840-4096, gain 256, **0 underruns** over 3 s of `q` polling |
+| Music library | 5 streamed recordings (Kevin MacLeod, CC BY 4.0), 2:30 each, 9.7 MB each, normalised to -13.5 dBFS RMS / -1 dBFS peak - same loudness as the `.sng` tunes at the same master volume |
+| Upload over serial | `F` protocol, non-blocking, ~100 kB/s, CRC-32 checked, `<name>.part` renamed only on a match. The toy keeps drawing (and playing) while a track arrives |
+| Card | 7.3 GB free of 7.5 GB, 32 KB clusters. `m` prints the free space, `X` deletes the track the player is pointing at |
+
+### What was learned
+
+**"The music stutters" was the upload, not the music.** The first upload read
+the whole file in one blocking loop on the serial port: the toy stopped
+drawing, the ring ran dry, and it froze for the ~3 minutes a 21 MB track took.
+Two separate faults, both found by measuring:
+
+- the upload now pumps from the main loop *and* from the idle part of the frame,
+  with a 4 kB slice per call - without the slice it read the entire file inside
+  one frame and froze the toy in the same way, just inside a "non-blocking" pump;
+- the ring is refilled from the idle part of the frame too, in 2 ms slices.
+  Filling it once per frame left it starving whenever a frame ran long.
+
+**The diagnostic was the other stall.** `m` prints ~600 bytes and the USB CDC
+buffer is 256: an `m` the host is not draining blocks the device in `printf`
+(its 1 s timeout is the 891 ms "frame" the governor had been reporting). So a
+full `m` polled fast enough *is* the stall it is asking about. `q` is six bytes
+(ring level, gain, underruns) and can be polled hundreds of times a second.
+
+**A fade must follow whether the stream is on, not whether a block got samples.**
+Tied to the samples, an empty ring dropped the gain to zero and the next full
+block ramped it back - a click every time the card drew breath.
+
 ## 2026-12-03
 
 ### Where it stands

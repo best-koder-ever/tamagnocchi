@@ -204,6 +204,36 @@ bool AudioEngine::running() const {
   return g_chA >= 0 && dma_channel_is_busy(g_chA);
 }
 
+// A streamed track joins the speaker's half here, before the trim, so the two
+// output trims and the master volume move a WAV and a note by the same amounts.
+// The fade is one block long (7.9 ms): long enough that starting, pausing and a
+// starved ring are ramps rather than steps, short enough that a pause is heard
+// as a pause. With 256 samples and a step of one per sample the ramp is
+// complete in one refill by construction.
+void AudioEngine::addStream(uint32_t count) {
+  if (ring_ == nullptr) return;
+  // Nothing on, nothing fading: the block's own work is not worth doing 125
+  // times a second for silence.
+  if (!streamOn_ && streamGain_ == 0) return;
+  // While the fade-out is still running the samples keep coming out, so a pause
+  // is a ramp to silence rather than a block cut in half.
+  const uint32_t got = (streamOn_ || streamGain_ > 0) ? ring_->pop(pcm_, count) : 0;
+  if (streamOn_ && got < count) ++underruns_;
+  // The fade follows whether the stream is *on*, not whether this block got
+  // samples: tied to the samples, an empty ring dropped the gain to zero and
+  // the next full block ramped it back, which is a click every time the card
+  // drew breath.
+  const uint16_t target = streamOn_ ? 256 : 0;
+  uint32_t g = streamGain_;
+  for (uint32_t i = 0; i < count; ++i) {
+    if (g < target) ++g;
+    else if (g > target) --g;
+    pcm_[i] = (i < got) ? static_cast<int16_t>((static_cast<int32_t>(pcm_[i]) * g) >> 8) : 0;
+  }
+  streamGain_ = static_cast<uint16_t>(g);
+  mixStream(samples_, pcm_, count, mixer_.volume());
+}
+
 void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   if (count > 256) count = 256;
   const uint32_t spShift = channelB_ ? 16 : 0;
@@ -211,6 +241,7 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   if (second_ < 0) {
     // One output: the mix is the speaker's, exactly as before.
     mixer_.mix(samples_, count);
+    addStream(count);
     const uint16_t spTrim = speakerTrim_;
     for (uint32_t i = 0; i < count; ++i) {
       // Silence must land exactly on the centre, so an idle engine writes a
@@ -225,6 +256,7 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   // to it, the buzzer gets what is routed to that - so a beep and a tune do not
   // have to be the same sound. Each half carries its own trim.
   mixer_.mixTwo(samples_, buzzSamples_, count);
+  addStream(count);
   // One read per block, not per sample: the trims are set by hand and a block is
   // 8 ms, so nothing is heard in the difference and the loop stays cheap.
   const uint16_t spTrim = speakerTrim_;
