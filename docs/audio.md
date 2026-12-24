@@ -721,7 +721,7 @@ written back into the two constants.
 
 | | Trim | Where it ended up |
 | --- | --- | --- |
-| Speaker (PAM8403, 24 dB, 3 W) | `kSpeakerTrimPercent` | **90 %** - 30 % (half) -> 39 % (+30 %) -> 90 % ("still super low"); the only trim with room, the piezo is at its rail |
+| Speaker (PAM8403, 24 dB, 3 W) | `kSpeakerTrimPercent` | **600 %** - 30 % (half) -> 39 % -> 90 % ("still super low" x3) -> 600 %; the only trim with room, the piezo is at its rail. 600 % is the DAC's ceiling for this mix: the loudest song (aurora.sng) peaks at 4972 of 32767 through the mix at the boot master, so the trim lands at 29 832 = 91 % of full scale, just under the clip point (the 90 % it replaces reached 13.7 %) |
 | Buzzer (bare piezo on GP7) | `kBuzzerTrimPercent` | **1267 %** - 12.7x the mix |
 
 The history matters, because the first answer was wrong in an instructive way:

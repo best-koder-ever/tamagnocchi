@@ -45,7 +45,7 @@ Both commits are in history - `git revert cf1127c` brings the feature back.
 | Pops | stop click fixed: the fade now ramps the last sample instead of jumping to mid-scale; duty is rounded, not truncated |
 | PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
 | Sound through the amp | **works**, load is a 3 W speaker |
-| Current engine (2026-12-20) | **12-bit PWM DAC at 32.47 kHz** (`div=1, top=4095, cc=2048`), master 35 %, mixer voice 0 = effects and voices 1-3 = a song. Board: `rate=32000 want=32470 idle=2048..2048 refill=186us`. Two outputs, two mixes: effects and a game's note -> the piezo on GP7 (trimmed to 12.7x, at its rail), songs -> the speaker on GP6 (trimmed to 90 %, was 30) (`buzzer=1 both=133122/133351 buzzer_only=0/145375 speaker_only=151131/0`). The 10-bit/130 kHz rows above are the bring-up builds, not this firmware |
+| Current engine (2026-12-20) | **12-bit PWM DAC at 32.47 kHz** (`div=1, top=4095, cc=2048`), master 35 %, mixer voice 0 = effects and voices 1-3 = a song. Board: `rate=32000 want=32470 idle=2048..2048 refill=186us`. Two outputs, two mixes: effects and a game's note -> the piezo on GP7 (trimmed to 12.7x, at its rail), songs -> the speaker on GP6 (trimmed to 600 %, was 30) (`buzzer=1 both=133122/133351 buzzer_only=0/145375 speaker_only=151131/0`). The 10-bit/130 kHz rows above are the bring-up builds, not this firmware |
 
 ### What was learned (the expensive bits)
 

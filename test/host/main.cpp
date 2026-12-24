@@ -1443,9 +1443,21 @@ void testTheSpeakerAndTheBuzzerAreTrimmedApart() {
   // The percentages themselves are set by ear (serial 'w'/'W' and 'k'/'K'), so
   // what is asserted is the direction and the room they have to move in - not a
   // number a listener may legitimately change tomorrow.
-  check(kSpeakerTrimPercent < 100, "the speaker is below full scale, not above it");
-  check(kBuzzerTrimPercent > 400, "the piezo gets more drive than the 4x it had before");
   char msg[160];
+
+  // The loudest of the three songs (aurora.sng), rendered through this mixer at
+  // the boot master on the host: mix peak 4972 of 32767. The trim has to put
+  // that under the clip point and still be far louder than the 30 % it started
+  // at - the speaker is the only output with headroom left, the piezo is at its
+  // rail.
+  const int32_t loudestSong = 4972;
+  const int32_t spkPeak = loudestSong * kSpeakerTrimPercent / 100;
+  std::snprintf(msg, sizeof msg,
+                "the loudest song peaks at %ld of 32767 with the speaker trim (under the clip point)",
+                static_cast<long>(spkPeak));
+  check(spkPeak < 32767, msg);
+  check(kSpeakerTrimPercent >= 300, "and the speaker trim is a real boost, not the 30-90 % that was too quiet");
+  check(kBuzzerTrimPercent > 400, "the piezo gets more drive than the 4x it had before");
 
   // A sample comes out scaled, not shifted: the shape of the waveform is the
   // same, which is what makes this a volume and not a tone control.
@@ -1475,10 +1487,10 @@ void testTheSpeakerAndTheBuzzerAreTrimmedApart() {
   check(driven > loudest * 4, "the piezo is louder than the old 4x gain");
   check(driven < 32767, msg);
 
-  // And the speaker, scaled the same way, is quieter than the mix for the same
-  // notes.
+  // And the speaker, scaled the same way but the other way round: the mix at
+  // the boot master is quiet, the trim is what makes the music audible.
   const int16_t before = 2000;
-  check(trimSample(before, kSpeakerTrimPercent) < before, "the speaker mix comes out quieter");
+  check(trimSample(before, kSpeakerTrimPercent) > before, "the speaker mix comes out louder");
   check(trimSample(before, kSpeakerTrimPercent) == before * kSpeakerTrimPercent / 100,
         "by exactly its trim");
 }

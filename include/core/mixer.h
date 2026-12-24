@@ -78,10 +78,13 @@ inline int32_t pwmLevel(int16_t sample) {
 // the piezo goes at the boot volume: a full-volume effect peaks at 30 800 of
 // 32 767, so the master '+' has almost no room left above 35
 // (testTheSpeakerAndTheBuzzerAreTrimmedApart says how much). The speaker has
-// since gone 30 -> 39 -> 90 % (+9.5 dB at the boot master) because "music is
-// super low" twice, and it is the only knob that can move: the buzzer is at its
-// rail. At 90 % the speaker mix peaks at 0.90 * 35/256 = 12 % of full scale.
-constexpr uint16_t kSpeakerTrimPercent = 90;
+// since gone 30 -> 39 -> 90 -> 600 % because "music is super low" three times,
+// and it is the only knob that can move: the buzzer is at its rail. 600 % is
+// the most the DAC can give: rendered on the host, the loudest of the three
+// songs (aurora.sng) peaks at 4972 of 32767 through the mix at this master, so
+// 600 % lands at 29 832 - 91 % of full scale, just under the clip point. The
+// 90 % it replaces reached 4474, 13.7 % of the pin's swing.
+constexpr uint16_t kSpeakerTrimPercent = 600;
 constexpr uint16_t kBuzzerTrimPercent = 1267;
 
 // One mixed sample scaled by a trim, saturated rather than wrapped: a wrapped
