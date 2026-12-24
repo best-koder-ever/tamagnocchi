@@ -943,6 +943,21 @@ void reportOurFlash() {
   }
 }
 
+void printTrims() {
+  Serial.printf("trim speaker=%u buzzer=%u (volume %u)\n",
+                static_cast<unsigned>(buzzer.trim(tama::Out::Speaker)),
+                static_cast<unsigned>(buzzer.trim(tama::Out::Buzzer)),
+                static_cast<unsigned>(buzzer.volume()));
+}
+
+void stepTrim(tama::Out out, int delta) {
+  int want = static_cast<int>(buzzer.trim(out)) + delta;
+  if (want < 0) want = 0;
+  if (want > 2000) want = 2000;
+  buzzer.setTrim(out, static_cast<uint16_t>(want));
+  printTrims();
+}
+
 // A serial channel so the firmware can be driven and checked without looking at
 // the panel. Deliberately tiny: this is a development aid, not a protocol.
 bool handleSerial(tama::Input& in) {
@@ -1144,6 +1159,15 @@ bool handleSerial(tama::Input& in) {
       buzzer.setVolume(static_cast<uint8_t>(buzzer.volume() < 10 ? 0 : buzzer.volume() - 10));
       Serial.printf("volume %u\n", static_cast<unsigned>(buzzer.volume()));
       return false;
+    // The two output trims, live: an amplifier and a bare piezo want different
+    // amounts of the same mix, and "how much" is decided by ear with the toy in
+    // the hand. 5 % a press for the speaker, 40 % for the buzzer. 'v' prints
+    // both, so a setting found by ear can be written back into core/mixer.h.
+    case 'w': stepTrim(tama::Out::Speaker, -5); return false;
+    case 'W': stepTrim(tama::Out::Speaker, 5); return false;
+    case 'k': stepTrim(tama::Out::Buzzer, -40); return false;
+    case 'K': stepTrim(tama::Out::Buzzer, 40); return false;
+    case 'v': printTrims(); return false;
     default: break;
   }
   return false;

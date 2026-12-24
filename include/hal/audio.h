@@ -60,6 +60,15 @@ class AudioEngine {
   void setVolume(uint8_t percent);
   uint8_t volume() const { return mixer_.volume(); }
 
+  // The balance between the two outputs, in percent of the mixed sample (see
+  // core/mixer.h). Adjustable at runtime because it can only be set by ear:
+  // the piezo wants several times the swing the speaker does, and how much is
+  // decided with the toy in the hand rather than from a datasheet. The DMA
+  // interrupt reads these, so they are plain 16-bit words - one load, no
+  // tearing.
+  void setTrim(Out out, uint16_t percent);
+  uint16_t trim(Out out) const;
+
   // Which output(s) a voice goes to: the speaker (the amplifier), the buzzer
   // (the piezo on the other channel of the same slice), or both. Call after
   // attachSecondOutput: with no second output every voice is forced back to
@@ -88,6 +97,10 @@ class AudioEngine {
 
  private:
   Mixer mixer_;
+  // The live trims, read from the DMA interrupt. Written by the main loop, so
+  // whole 16-bit words only: a percent that changed mid-word would be a click.
+  volatile uint16_t speakerTrim_ = kSpeakerTrimPercent;
+  volatile uint16_t buzzerTrim_ = kBuzzerTrimPercent;
   uint8_t pin_ = 0;
   uint8_t slice_ = 0;
   bool channelB_ = false;

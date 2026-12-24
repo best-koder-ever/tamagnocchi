@@ -139,6 +139,18 @@ uint32_t AudioEngine::compareWord() const { return pwm_hw->slice[slice_].cc; }
 
 void AudioEngine::setVolume(uint8_t percent) { mixer_.setVolume(percent); }
 
+void AudioEngine::setTrim(Out out, uint16_t percent) {
+  const uint8_t mask = static_cast<uint8_t>(out);
+  if (mask & static_cast<uint8_t>(Out::Speaker)) speakerTrim_ = percent;
+  if (mask & static_cast<uint8_t>(Out::Buzzer)) buzzerTrim_ = percent;
+}
+
+uint16_t AudioEngine::trim(Out out) const {
+  if (out == Out::Buzzer) return buzzerTrim_;
+  if (out == Out::Speaker) return speakerTrim_;
+  return 0;
+}
+
 void AudioEngine::setVoice(uint8_t voice, uint16_t hz, uint8_t volume, Wave wave) {
   if (voice >= kVoices) return;
   VoiceMemo& m = memo_[voice];
@@ -199,12 +211,11 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   if (second_ < 0) {
     // One output: the mix is the speaker's, exactly as before.
     mixer_.mix(samples_, count);
+    const uint16_t spTrim = speakerTrim_;
     for (uint32_t i = 0; i < count; ++i) {
       // Silence must land exactly on the centre, so an idle engine writes a
       // constant and the pin simply holds 50 %: no carrier, no hum, no DC step.
-      dest[i] = static_cast<uint32_t>(
-                    pwmLevel(trimSample(samples_[i], kSpeakerTrimPercent)))
-                << spShift;
+      dest[i] = static_cast<uint32_t>(pwmLevel(trimSample(samples_[i], spTrim))) << spShift;
     }
     ++blocksFilled_;
     return;
@@ -214,11 +225,13 @@ void AudioEngine::refill(uint32_t* dest, uint32_t count) {
   // to it, the buzzer gets what is routed to that - so a beep and a tune do not
   // have to be the same sound. Each half carries its own trim.
   mixer_.mixTwo(samples_, buzzSamples_, count);
+  // One read per block, not per sample: the trims are set by hand and a block is
+  // 8 ms, so nothing is heard in the difference and the loop stays cheap.
+  const uint16_t spTrim = speakerTrim_;
+  const uint16_t bzTrim = buzzerTrim_;
   for (uint32_t i = 0; i < count; ++i) {
-    const uint32_t sp =
-        static_cast<uint32_t>(pwmLevel(trimSample(samples_[i], kSpeakerTrimPercent)));
-    const uint32_t bz =
-        static_cast<uint32_t>(pwmLevel(trimSample(buzzSamples_[i], kBuzzerTrimPercent)));
+    const uint32_t sp = static_cast<uint32_t>(pwmLevel(trimSample(samples_[i], spTrim)));
+    const uint32_t bz = static_cast<uint32_t>(pwmLevel(trimSample(buzzSamples_[i], bzTrim)));
     dest[i] = (sp << spShift) | (bz << bzShift);
   }
   ++blocksFilled_;

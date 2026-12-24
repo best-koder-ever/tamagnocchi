@@ -20,7 +20,7 @@ rediscovered live in [pins.md](pins.md), [hardware.md](hardware.md) and
 | Pops | stop click fixed: the fade now ramps the last sample instead of jumping to mid-scale; duty is rounded, not truncated |
 | PAM8403 module (first one) | dead - output stage shorted; replaced, kept as a lesson |
 | Sound through the amp | **works**, load is a 3 W speaker |
-| Current engine (2026-12-20) | **12-bit PWM DAC at 32.47 kHz** (`div=1, top=4095, cc=2048`), master 35 %, mixer voice 0 = effects and voices 1-3 = a song. Board: `rate=32000 want=32470 idle=2048..2048 refill=186us`. Two outputs, two mixes: effects and a game's note -> the piezo on GP7 (trimmed to 4.8x, +20 %), songs -> the speaker on GP6 (trimmed to 80 %, -20 %) (`buzzer=1 both=133122/133351 buzzer_only=0/145375 speaker_only=151131/0`). The 10-bit/130 kHz rows above are the bring-up builds, not this firmware |
+| Current engine (2026-12-20) | **12-bit PWM DAC at 32.47 kHz** (`div=1, top=4095, cc=2048`), master 35 %, mixer voice 0 = effects and voices 1-3 = a song. Board: `rate=32000 want=32470 idle=2048..2048 refill=186us`. Two outputs, two mixes: effects and a game's note -> the piezo on GP7 (trimmed to 12.7x, at its rail), songs -> the speaker on GP6 (trimmed to 30 %, half) (`buzzer=1 both=133122/133351 buzzer_only=0/145375 speaker_only=151131/0`). The 10-bit/130 kHz rows above are the bring-up builds, not this firmware |
 
 ### What was learned (the expensive bits)
 
@@ -76,10 +76,14 @@ white noise. See the "Why it was 10 bits, and why it is 12 now" section of
 
 **And the two outputs have their own trims (2026-12-24).** The user asked for
 the speaker 20 % quieter and the buzzer 20 % louder. The master volume moves
-both, so the balance went in as two output-stage trims next to `pwmLevel`:
-`kSpeakerTrimPercent = 80`, `kBuzzerTrimPercent = 480` (the piezo's old x4 plus
-20 %). Both are pure functions, so the percentages, the saturation and the
-peak of the loudest effect are asserted on the host.
+both, so the balance went in as two output-stage trims next to `pwmLevel`,
+`trimSample()` scaling and saturating. **20 % was inaudible** (1.6 dB) and the
+report came back "music is the same and the buzzer too low", so the trims were
+made live-adjustable over serial (`w`/`W` speaker +-5 %, `k`/`K` buzzer +-40 %,
+`v` prints both) and dialled in by ear: **speaker 30 %** (half), **buzzer 1267 %**
+(12.7x, peaking at 30 800 of 32 767 at the boot volume - the piezo's rail).
+`testTheSpeakerAndTheBuzzerAreTrimmedApart` asserts the direction, the
+saturation and that peak rather than the exact percentages.
 
 **Parts on the bench:** the ceramics are `222` (2.2 nF - the only usable filter
 cap), `105K` (1 uF - the series DC block), and `221`/`471`/`47` (all far too

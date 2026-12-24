@@ -533,11 +533,15 @@ the music player goes to the speaker (see "Who plays what" in [audio.md](audio.m
   with three pins (`VCC`/`GND`/`I/O`) uses `I/O` as the signal leg.
 - **What it plays.** A split by voice, not a copy of the speaker: one-shot
   effects (and a mini-game's own beep, e.g. Simon Squeak's four pitches) go to
-  the buzzer, songs stay on the speaker. The piezo gets a x4 saturating gain,
-  because it has no amplifier behind it. Serial `e` cycles the effects' route
-  (buzzer -> buzzer + speaker -> speaker) to try it out; the music always stays
-  on the speaker. Loudness is still the master volume: `+` / `-` over serial, 35
-  at boot - start quiet.
+  the buzzer, songs stay on the speaker. The piezo has no amplifier behind it,
+  so it gets its own trim, `kBuzzerTrimPercent` in `core/mixer.h` - at 12.7x the
+  mix it is at its rail (a full-volume effect peaks at 30 800 of 32 767), and the
+  speaker's trim sits at 30 % for the opposite reason. Both are set by ear over
+  serial: `w`/`W` the speaker +-5 %, `k`/`K` the buzzer +-40 %, `v` prints both.
+  Serial `e` cycles the effects' route (buzzer -> buzzer + speaker -> speaker)
+  to try it out; the music always stays on the speaker. Loudness is still the
+  master volume: `+` / `-` over serial, 35 at boot - start quiet, and note that
+  the buzzer has almost no headroom above 35.
 - **Check it:** the boot log says `audio: outputs speaker=GP6 buzzer=GP7 (same
   slice); effects -> buzzer, 'e' cycles`. On the board the on-board suite reads
   both halves of the compare register for each route (`audio_engine ...

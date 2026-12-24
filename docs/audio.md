@@ -714,13 +714,27 @@ signal sits in the bottom of the range and only the converter's steps are left.
 
 Under the master sit two **trims**, one per output (`core/mixer.h`): the master
 is a single knob that moves both outputs together, but the two transducers are
-nothing alike and their balance is a property of the hardware. Asked for on the
-bench — the speaker 20 % quieter, the buzzer 20 % louder — they are
-`kSpeakerTrimPercent = 80` and `kBuzzerTrimPercent = 480` (the piezo used to get
-four times the mix; 4.8 is that plus 20 %). `trimSample()` scales and saturates,
-so the loudest effect at the boot volume stays under the clip point and the
-master still turns both up and down: `testTheSpeakerAndTheBuzzerAreTrimmedApart`
-asserts the two percentages, the saturation and that peak.
+nothing alike and their balance is a property of the hardware. They are set **by
+ear**, live: serial `w`/`W` step the speaker 5 % a press, `k`/`K` step the buzzer
+40 %, and `v` prints both, so a balance found with the toy in the hand can be
+written back into the two constants.
+
+| | Trim | Where it ended up |
+| --- | --- | --- |
+| Speaker (PAM8403, 24 dB, 3 W) | `kSpeakerTrimPercent` | **30 %** - half of what it was |
+| Buzzer (bare piezo on GP7) | `kBuzzerTrimPercent` | **1267 %** - 12.7x the mix |
+
+The history matters, because the first answer was wrong in an instructive way:
+the ask was "the buzzer 20 % louder and the speaker 20 % quieter", and 20 %
+amplitude is 1.6 dB - below the change anyone notices, so the report came back
+"music is the same and the buzzer too low". Bigger steps were then dialled in on
+the board (`60 / 960`, then `30 / 1152`, then +10 % on the buzzer) and "that is
+ok now". At 1267 the loudest effect (volume 180 square) peaks at **30 800 of
+32 767** with the master at 35, so the piezo is at its rail: further gain clips,
+which is why the knob is `+`/`-` for both together and the buzzer trim is the
+ceiling (`testTheSpeakerAndTheBuzzerAreTrimmedApart` asserts the direction, the
+saturation and that peak - not the exact percentages, which a listener may
+change tomorrow).
 
 ## Who plays what: one PWM word, two mixes
 
@@ -735,7 +749,7 @@ voice carries a **route**:
 | `Out` | Where the voice goes |
 | --- | --- |
 | `Speaker` | the speaker's half of the word only |
-| `Buzzer` | the piezo's half only (no amplifier behind it, so it gets the `kBuzzerTrimPercent` drive) |
+| `Buzzer` | the piezo's half only (no amplifier behind it, so it gets the `kBuzzerTrimPercent` drive - 12.7x the mix) |
 | `Both` | both halves, at their own gains |
 
 `core/mixer` has `setRoute(voice, out)` / `route(voice)`; `mixTwo(speaker, buzzer,

@@ -1440,17 +1440,22 @@ void testTheSpeakerAndTheBuzzerAreTrimmedApart() {
   using tama::kSpeakerTrimPercent;
   using tama::trimSample;
 
-  check(kSpeakerTrimPercent == 80, "the speaker is 20 % below full scale");
-  check(kBuzzerTrimPercent == 480, "the piezo gets 4.8x, which is 20 % above the 4x it had");
-  check(kBuzzerTrimPercent * 100 / 400 >= 119 && kBuzzerTrimPercent * 100 / 400 <= 121,
-        "and that is 20 % up from what it used to be");
+  // The percentages themselves are set by ear (serial 'w'/'W' and 'k'/'K'), so
+  // what is asserted is the direction and the room they have to move in - not a
+  // number a listener may legitimately change tomorrow.
+  check(kSpeakerTrimPercent < 100, "the speaker is below full scale, not above it");
+  check(kBuzzerTrimPercent > 400, "the piezo gets more drive than the 4x it had before");
+  char msg[160];
 
   // A sample comes out scaled, not shifted: the shape of the waveform is the
   // same, which is what makes this a volume and not a tone control.
-  check(trimSample(1000, kSpeakerTrimPercent) == 800, "80 % of a sample is 80 %");
-  check(trimSample(-1000, kSpeakerTrimPercent) == -800, "and it is symmetric");
+  check(trimSample(1000, kSpeakerTrimPercent) == 1000 * kSpeakerTrimPercent / 100,
+        "the speaker trim is the percentage it says it is");
+  check(trimSample(-1000, kSpeakerTrimPercent) == -(1000 * kSpeakerTrimPercent / 100),
+        "and it is symmetric");
   check(trimSample(0, kBuzzerTrimPercent) == 0, "silence stays exact silence");
-  check(trimSample(500, kBuzzerTrimPercent) == 2400, "the buzzer gets 4.8 times");
+  check(trimSample(500, kBuzzerTrimPercent) == 500 * kBuzzerTrimPercent / 100,
+        "the buzzer trim is the percentage it says it is");
 
   // Full scale saturates instead of wrapping: a wrapped sample is a full-scale
   // step between two samples, which is a click.
@@ -1459,20 +1464,23 @@ void testTheSpeakerAndTheBuzzerAreTrimmedApart() {
 
   // The level the buzzer actually reaches at the boot volume: the loudest
   // effect is volume 180 of 255, a square at 26000. After the master (35 %) and
-  // the trim, it must still sit under the clip point - the 20 % has to be heard
-  // as loudness, not as clipping.
+  // the trim it has to be louder than the 4x it replaced and still under the
+  // clip point - and it has to leave room, because the piezo is driven from a
+  // GPIO and its rail is the hardest ceiling there is.
   const int32_t loudest = (26000 * ((255 * 180 >> 8) * 35 >> 8)) >> 8;
   const int32_t driven = loudest * kBuzzerTrimPercent / 100;
-  char msg[128];
-  std::snprintf(msg, sizeof msg, "the loudest effect peaks at %ld of 32767 (no clipping at boot)",
-                static_cast<long>(driven));
-  check(driven > 9000 && driven < 32767, msg);
+  std::snprintf(msg, sizeof msg,
+                "the loudest effect peaks at %ld of 32767 (was %ld at 4x, no clipping at boot)",
+                static_cast<long>(driven), static_cast<long>(loudest * 4));
+  check(driven > loudest * 4, "the piezo is louder than the old 4x gain");
+  check(driven < 32767, msg);
 
-  // And the speaker, scaled the same way, is 20 % quieter than it was for the
-  // same mix.
+  // And the speaker, scaled the same way, is quieter than the mix for the same
+  // notes.
   const int16_t before = 2000;
-  check(trimSample(before, kSpeakerTrimPercent) == before * 4 / 5,
-        "the speaker mix comes out 20 % quieter");
+  check(trimSample(before, kSpeakerTrimPercent) < before, "the speaker mix comes out quieter");
+  check(trimSample(before, kSpeakerTrimPercent) == before * kSpeakerTrimPercent / 100,
+        "by exactly its trim");
 }
 
 void testSfx() {
