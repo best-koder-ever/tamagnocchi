@@ -43,78 +43,27 @@ enum class Out : uint8_t {
 // loud for the user, 35 % is that cut by 30 %. Serial '+'/'-' still steps it.
 constexpr uint8_t kDefaultVolumePercent = 35;
 
-// The DAC. An 8-bit PWM clocked at 519.5 kHz - sixteen periods per sample - with
-// second-order error feedback.
-//
-// The previous DAC carried one sample per PWM period at 12 bits: 133 MHz / 4096
-// = 32.47 kHz. One count of that duty is -72 dBFS, which is fine for a full
-// scale signal and useless at the level this toy plays at: master 35 of 256 and
-// the speaker trim at 30 % leave a recording's peak at 75 of 2048 counts and its
-// RMS at 17. The quantisation step is then a third of the RMS - an in-band SNR
-// of 32 dB, six bits - and that is what the crackle under a quiet passage was.
-//
-// Noise shaping buys the bits back without touching the level. The PWM runs at
-// 133 MHz / 256 = 519.5 kHz and the duty is chosen sixteen times per sample by
-// an error-feedback modulator: each period's rounding error is carried forward
-// twice, which pushes the quantisation noise to the top of the band where the
-// 15 kHz filter on the way to the amplifier throws it away.
-//
-// Simulated on the real track through the real chain (master 35, trim 30 %), in
-// band 100 Hz - 8 kHz:
-//     12-bit, no shaping            31.8 dB
-//     8-bit at 519 kHz, 1st order   42.4 dB
-//     8-bit at 519 kHz, 2nd order   67.8 dB
-// The carrier moves from 32 kHz to 519 kHz with it, which is the hiss gone too.
-constexpr int32_t kDacSteps = 256;         // 8 bits of duty
-constexpr int32_t kDacCenter = kDacSteps / 2;   // silence, and exactly 50 %
-constexpr int32_t kDacTicks = 16;          // PWM periods per audio sample
+// The PWM DAC. One PWM period carries one sample, so the period is both the
+// sample rate and the carrier: 133 MHz / 4096 = 32.47 kHz at 12 bits.
+// The earlier build ran the same rate at 10 bits (133 MHz / 4 / 1024), which
+// threw away 12 dB of resolution - the quantisation hiss - for nothing: with
+// the divider at 1 the counter itself reaches 4096 in one period.
+constexpr int32_t kPwmSteps = 4096;
+constexpr int32_t kPwmCenter = kPwmSteps / 2;
 
-// One sample in, sixteen duties out: call step() once per PWM period, holding
-// the sample still for kDacTicks periods.
-class DacModulator {
- public:
-  // The duty for this period, 0..kDacSteps-1.
-  int32_t step(int16_t sample) {
-    // The full 16-bit swing mapped onto the duty range in 8 fractional bits:
-    // 0 -> kDacCenter exactly, +32767 -> the top, -32768 -> the bottom.
-    const int32_t x = static_cast<int32_t>(sample) + 32768;
-    const int32_t want = x + 2 * e1_ - e2_;
-    int32_t q = (want + 128) >> 8;
-    if (q < 0) q = 0;
-    if (q > kDacSteps - 1) q = kDacSteps - 1;
-    e2_ = e1_;
-    e1_ = want - (q << 8);
-    return q;
-  }
-
-  // Nothing to shape: silence in, the centre duty out, and every bit of the
-  // rest of the block can skip the work. `trimSample(0)` is exactly 0, so an
-  // unused output really is idle rather than merely quiet.
-  bool idle() const { return e1_ == 0 && e2_ == 0; }
-  void reset() { e1_ = e2_ = 0; }
-
- private:
-  int32_t e1_ = 0;   // the last rounding error, in 1/256 duty steps
-  int32_t e2_ = 0;   // and the one before it
-};
-
-// A block of streamed samples - a real recording off the card - added into a
-// block of the mixer's own output: the speaker's half, at the master volume and
-// saturating. The stream is much hotter than a note (a WAV is mastered at a
-// fraction of full scale, a square wave at volume 150 is 6 % of it), so the sum
-// really can reach the rails and must clamp there rather than wrap into a click.
-// `masterPercent` is scaled the way the mixer scales it: master_ * x >> 8, so
-// the same knob moves the music and the notes together.
-inline void mixStream(int16_t* mix, const int16_t* pcm, uint32_t n, uint8_t masterPercent) {
-  const int32_t master = masterPercent > 100 ? 100 : masterPercent;
-  for (uint32_t i = 0; i < n; ++i) {
-    // /256, not >>8: a negative sample shifted rounds towards minus infinity,
-    // which leaves a one-unit DC offset on a quiet block - inaudible, and free
-    // to avoid.
-    const int32_t s = (static_cast<int32_t>(pcm[i]) * master) / 256;
-    const int32_t sum = static_cast<int32_t>(mix[i]) + s;
-    mix[i] = sum > 32767 ? 32767 : (sum < -32768 ? -32768 : static_cast<int16_t>(sum));
-  }
+// A mixer sample to a duty level, rounded to the nearest step and clamped. The
+// rounding matters: truncating shifts everything down half a step, which is a
+// DC offset the amplifier turns into heat and the release ramp turns into a
+// click that did not need to be there.
+inline int32_t pwmLevel(int16_t sample) {
+  const int32_t s = static_cast<int32_t>(sample);
+  // Round half away from zero, symmetrically, so a quiet signal is not pulled
+  // half a step towards either rail.
+  const int32_t q = s >= 0 ? (s + 8) >> 4 : -((-s + 8) >> 4);
+  const int32_t level = kPwmCenter + q;
+  if (level < 0) return 0;
+  if (level > kPwmSteps - 1) return kPwmSteps - 1;
+  return level;
 }
 
 // The balance between the two outputs, as a percentage of the mixed sample. The

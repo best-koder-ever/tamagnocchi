@@ -643,56 +643,21 @@ log, then send a `Cmd 0x20` and confirm `audio: play 3 -> ok`.
 
 ## The engine that is running now
 
-The RP2040 build does not use a tone generator any more. GP6 is a **PWM DAC**,
-and since the streaming pass it is a *modulated* one: an 8-bit PWM clocked at
-519.5 kHz, sixteen periods per audio sample, with **second-order error feedback**
-(see below for why one period per sample at 12 bits was not good enough).
+The RP2040 build does not use a tone generator any more. GP6 is a **12-bit PWM
+DAC**: one PWM period carries exactly one sample, so the carrier *is* the sample
+rate rather than a separate tone to be filtered out.
 
 | | Value | Why |
 |---|---|---|
-| PWM clock | 133 MHz ÷ 1 | the counter reaches the wrap on its own |
-| Wrap | 255 (8 bits) | 133 MHz ÷ 256 = **519.5 kHz** carrier, 16 periods per sample |
-| Sample rate | 519.5 kHz ÷ 16 = **32 470 Hz** | the same rate as before, and the rate the whole engine is tuned for |
-| Modulator | 2nd-order error feedback, one state per output | pushes the rounding noise out of the band; see the numbers below |
-| Idle level | 128 of 256 (50 %) | silence is a constant, and `trimSample(0)` is exactly 0, so an idle engine skips the modulator entirely |
-| Buffer | 2 × 512 PWM words, ping-pong | 0.99 ms per buffer; the hardware swaps, the CPU only refills |
-| Refill | **~100 µs** per block, 1014 blocks/s | 512 modulated words per block; the drawing cost went from 9.2 ms to 11.6 ms a frame and the frame still fits a 33 ms slot |
-| Measured rate | `rate=32470` (derived from the clock), `blocks` 1013/s | 1013 × 512 = 518 692 words/s against 519 531 configured |
-| Measured PWM | the wrap-flag and counter-rollover probes both read **433-439 kHz** | a PWM period is 1.9 µs now and the polling loop is not faster than that; the DMA's pace is the honest measurement, and that is what `measuredPwmHz` reports |
+| PWM clock | 133 MHz ÷ 1 | the counter reaches the wrap on its own; the divider bought nothing |
+| Wrap | 4095 (12 bits) | 133 MHz ÷ 4096 = **32.47 kHz** sample rate, the same as before |
+| Idle level | 2048 (50 %) | a constant, so an idle engine cannot hum or step |
+| Buffer | 2 × 256 samples, ping-pong | gapless: the hardware swaps, the CPU only refills |
+| Refill cost | **186 µs** per block, 127 blocks/s | about 2.4 % of the CPU (four voices) |
+| Measured rate | **32 000 Hz** against 32 470 configured | counted in blocks over 0.4 s; the block boundary is 0.8 % of a block |
+| Measured PWM | **32 000 Hz** | from watching the counter roll over, same rounding |
 
-### Why the duty is modulated (and the crackle that asked for it)
-
-The user reported a crackle under the streamed music. The cause was arithmetic,
-not wiring: with the master at 35 of 256 and the speaker trim at 30 %, a
-recording's RMS lands at **17 counts** of the 12-bit duty, whose step is 1 count.
-Quantisation error was then a third of the RMS - an in-band SNR of **32 dB**,
-roughly six bits. A square wave hides that (its harmonics dominate); a quiet
-passage of a real track does not.
-
-Moving the level was not an option - the volume is where the user set it by ear -
-so the converter was made finer instead. Same clock, sixteen times the PWM rate,
-8 bits of duty per period, and the rounding error carried forward twice:
-
-| Converter (same tone, same level) | in-band SNR, 100 Hz - 8 kHz |
-|---|---|
-| 12-bit at 32.47 kHz, plain rounding (what it was) | **31.8 dB** |
-| 12-bit, 2nd-order error feedback at 32.47 kHz | 34.0 dB - not enough |
-| 8-bit at 519 kHz, 1st-order | 42.4 dB |
-| **8-bit at 519 kHz, 2nd-order (what it is)** | **67.8 dB** |
-
-The host test `testPwmDac` measures the same claim on a 1 kHz tone at the level
-the toy actually plays at, through a 4-pole 8 kHz filter: the modulated duty
-comes out **35 dB** quieter in the band than the 12-bit rounding did at the same
-signal. The carrier moved from 32 kHz to 519 kHz with it, which is also the
-"carrier hiss" problem - 519 kHz is 16 times further into the 15 kHz filter's
-stop band.
-
-The cost is CPU: 512 modulator steps per 0.99 ms block. Measured on the board,
-the drawing time went from 9.2 ms to 11.6 ms a frame; the governor stayed at
-level 0 (30 fps) and the stream ring still held 3840-4032 of 4096 samples with
-**0 underruns** over 4 s.
-
-### Why it was 10 bits, then 12, then modulated
+### Why it was 10 bits, and why it is 12 now
 
 The first build used a divider of 4 with a wrap of 1024: the same 32.47 kHz
 carrier, the same sample rate, but only 10 bits of duty. The divider was buying
@@ -846,35 +811,3 @@ Two things the split does *not* do: it does not let any one voice go to a
 different level per output (the x4 is the piezo's fixed compensation, not a
 mix), and it does not let a song go to the buzzer - that would be a setting, and
 nothing has asked for one.
-
-## A recording in the speaker's mix
-
-A `.wav` track is not notes: it is 16-bit samples at the DAC's own rate (32,470 Hz,
-mono - see [music.md](music.md) for why those and not anything else). It comes
-from the card, not from RAM, so it is added to the speaker's half of the block
-separately from the mixer's voices:
-
-| Step | Where | What it does |
-| --- | --- | --- |
-| read | main loop, `pumpWav` | 512 bytes at a time off the card into `PcmRing` (4096 samples, 126 ms), wrapping to the start of the file at the end |
-| mix | `AudioEngine::addStream`, in the DMA interrupt | pops up to one 256-sample block, ramps a one-block gain (256 = fully in, 0 = out), zero-fills the tail on an underrun, then `mixStream` scales it by the master volume and adds it to the speaker's samples |
-| trim | the same block | the finished mix goes through `trimSample` with the speaker's trim exactly as a note would - the stream gets no private gain stage |
-| report | `buzzer.streamUnderruns()` | blocks that found the ring empty; zero is the claim, and `q` over serial is how you read it (ring level, gain, underruns - six bytes, so polling it cannot starve what it measures) |
-
-Three things this is careful about:
-
-- **The interrupt never touches the card.** It only reads the ring. The ring's
-  two indices belong to one side each (main loop pushes, interrupt pops), so
-  there is no lock and no state the interrupt can catch half-written.
-- **A pause is a fade, not a cut.** `enableStream(false)` ramps the gain to zero
-  over one block (7.9 ms) and stops popping; the ring keeps what it held. On
-  resume the file is seeked to the sample the audio got to and the ring is reset,
-  so nothing is played twice and nothing is lost.
-- **The gain follows whether the stream is on**, not whether a block happened to
-  get samples. Tied to the samples, an empty ring dropped the gain and the next
-  full block ramped it back up, which is a click every time the card drew breath.
-
-The stream's level is matched to the chip tunes at the source rather than in
-firmware: `tools/prep_music.py` normalises every recording to -13.5 dBFS RMS with
-its peaks at -1 dBFS, so the same master volume means the same loudness whichever
-kind of track is playing.

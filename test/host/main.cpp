@@ -17,11 +17,8 @@
 #include "app/builtin_songs.h"
 #include "core/pet.h"
 #include "core/governor.h"
-#include "core/crc32.h"
 #include "core/mixer.h"
-#include "core/pcm.h"
 #include "core/song.h"
-#include "core/wav.h"
 #include "hal/stick.h"
 #include "core/session.h"
 #include "core/sfx.h"
@@ -1369,365 +1366,61 @@ void testMixerRouting() {
   check(none.soundingVoices() == 0, "and it still releases");
 }
 
-// A music file gets onto the card over the serial port and nowhere else, so the
-// only thing that says it arrived intact is a CRC the host sent along with it.
-void testCrc32CatchesABadByte() {
-  section("crc32: what says a file arrived");
-
-  using tama::crc32;
-  using tama::crc32Update;
-
-  // The canonical check value of CRC-32/ISO-HDLC for "123456789".
-  const char* nine = "123456789";
-  check(crc32(reinterpret_cast<const uint8_t*>(nine), 9) == 0xCBF43926u,
-        "the standard check value for 123456789");
-  check(crc32(nullptr, 0) == 0u, "an empty block has a known CRC");
-
-  // Summed in blocks the way the upload does, with the same answer as one pass.
-  const uint8_t data[] = {0x52, 0x49, 0x46, 0x46, 0x00, 0xFF, 0x7E, 0x01, 0x80};
-  uint32_t part = crc32Update(0, data, 4);
-  part = crc32Update(part, data + 4, 5);
-  check(part == crc32(data, sizeof data), "a CRC summed in blocks equals one pass");
-
-  // One bit is enough to be noticed - that is the entire job.
-  uint8_t broken[sizeof data];
-  std::memcpy(broken, data, sizeof data);
-  broken[5] ^= 0x01;
-  check(crc32(broken, sizeof broken) != crc32(data, sizeof data),
-        "one flipped bit changes the CRC");
-}
-
-// The header is the whole of what the player needs to know about a recording:
-// where the samples are and what shape they are in. Everything else is a named
-// reason, because "the track does not play" with no reason is the worst answer.
-void testWavHeaderSaysWhatItIs() {
-  section("wav: the header of a streamed track");
-
-  using tama::parseWavHeader;
-  using tama::WavInfo;
-
-  auto put16 = [](std::vector<uint8_t>& v, uint16_t x) {
-    v.push_back(static_cast<uint8_t>(x & 0xFF));
-    v.push_back(static_cast<uint8_t>(x >> 8));
-  };
-  auto put32 = [](std::vector<uint8_t>& v, uint32_t x) {
-    for (int i = 0; i < 4; ++i) v.push_back(static_cast<uint8_t>((x >> (8 * i)) & 0xFF));
-  };
-  auto tag = [](std::vector<uint8_t>& v, const char* t) {
-    for (int i = 0; i < 4; ++i) v.push_back(static_cast<uint8_t>(t[i]));
-  };
-  // A WAV in the shape the firmware plays, with optional extra chunks between
-  // fmt and data the way a real writer leaves them.
-  auto makeWav = [&](uint16_t format, uint16_t channels, uint32_t rate, uint16_t bits,
-                     uint32_t dataBytes, bool listChunk) {
-    std::vector<uint8_t> v;
-    tag(v, "RIFF");
-    put32(v, 0);
-    tag(v, "WAVE");
-    tag(v, "fmt ");
-    put32(v, 16);
-    put16(v, format);
-    put16(v, channels);
-    put32(v, rate);
-    put32(v, rate * channels * bits / 8);
-    put16(v, static_cast<uint16_t>(channels * bits / 8));
-    put16(v, bits);
-    if (listChunk) {
-      tag(v, "LIST");
-      put32(v, 5);          // an odd size: the parser has to step over the pad
-      for (int i = 0; i < 5; ++i) v.push_back('x');
-      v.push_back(0);
-    }
-    tag(v, "data");
-    put32(v, dataBytes);
-    return v;
-  };
-
-  {
-    const std::vector<uint8_t> wav = makeWav(1, 1, 32470, 16, 64940, false);
-    WavInfo info;
-    const char* err = "";
-    check(parseWavHeader(wav.data(), wav.size(), info, &err), "a mono 16-bit PCM file parses");
-    check(info.rate == 32470 && info.bits == 16 && info.channels == 1, "and says what it is");
-    check(info.dataOffset == 44, "the samples start right after the 44-byte header");
-    check(info.dataBytes == 64940, "the data size is the one in the chunk");
-    check(info.samples() == 32470, "one second of samples is 32470 of them");
-    check(info.durationMs() == 1000, "which is one second");
-  }
-  {
-    const std::vector<uint8_t> wav = makeWav(1, 1, 32470, 16, 32470 * 2, true);
-    WavInfo info;
-    const char* err = "";
-    check(parseWavHeader(wav.data(), wav.size(), info, &err),
-          "extra chunks between fmt and data are stepped over");
-    check(info.dataBytes == 32470 * 2, "and the data chunk is still found");
-    check(info.durationMs() == 1000, "with the right length");
-  }
-  {
-    // The exact errors, because each one names a different mistake.
-    struct Case {
-      uint16_t format, channels, bits;
-      uint32_t rate;
-      const char* said;
-    };
-    const Case cases[] = {
-        {3, 1, 16, 32470, "only uncompressed PCM is played"},
-        {1, 2, 16, 32470, "only mono is played"},
-        {1, 1, 8, 32470, "only 16-bit samples are played"},
-        {1, 1, 16, 0, "the sample rate is zero"},
-    };
-    for (const Case& c : cases) {
-      const std::vector<uint8_t> wav = makeWav(c.format, c.channels, c.rate, c.bits, 2, false);
-      WavInfo info;
-      const char* err = "";
-      const bool ok = parseWavHeader(wav.data(), wav.size(), info, &err);
-      check(!ok && std::strcmp(err, c.said) == 0, c.said);
-    }
-  }
-  {
-    WavInfo info;
-    const char* err = "";
-    const uint8_t junk[] = {'n', 'o', 'p', 'e', 0, 0, 0, 0, 'x', 'x', 'x', 'x'};
-    check(!parseWavHeader(junk, sizeof junk, info, &err), "a file that is not RIFF is refused");
-    check(std::strcmp(err, "not a RIFF/WAVE file") == 0, "and says so");
-  }
-  {
-    // "to the end of the file" is how a recorder leaves a streamed WAV: 0 and
-    // 0xFFFFFFFF both mean it, and the caller then takes what is on the card.
-    std::vector<uint8_t> wav = makeWav(1, 1, 32470, 16, 0xFFFFFFFFu, false);
-    WavInfo info;
-    const char* err = "";
-    check(parseWavHeader(wav.data(), wav.size(), info, &err), "a 0xFFFFFFFF data size parses");
-    check(info.dataBytes == 0, "and is reported as unknown rather than as four gigabytes");
-  }
-  {
-    // The parser must not run off the end of the bytes it was given: the first
-    // read of a file is 96 bytes whatever the file contains.
-    const std::vector<uint8_t> wav = makeWav(1, 1, 32470, 16, 4096, false);
-    WavInfo info;
-    const char* err = "";
-    check(!parseWavHeader(wav.data(), 30, info, &err), "a short read is not accepted");
-  }
-}
-
-// The ring is the seam between the card (a whole read at a time, whenever the
-// main loop gets there) and the audio interrupt (a block every 7.9 ms, no
-// excuses). What it must never do is lose or duplicate a sample.
-void testPcmRingFeedsTheDacInOrder() {
-  section("pcm: the stream ring is lossless and wraps");
-
-  using tama::PcmRing;
-  PcmRing ring;
-  check(ring.buffered() == 0 && ring.space() == PcmRing::kCapacity, "a fresh ring is empty");
-
-  std::vector<int16_t> src;
-  for (int i = 0; i < 2000; ++i) src.push_back(static_cast<int16_t>((i * 37) & 0x7FFF));
-  const uint32_t took = ring.push(src.data(), 2000);
-  check(took == 2000, "a push of less than the capacity takes all of it");
-  check(ring.buffered() == 2000, "and the ring is holding exactly that");
-
-  // A push of more than fits takes what fits and no more.
-  std::vector<int16_t> big(PcmRing::kCapacity, 1234);
-  check(ring.push(big.data(), PcmRing::kCapacity) == PcmRing::kCapacity - 2000,
-        "a push past the capacity takes only the room that is left");
-  check(ring.space() == 0, "a full ring reports no room");
-
-  // Now drain it in blocks the size the interrupt takes, in order.
-  std::vector<int16_t> got;
-  int16_t block[256];
-  while (ring.buffered() > 0) {
-    const uint32_t n = ring.pop(block, 256);
-    for (uint32_t i = 0; i < n; ++i) got.push_back(block[i]);
-  }
-  check(got.size() == PcmRing::kCapacity, "every sample that went in came out");
-  bool ordered = true;
-  for (size_t i = 0; i < got.size(); ++i) {
-    const int16_t want = i < 2000 ? src[i] : 1234;
-    if (got[i] != want) ordered = false;
-  }
-  check(ordered, "in the order they went in, across the wrap");
-
-  // A short pop hands back what is there and leaves the rest of the buffer
-  // alone: the caller has to decide what silence is, not inherit old samples.
-  std::vector<int16_t> tail(PcmRing::kCapacity - 2000, 55);
-  ring.push(tail.data(), 100);
-  int16_t out[256];
-  for (int i = 0; i < 256; ++i) out[i] = 999;
-  check(ring.pop(out, 256) == 100, "a pop of an empty-ish ring gives what it has");
-  check(out[100] == 999, "and leaves the rest of the caller's block untouched");
-  check(ring.pop(out, 256) == 0, "and a pop of an empty ring gives nothing");
-
-  // The producer and the consumer can interleave: that is the real loop. Every
-  // sample is the running count, so "none lost, none doubled, still in order"
-  // is one comparison per sample.
-  PcmRing live;
-  uint32_t produced = 0;
-  uint32_t pulled = 0;
-  bool inOrder = true;
-  for (int round = 0; round < 500; ++round) {
-    int16_t chunk[256];
-    const uint32_t n = (round % 3 == 0) ? 256 : 64;
-    for (uint32_t i = 0; i < n; ++i) chunk[i] = static_cast<int16_t>((produced + i) & 0x3FFF);
-    produced += live.push(chunk, n);
-    uint32_t want = (round % 5 == 0) ? 512 : 128;
-    int16_t block2[512];
-    while (want > 0) {
-      const uint32_t k = live.pop(block2, want > 512 ? 512 : want);
-      if (k == 0) break;
-      for (uint32_t i = 0; i < k; ++i) {
-        if (block2[i] != static_cast<int16_t>((pulled + i) & 0x3FFF)) inOrder = false;
-      }
-      pulled += k;
-      want -= k;
-    }
-  }
-  check(pulled > 0 && live.buffered() == produced - pulled,
-        "after 500 rounds what is buffered is what went in minus what came out");
-  check(inOrder, "and every sample came out once, in the order it went in");
-}
-
-// The stream joins the speaker's mix under the same master volume as a note,
-// and the sum is clamped rather than wrapped: a wrapped sample is a click.
-void testStreamMixesUnderTheMasterVolume() {
-  section("mixer: a streamed block joins the speaker's mix");
-
-  using tama::mixStream;
-  int16_t mix[4] = {0, 0, 0, 0};
-  const int16_t pcm[4] = {10000, -10000, 32767, -32768};
-  mixStream(mix, pcm, 4, 100);
-  check(mix[0] == pcm[0] * 100 / 256, "at master 100 the stream is scaled like a voice");
-  check(mix[1] == -mix[0], "and is symmetric, so a quiet block carries no DC offset");
-
-  int16_t quiet[4] = {0, 0, 0, 0};
-  mixStream(quiet, pcm, 4, 35);
-  check(quiet[0] == pcm[0] * 35 / 256, "master 35 is the boot volume and scales the stream too");
-  check(quiet[0] > 0 && quiet[0] < mix[0], "so a lower master really is quieter");
-
-  // On top of what the voices are doing, saturating at the rails.
-  int16_t busy[4] = {30000, -30000, 0, 0};
-  mixStream(busy, pcm, 4, 100);
-  check(busy[0] == 32767 && busy[1] == -32768, "a stream plus a note clamps instead of wrapping");
-  check(busy[2] == pcm[2] * 100 / 256, "and a quiet block passes untouched by the clamps");
-
-  // Silence in, nothing out: the master works both ways.
-  int16_t none[4] = {0, 0, 0, 0};
-  mixStream(none, pcm, 4, 0);
-  check(none[0] == 0 && none[3] == 0, "master 0 is silence, stream included");
-}
-
 void testPwmDac() {
-  section("pwm dac: the duty level, and the hiss the modulation removes");
+  section("pwm dac: the duty level, and the hiss the 12th bit removes");
 
-  check(tama::kDacSteps == 256 && tama::kDacCenter == 128,
-        "an 8-bit duty, centred on half");
-  check(tama::kDacTicks == 16, "sixteen PWM periods per sample: 519.5 kHz / 16 = 32.47 kHz");
+  check(tama::kPwmSteps == 4096 && tama::kPwmCenter == 2048, "a 12-bit DAC, centred on half");
+  check(tama::pwmLevel(0) == tama::kPwmCenter, "silence is exactly the centre level");
+  check(tama::pwmLevel(32767) == 4095, "full positive is the top of the range, not past it");
+  check(tama::pwmLevel(-32768) == 0, "full negative is the bottom, not past it");
+  // Rounding, not truncation: a quarter of the way up a step still lands nearest
+  // the level it is closest to, and a small signal does not sit half a step low.
+  check(tama::pwmLevel(8) == tama::kPwmCenter + 1, "half a step up rounds up");
+  check(tama::pwmLevel(-8) == tama::kPwmCenter - 1, "half a step down rounds down");
+  check(tama::pwmLevel(7) == tama::kPwmCenter, "less than half a step stays put");
+  check(tama::pwmLevel(2047) == tama::pwmLevel(2048) ||
+            tama::pwmLevel(2047) + 1 == tama::pwmLevel(2048),
+        "one level step is one step of the DAC, not two");
 
-  // Silence is a constant 50 %, not a pattern: an idle engine that toggles the
-  // pin is the classic PWM hum, and the stream's fade to zero must reach it.
-  {
-    tama::DacModulator m;
-    bool steady = true;
-    for (int i = 0; i < 4096; ++i) {
-      if (m.step(0) != tama::kDacCenter) steady = false;
-    }
-    check(steady, "silence is exactly the centre duty on every period");
-    check(m.idle(), "and it leaves no error behind, so a silent block can skip the work");
-  }
-
-  // The rails: full scale in, the ends of the duty range out, never past them
-  // (a wrap there is a click at full volume).
-  {
-    tama::DacModulator hi, lo;
-    int32_t hiLo = 999, hiHi = -1, loLo = 999, loHi = -1;
-    for (int i = 0; i < 4096; ++i) {
-      const int32_t a = hi.step(32767);
-      const int32_t b = lo.step(-32768);
-      if (a < hiLo) hiLo = a;
-      if (a > hiHi) hiHi = a;
-      if (b < loLo) loLo = b;
-      if (b > loHi) loHi = b;
-    }
-    check(hiLo == 255 && hiHi == 255, "full positive is the top of the duty range");
-    check(loLo == 0 && loHi == 0, "full negative is the bottom of it");
-  }
-
-  // The point of the whole thing: at the level the toy actually plays at, the
-  // same tone has to come out of the DAC with far less noise in the band a
-  // person hears. Master 35 of 256 then the speaker trim at 30 % leaves a
-  // recording's RMS at 17 counts of the old 12-bit duty, and its step was a
-  // third of that - 32 dB of in-band SNR, heard as a crackle under the music.
-  //
-  // Measured the same way as before: a 1 kHz tone at that level through both
-  // converters, the error low-passed at 4 kHz, RMS compared. The unshaped 12-bit
-  // level is the baseline, so what the test asserts is the gain from shaping.
+  // The noise measurement: a 1 kHz sine at the level a melody actually reaches
+  // (about 11 % of full scale with the master at 50), converted to duty levels
+  // both ways, then the error low-passed at 4 kHz - the part a person hears as
+  // hiss. 12 bits should be roughly 12 dB better; the test asks for 9.
   const int rate = 32470;
   const int n = rate;   // one second
-  const int kTicks = tama::kDacTicks;
-  const double rmsCounts = 17.0;
-  const double amp = rmsCounts * 16.0 * std::sqrt(2.0);   // 16-bit units, at trim 30 %
   std::vector<int16_t> tone(static_cast<size_t>(n));
+  std::vector<double> ideal(static_cast<size_t>(n));
   for (int i = 0; i < n; ++i) {
-    const double x = amp * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate);
+    const double x = 3712.0 * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate);
+    ideal[static_cast<size_t>(i)] = x;
     tone[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(x));
   }
-  // The measurement is one thing for both converters: the error through a
-  // 4-pole low-pass at 8 kHz - the top of the band a person hears in this
-  // speaker - then its RMS. One pole was not enough to be a fair test of the
-  // shaped converter: second-order shaping leaves a great deal of noise up at
-  // 250 kHz and a single pole only takes 34 dB off it, which read as if the
-  // modulation had made things worse.
-  struct LowPass {
-    double pole, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0;
-    explicit LowPass(double p) : pole(p) {}
-    double feed(double x) {
-      s1 += pole * (x - s1);
-      s2 += pole * (s1 - s2);
-      s3 += pole * (s2 - s3);
-      s4 += pole * (s3 - s4);
-      return s4;
+  auto hissOf = [&](bool twelveBit) {
+    const double step = twelveBit ? 16.0 : 64.0;   // sample units per DAC count
+    const double a = 1.0 - std::exp(-2.0 * 3.14159265358979 * 4000.0 / rate);
+    double lp = 0.0, acc = 0.0;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+      const double want = ideal[static_cast<size_t>(i)] / step;
+      const double got = twelveBit
+                             ? static_cast<double>(tama::pwmLevel(tone[static_cast<size_t>(i)]) -
+                                                   tama::kPwmCenter)
+                             : static_cast<double>(tone[static_cast<size_t>(i)] >> 6);
+      lp += a * ((got - want) - lp);
+      if (i > n / 10) {
+        acc += lp * lp;
+        ++count;
+      }
     }
+    return std::sqrt(acc / count);
   };
-
-  // The old converter: one 12-bit level per sample, rounded.
-  LowPass plainLp(1.0 - std::exp(-2.0 * 3.14159265358979 * 8000.0 / rate));
-  double acc = 0.0;
-  int count = 0;
-  for (int i = 0; i < n; ++i) {
-    // The signal each converter is given is the 16-bit sample; the error is
-    // what it made of it. (Comparing against the unrounded sine instead charged
-    // the modulator for the tone's own rounding - 16-bit LSBs, which no DAC can
-    // know about.)
-    const double want = tone[static_cast<size_t>(i)] / 16.0;        // 12-bit counts
-    const double got = std::round(want);
-    const double f = plainLp.feed(got - want);
-    if (i > n / 10) { acc += f * f; ++count; }
-  }
-  const double plainHiss = std::sqrt(acc / count);
-
-  // The new one: sixteen modulated 8-bit duties per sample, the same filter at
-  // the tick rate - which is what the amplifier's input filter does to the
-  // shaped noise in the end.
-  LowPass shapedLp(1.0 - std::exp(-2.0 * 3.14159265358979 * 8000.0 / (rate * kTicks)));
-  tama::DacModulator mod;
-  double acc2 = 0.0;
-  count = 0;
-  for (int i = 0; i < n; ++i) {
-    const double want = tone[static_cast<size_t>(i)] / 16.0;        // 12-bit counts
-    double f = 0.0;
-    for (int t = 0; t < kTicks; ++t) {
-      // A duty step is sixteen counts of the old 12-bit scale.
-      const double got = (mod.step(tone[static_cast<size_t>(i)]) - tama::kDacCenter) * 16.0;
-      f = shapedLp.feed(got - want);
-    }
-    if (i > n / 10) { acc2 += f * f; ++count; }
-  }
-  const double shapedHiss = std::sqrt(acc2 / count);
-  const double gainDb = 20.0 * std::log10(plainHiss / shapedHiss);
-  char msg[160];
-  std::snprintf(msg, sizeof msg,
-                "the modulated duty is quieter than the 12-bit one at this level "
-                "(%0.1f dB, want >= 25)", gainDb);
-  check(plainHiss > 0.0 && gainDb >= 25.0, msg);
+  const double oldHiss = hissOf(false);
+  const double newHiss = hissOf(true);
+  const double gainDb = 20.0 * std::log10(oldHiss / newHiss);
+  char msg[128];
+  std::snprintf(msg, sizeof msg, "12-bit duty is quieter than the old 10-bit (%0.1f dB, want >= 9)",
+                gainDb);
+  check(oldHiss > 0.0 && gainDb >= 9.0, msg);
 
   // And the volume the user asked for: 30 % down from 50.
   tama::Mixer m;
@@ -6190,99 +5883,6 @@ void testGameToneGoesToTheBuzzer() {
 
 // The card is not the app's business, so a test can hand it a parsed song the
 // same way main.cpp does and check the whole screen without a board.
-// A streamed track is a WAV on the card, played by the device. The app never
-// touches the samples: all it has to do is show the track, take the pause and
-// say whether the device should be feeding the ring.
-void testTheMusicScreenPlaysAStreamedTrack() {
-  section("app: a streamed (WAV) track on the music screen");
-
-  tama::app::App app;
-  app.begin(7);
-  static const char* kNames[] = {"aurora.sng", "JazzBrunch.wav"};
-  app.setSongList(kNames, 2);
-  press(app);
-  moveDown(app, 7);
-  press(app);
-  check(app.screen() == tama::app::Screen::Music, "the player is open");
-  check(app.takeSongRequest() == 0, "and asks for the first track");
-
-  app.provideStream(323000);
-  check(app.streamLoaded(), "the stream is the loaded track");
-  check(app.trackLoaded(), "so the screen stops saying loading");
-  check(app.trackDurationMs() == 323000, "with the length from its header");
-  check(app.trackPositionMs() == 0, "starting at the beginning");
-  check(app.trackPlaying() && !app.trackPaused(), "and playing");
-  check(app.streamWanted(), "the device is told to feed the ring");
-
-  // The samples come from the file, so the mixer is not asked for anything.
-  for (int i = 0; i < 4; ++i) {
-    tama::Input in;
-    app.tick(kFrame, in);
-  }
-  check(app.voiceWish().hz[1] == 0 && app.voiceWish().hz[2] == 0,
-        "and the note voices stay silent");
-
-  // The position is the audio's, not the app's: the device says how far it got.
-  app.setStreamPosition(12000);
-  check(app.trackPositionMs() == 12000, "the screen shows where the audio actually is");
-
-  // The button pauses, and a paused stream must stop being fed - that is what
-  // makes silence - while the track stays loaded.
-  {
-    tama::Input in;
-    in.button = true;
-    in.pressed = true;
-    app.tick(kFrame, in);
-  }
-  check(app.trackPaused(), "the button pauses the stream");
-  check(!app.trackPlaying(), "so it is not playing");
-  check(!app.streamWanted(), "and the device is told to stop feeding");
-  check(app.trackLoaded(), "but the track is still loaded");
-  app.setStreamPosition(12100);   // what was already in the ring, played out
-  check(app.trackPositionMs() == 12100, "and the position is kept, not reset");
-  {
-    tama::Input in;
-    in.button = true;
-    in.pressed = true;
-    app.tick(kFrame, in);
-  }
-  check(app.streamWanted(), "and the next press resumes the stream");
-
-  // Leaving the screen stops the sound without unloading the track (the device
-  // notices streamWanted turning false).
-  {
-    tama::Input in;
-    in.x = -100;
-    for (int i = 0; i < 7; ++i) app.tick(kFrame, in);
-  }
-  check(app.screen() == tama::app::Screen::Menu, "holding left leaves the player");
-  check(!app.streamWanted(), "and the stream stops when the screen is left");
-
-  // Choosing another track drops the stream: the request is what the device
-  // answers, and it may well be a .sng this time.
-  app.begin(9);
-  app.setSongList(kNames, 2);
-  press(app);
-  moveDown(app, 7);
-  press(app);
-  app.takeSongRequest();
-  app.provideStream(1000);
-  {
-    tama::Input in;
-    in.y = 100;
-    app.tick(kFrame, in);
-    in.y = 0;
-    app.tick(kFrame, in);
-  }
-  check(app.takeSongRequest() == 1, "up asks for the next track");
-  check(!app.streamLoaded(), "and the stream is no longer the loaded track");
-
-  // A file the device could not open leaves nothing loaded rather than a track
-  // of zero length that looks playable.
-  app.provideStream(0);
-  check(!app.streamLoaded() && !app.trackLoaded(), "a failed open loads no track");
-}
-
 void testAppMusic() {
   section("app: the music player");
 
@@ -7229,10 +6829,6 @@ int main() {
   testMixerNoClick();
   testMixerMixesAndClips();
   testMixerRouting();
-  testCrc32CatchesABadByte();
-  testWavHeaderSaysWhatItIs();
-  testPcmRingFeedsTheDacInOrder();
-  testStreamMixesUnderTheMasterVolume();
   testPwmDac();
   testTheSpeakerAndTheBuzzerAreTrimmedApart();
   testSfx();
@@ -7247,7 +6843,6 @@ int main() {
   testCheeseSnakeBiteCue();
   testGamesArePlayableByAHand();
   testAppMusic();
-  testTheMusicScreenPlaysAStreamedTrack();
   testGameToneGoesToTheBuzzer();
   testSongParsing();
   testSongPlayback();

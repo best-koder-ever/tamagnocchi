@@ -60,10 +60,7 @@ constexpr float kGameIntro = 2.5f;
 
 constexpr uint8_t kMaxComics = 8;
 
-// 12, not 8: the three built-in chip tunes plus the five or so real recordings
-// the card now streams - a limit reached by the music someone actually puts on
-// the card, which is the one kind of limit worth raising before it bites.
-constexpr uint8_t kMaxSongs = 12;
+constexpr uint8_t kMaxSongs = 8;
 constexpr uint8_t kSongNameLength = 24;
 
 class App {
@@ -117,31 +114,6 @@ class App {
   // The track main.cpp should load now, or 0xFF. Cleared once taken.
   uint8_t takeSongRequest();
   void provideSong(const Song& song);
-
-  // A streamed track is a WAV on the card, played straight out of a ring buffer
-  // by the device: there are no notes to schedule here, so the app only shows
-  // it and steers it. It answers the same request the .sng player answers, and
-  // the device reports how far the audio actually got so the bar on screen is
-  // the audio's own clock rather than a second one that drifts.
-  void provideStream(uint32_t durationMs);
-  void setStreamPosition(uint32_t ms);
-  bool streamLoaded() const { return streamLoaded_; }
-  // Ask again for the track the player is pointing at. The card's contents can
-  // change under the player - a file arrives or is deleted over the serial port -
-  // and after that the one thing that must not happen is a screen still offering
-  // a track that is no longer there.
-  void reloadSong() { requestSong(songIndex_); }
-  // True while a streamed track should be sounding: loaded, playing, not
-  // paused, and the Music screen is open - the device feeds the ring on this.
-  bool streamWanted() const;
-
-  // What the screen shows, whichever kind of track is loaded, so the Music
-  // screen does not have to know which one it is looking at.
-  bool trackLoaded() const { return streamLoaded_ || songLoaded_; }
-  uint32_t trackDurationMs() const;
-  uint32_t trackPositionMs() const;
-  bool trackPaused() const;
-  bool trackPlaying() const;
   // For the playtester and the simulator: jump straight into a game instead of
   // walking the menu, and read back what the last run scored.
   void playGame(uint8_t index);
@@ -208,7 +180,7 @@ class App {
   const ComicHeader& comicHeader() const { return comic_; }
   // Test hook, the same shape as playGame: open a comic at page `page`.
   void openComic(uint16_t page);
-  bool songPlaying() const { return trackPlaying(); }
+  bool songPlaying() const { return player_.playing() && !player_.paused(); }
 
   // --- the graveyard ---
   // Every rat that has died, newest first. Kept because the alternative - being
@@ -341,12 +313,6 @@ class App {
   bool songLoaded_ = false;
   Song song_;
   SongPlayer player_;
-  // A streamed (WAV) track: duration from its header, position from the device.
-  bool streamLoaded_ = false;
-  bool streamPlaying_ = false;
-  bool streamPaused_ = false;
-  uint32_t streamDurationMs_ = 0;
-  uint32_t streamPositionMs_ = 0;
 
   VoiceWish wish_;
   Sfx sfx_ = Sfx::Count;   // Count means "nothing requested"

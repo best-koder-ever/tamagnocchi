@@ -210,8 +210,8 @@ static void sampleHalves(tama::hal::AudioEngine& eng, tama::Out out, int& aMoved
   const uint32_t t0 = micros();
   while (micros() - t0 < 60000) {
     const uint32_t word = eng.compareWord();
-    if (static_cast<uint16_t>(word & 0xFFFF) != static_cast<uint16_t>(tama::kDacCenter)) ++aMoved;
-    if (static_cast<uint16_t>(word >> 16) != static_cast<uint16_t>(tama::kDacCenter)) ++bMoved;
+    if (static_cast<uint16_t>(word & 0xFFFF) != static_cast<uint16_t>(tama::kPwmCenter)) ++aMoved;
+    if (static_cast<uint16_t>(word >> 16) != static_cast<uint16_t>(tama::kPwmCenter)) ++bMoved;
   }
 }
 
@@ -237,8 +237,7 @@ void tAudio() {
   const uint32_t rate =
       blocks == 0 || elapsed == 0
           ? 0
-          : static_cast<uint32_t>(static_cast<uint64_t>(blocks) *
-                                  tama::hal::AudioEngine::kBlockSamples * 1000000u / elapsed);
+          : static_cast<uint32_t>(static_cast<uint64_t>(blocks) * 256u * 1000000u / elapsed);
 
   // Silence must be a constant level: an idle engine that toggles the pin makes
   // the amplifier hum, which is the classic PWM-audio complaint.
@@ -249,12 +248,11 @@ void tAudio() {
     if (v > high) high = v;
   }
 
-  // Cost of one refill: the block duration is kBlockSamples/rate, so anything
-  // near that means the interrupt cannot keep up and the DMA starves. The block
-  // is 32 samples but 512 PWM words - the DAC modulates sixteen times a sample.
+  // Cost of one refill: the block duration is 256/rate, so anything near that
+  // means the interrupt cannot keep up and the DMA starves.
   const uint32_t r0 = micros();
-  static uint32_t scratch[tama::hal::AudioEngine::kWordsPerBlock];
-  for (int i = 0; i < 50; ++i) eng.refill(scratch, tama::hal::AudioEngine::kBlockSamples);
+  static uint32_t scratch[256];
+  for (int i = 0; i < 50; ++i) eng.refill(scratch, 256);
   const uint32_t refillUs = (micros() - r0) / 50;
 
   const uint32_t pwmHz = eng.measuredPwmHz(20000);
